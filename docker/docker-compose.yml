@@ -48,6 +48,8 @@ services:
       target: web
     ports:
       - "${APP_HTTP_PORT:?APP_HTTP_PORT must be set in project-root .env}:80"
+    volumes:
+      - ../storage/app/public:/var/www/html/backend/public/storage
     depends_on:
       app:
         condition: service_started
@@ -94,14 +96,14 @@ services:
     restart: unless-stopped
     command: redis-server --appendonly yes
     volumes:
-    - redis_data:/data
+      - redis_data:/data
     healthcheck:
-        test: ["CMD", "redis-cli", "ping"]
-        interval: 10s
-        timeout: 5s
-        retries: 5
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
-    - laravel
+      - laravel
 
 volumes:
   db_data:
