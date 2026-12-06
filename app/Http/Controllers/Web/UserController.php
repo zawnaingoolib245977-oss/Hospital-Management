@@ -6,6 +6,7 @@ use App\Http\Requests\UserManagementRequest;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\users;
+use App\Support\AdminDashboardAccess;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -19,11 +20,19 @@ class UserController extends Controller
 {
     use AuthorizesRequests;
 
+    private const SYSTEM_ROLES = [
+        'super-admin',
+        'user-administrator',
+        'role-administrator',
+        'permission-administrator',
+    ];
+
     public function __construct(private users $userService) {}
 
     public function index(Request $request): View|Response
     {
         $this->authorize('viewAny', User::class);
+
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
             'role' => ['nullable', 'integer', Rule::exists('roles', 'id')->where('guard_name', 'web')],
@@ -36,7 +45,7 @@ class UserController extends Controller
             'users' => $this->userService->paginateForAdministration($filters),
             'roles' => $request->ajax()
                 ? collect()
-                : Role::query()->where('guard_name', 'web')->orderBy('name')->get(['id', 'name']),
+                : $this->assignableRoles(),
             'filters' => $filters,
         ];
 
@@ -57,9 +66,12 @@ class UserController extends Controller
     public function store(UserManagementRequest $request): RedirectResponse
     {
         $this->authorize('create', User::class);
+
         $this->userService->createForAdministration($request->validated());
 
-        return redirect()->route('role.users.index')->with('success', 'User created.');
+        return redirect()
+            ->route('role.users.index')
+            ->with('success', 'User created.');
     }
 
     public function show(string $roleSlug, User $user): View
@@ -81,31 +93,63 @@ class UserController extends Controller
         ]);
     }
 
-    public function update(UserManagementRequest $request, string $roleSlug, User $user): RedirectResponse
-    {
+    public function update(
+        UserManagementRequest $request,
+        string $roleSlug,
+        User $user
+    ): RedirectResponse {
         $this->authorize('update', $user);
+
         $this->userService->updateForAdministration($user, $request->validated());
 
-        return redirect()->route('role.users.show', ['user' => $user])->with('success', 'User updated.');
+        return redirect()
+            ->route('role.users.show', ['user' => $user])
+            ->with('success', 'User updated.');
     }
 
     public function destroy(string $roleSlug, User $user): RedirectResponse
     {
         $this->authorize('delete', $user);
+
         $this->userService->deleteForAdministration($user);
 
-        return redirect()->route('role.users.index')->with('success', 'User deleted.');
+        return redirect()
+            ->route('role.users.index')
+            ->with('success', 'User deleted.');
     }
 
+    /**
+     * Return only roles the current administrator is allowed to assign.
+     */
     private function assignableRoles(): Collection
     {
-        $permissionIds = request()->user()->getAllPermissions()->modelKeys();
+        $user = request()->user();
 
-        return Role::query()
+        $query = Role::query()
             ->where('guard_name', 'web')
-            ->whereDoesntHave('permissions', fn ($query) => $query->whereNotIn('permissions.id', $permissionIds))
             ->withCount('permissions')
-            ->orderBy('name')
+            ->orderBy('name');
+
+        // Super Admin can manage system-level roles.
+        if (AdminDashboardAccess::isSuperAdmin($user)) {
+            return $query->get();
+        }
+
+        // Hospital Admin cannot assign system-level roles.
+        $query->whereNotIn('name', self::SYSTEM_ROLES);
+
+        // Only allow roles whose permissions are a subset
+        // of the current administrator's permissions.
+        $permissionIds = $user->getAllPermissions()->modelKeys();
+
+        return $query
+            ->whereDoesntHave(
+                'permissions',
+                fn ($permissions) => $permissions->whereNotIn(
+                    'permissions.id',
+                    $permissionIds
+                )
+            )
             ->get();
     }
 }

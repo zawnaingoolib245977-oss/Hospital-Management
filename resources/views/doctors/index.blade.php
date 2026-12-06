@@ -1,0 +1,104 @@
+@extends('layouts.app')
+
+@section('title', 'Doctor Management')
+@section('description', 'Manage hospital doctors, professional information and department assignments.')
+
+@section('content')
+@php
+    $doctorProfiles = $doctorprofiles ?? collect();
+    $doctors = method_exists($doctorProfiles, 'getCollection') ? $doctorProfiles->getCollection() : $doctorProfiles;
+@endphp
+
+<div class="space-y-6">
+    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
+                    <x-icon name="stethoscope" class="h-6 w-6" />
+                </span>
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Doctor Management</h2>
+                    <p class="mt-1 text-sm text-slate-600">Manage hospital doctors, professional information and department assignments.</p>
+                </div>
+            </div>
+            @can('doctors.manage')
+                <a href="{{ route('role.doctors.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
+                    <x-icon name="plus" class="h-4 w-4" /> Add Doctor
+                </a>
+            @endcan
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Total Doctors</p><p class="mt-2 text-3xl font-bold text-slate-900">{{ $totalDoctors ?? 0 }}</p></div>
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Active Doctors</p><p class="mt-2 text-3xl font-bold text-emerald-600">{{ $activeDoctors ?? 0 }}</p></div>
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Inactive Doctors</p><p class="mt-2 text-3xl font-bold text-rose-500">{{ $inactiveDoctors ?? 0 }}</p></div>
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Departments</p><p class="mt-2 text-3xl font-bold text-amber-600">{{ $departmentCount ?? 0 }}</p></div>
+    </div>
+
+    <form method="GET" action="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div class="relative min-w-0 flex-1">
+            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input type="search" name="search" value="{{ request('search') }}" class="input-control pl-9" placeholder="Search doctors by name or license...">
+        </div>
+        <div class="w-full sm:w-52">
+            <select name="department" class="input-control w-full">
+                <option value="">All Departments</option>
+                @foreach ($departments ?? [] as $department)
+                    <option value="{{ $department->id }}" @selected((string) request('department') === (string) $department->id)>{{ $department->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="w-full sm:w-44">
+            <select name="status" class="input-control w-full">
+                <option value="">All Statuses</option>
+                <option value="active" @selected(request('status') === 'active')>Active</option>
+                <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+            </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" /> Apply Filters</button>
+            <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear Filters</a>
+        </div>
+    </form>
+
+    <div class="surface-card overflow-hidden">
+        @if ($doctors->isNotEmpty())
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[900px] text-left">
+                    <thead><tr class="table-heading border-b border-slate-100">
+                        <th class="px-5 py-4">#</th><th class="px-5 py-4">Doctor</th><th class="px-5 py-4">Department</th><th class="px-5 py-4">Specialization</th><th class="px-5 py-4">Contact</th><th class="px-5 py-4">Status</th><th class="px-5 py-4 text-right">Actions</th>
+                    </tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                    @foreach ($doctors as $index => $doctor)
+                        @php
+                            $user = $doctor->staff?->user;
+                            $name = $user?->name ?: 'Unknown Doctor';
+                            $status = $doctor->staff?->employmentStatusOption?->key;
+                        @endphp
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="px-5 py-4 text-sm text-slate-500">{{ $doctorProfiles->firstItem() + $index }}</td>
+                            <td class="px-5 py-4"><div class="flex items-center gap-3"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-[#E9F5F4] text-sm font-bold text-[#117D73]">{{ strtoupper(substr($name, 0, 1)) }}</span><div><p class="font-semibold text-slate-800">{{ $name }}</p><p class="text-xs text-slate-500">{{ $doctor->license_number }}</p></div></div></td>
+                            <td class="px-5 py-4 text-sm text-slate-600">{{ $doctor->staff?->department?->name ?: '—' }}</td>
+                            <td class="px-5 py-4 text-sm text-slate-600">{{ $doctor->specialization ?: '—' }}</td>
+                            <td class="px-5 py-4 text-sm text-slate-600">{{ $doctor->staff?->phone ?: $user?->email ?: '—' }}</td>
+                            <td class="px-5 py-4"><span class="rounded-full px-3 py-1 text-xs font-semibold {{ $status === 'active' ? 'bg-emerald-50 text-emerald-700' : ($status === 'inactive' ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600') }}">{{ $status ? ucwords(str_replace('-', ' ', $status)) : 'Unknown' }}</span></td>
+                            <td class="px-5 py-4"><div class="flex justify-end gap-1.5">
+                                <a href="{{ route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="View doctor"><x-icon name="eye" class="h-4 w-4" /></a>
+                                @can('doctors.manage')
+                                    <a href="{{ route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Edit doctor"><x-icon name="pencil" class="h-4 w-4" /></a>
+                                    <x-crud.delete-button :action="route('role.doctors.destroy', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id])" title="Delete doctor?" :message="'Are you sure you want to delete ' . $name . '?'" :aria-label="'Delete ' . $name" />
+                                @endcan
+                            </div></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="border-t border-slate-100 px-5 py-4">{{ $doctorProfiles->links() }}</div>
+        @else
+            <div class="px-6 py-16 text-center"><span class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#E9F5F4] text-[#117D73]"><x-icon name="stethoscope" class="h-6 w-6" /></span><h3 class="mt-4 font-semibold text-slate-900">No doctors found</h3><p class="mt-1 text-sm text-slate-500">Add a doctor profile or adjust your filters.</p></div>
+        @endif
+    </div>
+</div>
+@endsection

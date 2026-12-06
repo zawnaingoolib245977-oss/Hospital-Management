@@ -1,0 +1,116 @@
+@extends('layouts.app')
+
+@section('title', 'Staff Management')
+@section('description', 'Manage hospital staff, their roles and department assignments.')
+
+@section('content')
+<div class="space-y-6">
+    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
+                    <x-icon name="users-round" class="h-6 w-6" />
+                </span>
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Staff Management</h2>
+                    <p class="mt-1 text-sm text-slate-600">Manage hospital staff, their roles and department assignments.</p>
+                </div>
+            </div>
+            @can('manage users')
+                @if (Route::has('role.users.create'))
+                    <a href="{{ route('role.users.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
+                        <x-icon name="plus" class="h-4 w-4" /> Add Staff
+                    </a>
+                @endif
+            @endcan
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Total Staff</p><p class="mt-2 text-3xl font-bold text-slate-900">{{ $totalStaff }}</p></div>
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Active Staff</p><p class="mt-2 text-3xl font-bold text-emerald-600">{{ $activeStaff }}</p></div>
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Inactive Staff</p><p class="mt-2 text-3xl font-bold text-amber-600">{{ $inactiveStaff }}</p></div>
+        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Departments</p><p class="mt-2 text-3xl font-bold text-sky-600">{{ $departmentCount }}</p></div>
+    </div>
+
+    <form method="GET" action="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div class="relative min-w-0 flex-1">
+            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input type="search" name="search" value="{{ request('search') }}" class="input-control pl-9" placeholder="Search Staff...">
+        </div>
+        <div class="w-full sm:w-52">
+            <select name="department" class="input-control w-full">
+                <option value="">All Departments</option>
+                @foreach ($departments as $department)
+                    <option value="{{ $department->id }}" @selected((string) request('department') === (string) $department->id)>{{ $department->name }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="w-full sm:w-44">
+            <select name="status" class="input-control w-full">
+                <option value="">All Statuses</option>
+                <option value="active" @selected(request('status') === 'active')>Active</option>
+                <option value="inactive" @selected(request('status') === 'inactive')>Inactive</option>
+            </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" /> Apply Filters</button>
+            <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear Filters</a>
+        </div>
+    </form>
+
+    @if (session('success'))
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
+    @endif
+
+    <div class="surface-card overflow-hidden">
+        @if ($staffs->count())
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[980px] text-left">
+                    <thead><tr class="table-heading border-b border-slate-100">
+                        <th class="px-5 py-4">#</th><th class="px-5 py-4">Photo</th><th class="px-5 py-4">Name</th><th class="px-5 py-4">Position</th><th class="px-5 py-4">Department</th><th class="px-5 py-4">Contact</th><th class="px-5 py-4">Status</th><th class="px-5 py-4 text-right">Actions</th>
+                    </tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                    @foreach ($staffs as $index => $member)
+                        @php
+                            $name = $member->user?->name ?: $member->employee_code;
+                            $position = $member->user?->roles->first()?->name ?: 'Staff Member';
+                            $status = $member->employmentStatusOption?->key;
+                            $initial = strtoupper(substr(trim($name), 0, 1));
+                        @endphp
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="px-5 py-4 text-sm text-slate-500">{{ $staffs->firstItem() + $index }}</td>
+                            <td class="px-5 py-4"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-[linear-gradient(135deg,#dff5f3,#dbeafe)] text-sm font-bold text-[#117D73]">{{ $initial }}</span></td>
+                            <td class="px-5 py-4"><p class="font-semibold text-slate-800">{{ $name }}</p><p class="text-xs text-slate-500">{{ $member->user?->email ?: $member->employee_code }}</p></td>
+                            <td class="px-5 py-4"><span class="inline-flex rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">{{ $position }}</span></td>
+                            <td class="px-5 py-4 text-sm text-slate-600">{{ $member->department?->name ?: '—' }}</td>
+                            <td class="px-5 py-4 text-sm text-slate-600">{{ $member->phone ?: $member->user?->email ?: '—' }}</td>
+                            <td class="px-5 py-4">
+                                <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ $status === 'active' ? 'bg-emerald-50 text-emerald-700' : ($status === 'inactive' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600') }}">{{ $status ? ucwords(str_replace('-', ' ', $status)) : 'Unknown' }}</span>
+                            </td>
+                            <td class="px-5 py-4"><div class="flex justify-end gap-1.5">
+                                <a href="{{ route('role.staff.show', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id]) }}" class="icon-button" title="View staff"><x-icon name="eye" class="h-4 w-4" /></a>
+                                @can('manage users')
+                                    @if (Route::has('role.users.edit'))
+                                        <a href="{{ route('role.users.edit', ['roleSlug' => request()->route('roleSlug'), 'user' => $member->user_id]) }}" class="icon-button" title="Edit staff"><x-icon name="pencil" class="h-4 w-4" /></a>
+                                    @endif
+                                @endcan
+                                @can('staff.manage-status')
+                                    <form method="POST" action="{{ route('role.staff.destroy', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id]) }}" onsubmit="return confirm('Delete this staff member?')">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="icon-button text-red-600" title="Delete staff"><x-icon name="trash-2" class="h-4 w-4" /></button>
+                                    </form>
+                                @endcan
+                            </div></td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="border-t border-slate-100 px-5 py-4">{{ $staffs->links() }}</div>
+        @else
+            <div class="px-6 py-16 text-center"><span class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-[#E9F5F4] text-[#117D73]"><x-icon name="users-round" class="h-6 w-6" /></span><h3 class="mt-4 font-semibold text-slate-900">No staff found</h3><p class="mt-1 text-sm text-slate-500">Add a staff member or adjust your filters.</p></div>
+        @endif
+    </div>
+</div>
+@endsection

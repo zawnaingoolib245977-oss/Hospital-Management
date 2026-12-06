@@ -45,7 +45,11 @@ abstract class Controller
 
         $this->authorize('create', $model::class);
 
-        return view($this->getBladePath());
+        $extraData = method_exists($this->service, 'getIndexData')
+            ? $this->service->getIndexData()
+            : [];
+
+        return view($this->getBladePath(), $extraData);
     }
 
     // --------------------
@@ -53,7 +57,9 @@ abstract class Controller
     // --------------------
     public function editPage($id = null)
     {
-        $id = $id ?? request()->route('id');
+        $id = $id
+            ?? request()->route('id')
+            ?? collect(request()->route()->parameters())->except(['roleSlug'])->first();
 
         abort_if($id === null, 404);
 
@@ -63,9 +69,16 @@ abstract class Controller
 
         $this->authorize('update', $model);
 
-        return view($this->getBladePath(), [
+        $extraData = method_exists($this->service, 'getIndexData')
+            ? $this->service->getIndexData()
+            : [];
+
+        $modelName = strtolower(class_basename($model));
+
+        return view($this->getBladePath(), array_merge($extraData, [
             'data' => $model,
-        ]);
+            $modelName => $model,
+        ]));
     }
 
     // --------------------
@@ -113,9 +126,20 @@ abstract class Controller
         $model = $this->fetchResource($id);
         $this->authorize('view', $model);
 
+        $extraData = method_exists($this->service, 'getIndexData')
+            ? $this->service->getIndexData()
+            : [];
+
+        $modelName = strtolower(class_basename($model));
+
+        $viewData = array_merge($extraData, [
+            'data' => $model,
+            $modelName => $model,
+        ]);
+
         return $this->isApiRequest()
             ? $this->apiResponse($this->formatModelData($model))
-            : view($this->getBladePath(), ['data' => $model]);
+            : view($this->getBladePath(), $viewData);
     }
 
     // --------------------
@@ -147,7 +171,11 @@ abstract class Controller
     // --------------------
     public function update(Request $request)
     {
-        $id = (int) array_values($request->route()->parameters())[0];
+        $parameters = $request->route()->parameters();
+        $id = (int) (
+            $parameters['id']
+            ?? collect($parameters)->except(['roleSlug'])->first()
+        );
         $model = $this->service->findById($id);
 
         $this->authorize('update', $model);
@@ -175,7 +203,13 @@ abstract class Controller
     // --------------------
     public function destroy($id = null)
     {
-        $id = (int) array_values(request()->route()->parameters())[0];
+        $parameters = request()->route()->parameters();
+        $id = $id ?? (
+            $parameters['id']
+            ?? collect($parameters)->except(['roleSlug'])->first()
+        );
+
+        $id = (int) $id;
         $model = $this->fetchResource($id);
 
         $this->authorize('delete', $model);

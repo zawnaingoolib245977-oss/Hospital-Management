@@ -108,3 +108,36 @@ document.querySelectorAll("[data-live-search]").forEach((form) => {
         loadResults(url);
     });
 });
+
+
+
+// Floating Book Appointment Button
+
+function initFloatingBookAppointment() {
+    const button = document.getElementById('floating-book-appointment');
+    const home = document.getElementById('home');
+
+    if (!button || !home) return;
+
+    const observer = new IntersectionObserver(
+        ([entry]) => {
+            if (entry.isIntersecting) {
+                button.style.display = 'none';
+            } else {
+                button.style.display = 'inline-flex';
+            }
+        },
+        {
+            threshold: 0,
+            rootMargin: '-76px 0px 0px 0px'
+        }
+    );
+
+    observer.observe(home);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initFloatingBookAppointment);
+} else {
+    initFloatingBookAppointment();
+}

@@ -23,14 +23,6 @@
                 </p>
             </div>
 
-            <a href="{{ route('login') }}"
-               class="inline-flex shrink-0 items-center justify-center gap-3 rounded-xl bg-[#117D73] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#117D73]/15 transition hover:-translate-y-1 hover:bg-[#0C6963]">
-                Book an Appointment
-                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-6-6 6 6-6 6"/>
-                </svg>
-            </a>
-
         </div>
 
         <!-- Doctor Cards -->

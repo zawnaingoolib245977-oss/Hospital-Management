@@ -21,14 +21,29 @@ class RoleController extends Controller
 
     public function __construct(protected roles $roleService) {}
 
+    /**
+     * Display the role list.
+     */
     public function index(Request $request): View|Response
     {
         $this->authorize('viewAny', Role::class);
+
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
-            'sort' => ['nullable', Rule::in(['name', 'users_count', 'permissions_count'])],
-            'direction' => ['nullable', Rule::in(['asc', 'desc'])],
+            'sort' => [
+                'nullable',
+                Rule::in([
+                    'name',
+                    'users_count',
+                    'permissions_count',
+                ]),
+            ],
+            'direction' => [
+                'nullable',
+                Rule::in(['asc', 'desc']),
+            ],
         ]);
+
         $viewData = [
             'roles' => $this->roleService->paginateWithPermissions($filters),
             'filters' => $filters,
@@ -39,7 +54,10 @@ class RoleController extends Controller
             : view('roles.index', $viewData);
     }
 
-    public function create(): View
+    /**
+     * Show the create role form.
+     */
+    public function create(string $roleSlug): View
     {
         $this->authorize('create', Role::class);
 
@@ -48,14 +66,26 @@ class RoleController extends Controller
         ]);
     }
 
-    public function store(rolesRequest $request): RedirectResponse
+    /**
+     * Store a newly created role.
+     */
+    public function store(rolesRequest $request, string $roleSlug): RedirectResponse
     {
         $this->authorize('create', Role::class);
-        $this->roleService->createWithPermissions($request->validated());
 
-        return redirect()->route('role.roles.index')->with('success', 'Role created.');
+        $this->roleService->createWithPermissions(
+            $request->validated(),
+            $request->user()
+        );
+
+        return redirect()
+            ->route('role.roles.index', ['roleSlug' => $roleSlug])
+            ->with('success', 'Role created.');
     }
 
+    /**
+     * Show the edit role form.
+     */
     public function edit(string $roleSlug, Role $role): View
     {
         $this->authorize('update', $role);
@@ -66,22 +96,49 @@ class RoleController extends Controller
         ]);
     }
 
-    public function update(rolesRequest $request, string $roleSlug, Role $role): RedirectResponse
-    {
+    /**
+     * Update an existing role.
+     */
+    public function update(
+        rolesRequest $request,
+        string $roleSlug,
+        Role $role
+    ): RedirectResponse {
         $this->authorize('update', $role);
-        $this->roleService->updateWithPermissions($role, $request->validated());
 
-        return redirect()->route('role.roles.index')->with('success', 'Role updated.');
+        $this->roleService->updateWithPermissions(
+            $role,
+            $request->validated(),
+            $request->user()
+        );
+
+        return redirect()
+            ->route('role.roles.index', ['roleSlug' => $roleSlug])
+            ->with('success', 'Role updated.');
     }
 
-    public function destroy(string $roleSlug, Role $role): RedirectResponse
-    {
+    /**
+     * Delete a role.
+     */
+    public function destroy(
+        string $roleSlug,
+        Role $role
+    ): RedirectResponse {
         $this->authorize('delete', $role);
-        $this->roleService->deleteRole($role);
 
-        return redirect()->route('role.roles.index')->with('success', 'Role deleted.');
+        $this->roleService->deleteRole(
+            $role,
+            request()->user()
+        );
+
+        return redirect()
+            ->route('role.roles.index', ['roleSlug' => $roleSlug])
+            ->with('success', 'Role deleted.');
     }
 
+    /**
+     * Get permissions available to the current user.
+     */
     private function availablePermissions($user)
     {
         $query = Permission::query()
@@ -89,7 +146,10 @@ class RoleController extends Controller
             ->orderBy('name');
 
         if (! AdminDashboardAccess::isSuperAdmin($user)) {
-            $query->whereIn('id', $user->getAllPermissions()->modelKeys());
+            $query->whereIn(
+                'id',
+                $user->getAllPermissions()->modelKeys()
+            );
         }
 
         return $query->get();

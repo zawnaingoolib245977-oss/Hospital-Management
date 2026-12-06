@@ -449,3 +449,4 @@ html:not([data-theme="dark"]) textarea::placeholder {
 html[data-theme="dark"] body {
     background-color: var(--theme-canvas);
 }
+

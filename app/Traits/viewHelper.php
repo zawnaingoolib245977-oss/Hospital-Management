@@ -14,6 +14,10 @@ trait viewHelper
     {
         $routeName = $override ?? Route::currentRouteName();
 
+        if (is_string($routeName) && str_starts_with($routeName, 'role.')) {
+            $routeName = preg_replace('/^role\./', '', $routeName);
+        }
+
         // Remove duplicate "backend." if exists
         $routeName = preg_replace('/^backend\.backend\./', 'backend.', $routeName);
 

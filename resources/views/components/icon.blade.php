@@ -20,6 +20,13 @@
         @case('user-round')
             <circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>
             @break
+        @case('menu')
+            <path d="M4 6h16M4 12h16M4 18h16"/>
+            @break
+        @case('x')
+            <path d="M18 6 6 18M6 6l12 12"/>
+            @break
+
         @case('chevron-down')
             <path d="m6 9 6 6 6-6"/>
             @break
@@ -83,6 +90,30 @@
             @break
         @case('moon')
             <path d="M20.985 12.486A9 9 0 1 1 11.514 3.015a7 7 0 0 0 9.471 9.471Z"/>
+            @break
+        @case('shield-check')
+            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>
+            @break
+        @case('building-2')
+            <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18"/><path d="M2 22h20"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>
+            @break
+        @case('stethoscope')
+            <path d="M4 3v5a4 4 0 0 0 8 0V3"/><path d="M8 12v2a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="8" r="2"/><path d="M8 3H6M8 3h2"/>
+            @break
+        @case('contact-round')
+            <rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="3"/><path d="M7 18a5 5 0 0 1 10 0"/>
+            @break
+        @case('calendar-check')
+            <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 16l2 2 5-5"/>
+            @break
+        @case('file-heart')
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18s-3-1.8-3-4a1.8 1.8 0 0 1 3-1.3A1.8 1.8 0 0 1 15 14c0 2.2-3 4-3 4Z"/>
+            @break
+        @case('panels-top-left')
+            <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>
+            @break
+        @case('chart-no-axes-combined')
+            <path d="M3 3v18h18"/><path d="m7 16 4-4 3 3 5-7"/><circle cx="7" cy="16" r="1"/><circle cx="11" cy="12" r="1"/><circle cx="14" cy="15" r="1"/><circle cx="19" cy="8" r="1"/>
             @break
         @default
             <circle cx="12" cy="12" r="9"/>

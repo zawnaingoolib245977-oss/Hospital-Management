@@ -1,69 +1,174 @@
 @extends('layouts.app')
 
-@section('title', 'Create role')
-@section('description', 'Define a role and choose its access permissions.')
+@section('title', 'Create Role')
+@section('description', 'Create a hospital role and configure its access permissions.')
 
 @section('content')
-<div class="mx-auto max-w-3xl">
-    <x-crud.page-heading title="Create role"
-        description="Define a reusable access profile and select its permissions."
-        :back-url="route('role.roles.index')" back-label="Back to roles" />
-    <form action="{{ route('role.roles.store') }}" method="POST" class="space-y-5" x-data="{ submitting: false }" @submit="submitting = true">
+<div class="mx-auto max-w-4xl">
+
+    <x-crud.page-heading
+        title="Create Role"
+        description="Create a reusable hospital role and configure what its members can access."
+        :back-url="route('role.roles.index', ['roleSlug' => request()->route('roleSlug')])"
+        back-label="Back to Roles"
+    />
+
+    <form
+        action="{{ route('role.roles.store', ['roleSlug' => request()->route('roleSlug')]) }}"
+        method="POST"
+        class="space-y-5"
+        x-data="{ submitting: false }"
+        @submit="submitting = true"
+    >
         @csrf
+
+        {{-- Role Details --}}
         <x-crud.panel>
-            <h2 class="text-sm font-semibold text-slate-900">Role details</h2>
-            <p class="mt-1 text-sm text-slate-500">Choose a clear name that describes this access profile.</p>
+            <div>
+                <h2 class="text-sm font-semibold text-slate-900">
+                    Role Details
+                </h2>
+                <p class="mt-1 text-sm text-slate-500">
+                    Enter a meaningful name for this hospital role.
+                </p>
+            </div>
+
             <div class="mt-5">
-                <x-crud.field name="name" label="Role name" :value="old('name')"
-                    placeholder="e.g. content editor" maxlength="255" is-required autofocus />
+                <x-crud.field
+                    name="name"
+                    label="Role Name"
+                    :value="old('name')"
+                    placeholder="e.g. Senior Nurse"
+                    maxlength="255"
+                    is-required
+                    autofocus
+                />
             </div>
         </x-crud.panel>
 
-        <x-crud.panel :padding="false" x-data="{ search: '' }">
+        {{-- Permissions --}}
+        <x-crud.panel :padding="false">
             <div class="border-b border-slate-100 px-5 py-4 sm:px-6">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-sm font-semibold text-slate-900">Permissions</h2>
-                        <p class="mt-1 text-sm text-slate-500">Choose the actions members with this role can perform.</p>
+                        <h2 class="text-sm font-semibold text-slate-900">
+                            Role Permissions
+                        </h2>
+                        <p class="mt-1 text-sm text-slate-500">
+                            Select the permissions members assigned to this role will receive.
+                        </p>
                     </div>
+
                     <div class="flex gap-2">
-                        <button type="button" class="btn-secondary min-h-9 px-3 text-xs" @click="$el.closest('form').querySelectorAll('.permission-checkbox').forEach(input => input.checked = true)">Select all</button>
-                        <button type="button" class="btn-secondary min-h-9 px-3 text-xs" @click="$el.closest('form').querySelectorAll('.permission-checkbox').forEach(input => input.checked = false)">Clear</button>
+                        <button
+                            type="button"
+                            class="btn-secondary min-h-9 px-3 text-xs"
+                            @click="$el.closest('.surface-card').querySelectorAll('.permission-checkbox').forEach(input => { if (!input.disabled) input.checked = true })"
+                        >
+                            Select All
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn-secondary min-h-9 px-3 text-xs"
+                            @click="$el.closest('.surface-card').querySelectorAll('.permission-checkbox').forEach(input => { if (!input.disabled) input.checked = false })"
+                        >
+                            Clear
+                        </button>
                     </div>
                 </div>
-                <input type="search" x-model="search" class="input-control mt-4"
-                    placeholder="Search permissions" aria-label="Search permissions">
+
+                {{-- Permission Search --}}
+                <div class="relative mt-4">
+                    <x-icon
+                        name="search"
+                        class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    />
+
+                    <input
+                        type="search"
+                        x-data
+                        x-on:input="$dispatch('permission-search', $event.target.value)"
+                        class="input-control pl-9"
+                        placeholder="Search permissions..."
+                        aria-label="Search permissions"
+                    >
+                </div>
             </div>
-            <div class="max-h-[28rem] space-y-5 overflow-y-auto p-5 sm:p-6">
-                @php($permissionGroups = $permissions->groupBy(fn ($permission) => \Illuminate\Support\Str::headline(\Illuminate\Support\Str::before($permission->name, '.'))))
+
+            <div
+                class="max-h-[32rem] space-y-6 overflow-y-auto p-5 sm:p-6"
+                x-data="{ search: '' }"
+                @permission-search.window="search = $event.detail.toLowerCase().trim()"
+            >
+                @php
+                    $permissionGroups = $permissions->groupBy(
+                        fn ($permission) => \Illuminate\Support\Str::headline(
+                            \Illuminate\Support\Str::before($permission->name, '.')
+                        )
+                    );
+                    $selectedPermissions = collect(old('permissions', []))->map(fn ($id) => (int) $id)->all();
+                @endphp
+
                 @forelse ($permissionGroups as $module => $group)
-                    <fieldset>
-                        <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $module }}</legend>
+                    <fieldset
+                        class="rounded-xl border border-slate-100 p-4"
+                        x-show="$el.querySelectorAll('[data-permission]:not([hidden])').length > 0"
+                    >
+                        <legend class="px-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            {{ $module }}
+                        </legend>
+
                         <div class="grid gap-2 sm:grid-cols-2">
                             @foreach ($group as $permission)
-                                <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-100 p-3 transition hover:border-indigo-200 hover:bg-indigo-50/30"
+                                <label
+                                    class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-100 p-3 transition hover:border-teal-200 hover:bg-teal-50/30"
                                     data-permission="{{ strtolower($permission->name) }}"
-                                    x-show="!search || $el.dataset.permission.includes(search.toLowerCase())">
-                                    <input type="checkbox" class="permission-checkbox mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                        name="permissions[]" value="{{ $permission->id }}"
-                                        @checked(in_array($permission->id, old('permissions', [])))>
+                                    x-show="!search || $el.dataset.permission.includes(search)"
+                                    x-cloak
+                                >
+                                    <input
+                                        type="checkbox"
+                                        class="permission-checkbox mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                                        name="permissions[]"
+                                        value="{{ $permission->id }}"
+                                        @checked(in_array($permission->id, $selectedPermissions, true))
+                                    >
+
                                     <span class="min-w-0">
-                                        <span class="block text-sm font-medium text-slate-700">{{ \Illuminate\Support\Str::headline(\Illuminate\Support\Str::after($permission->name, '.')) }}</span>
-                                        <span class="mt-0.5 block truncate text-xs text-slate-500">{{ $permission->name }}</span>
+                                        <span class="block text-sm font-medium text-slate-700">
+                                            {{ \Illuminate\Support\Str::headline(
+                                                \Illuminate\Support\Str::after($permission->name, '.')
+                                            ) }}
+                                        </span>
+
+                                        <span class="mt-0.5 block truncate text-xs text-slate-500">
+                                            {{ $permission->name }}
+                                        </span>
                                     </span>
                                 </label>
                             @endforeach
                         </div>
                     </fieldset>
                 @empty
-                    <x-crud.empty-state icon="key-round" title="No permissions available"
-                        description="Create permissions first, then assign them to this role." />
+                    <x-crud.empty-state
+                        icon="key-round"
+                        title="No permissions available"
+                        description="There are currently no permissions available for your account."
+                    />
                 @endforelse
+
                 <x-input-error :messages="$errors->get('permissions')" />
+                <x-input-error :messages="$errors->get('permissions.*')" />
             </div>
         </x-crud.panel>
-        <x-crud.form-actions :cancel-url="route('role.roles.index')"
-            submit-label="Create role" loading-label="Creating role" />
+
+        {{-- Form Actions --}}
+        <x-crud.form-actions
+            :cancel-url="route('role.roles.index', ['roleSlug' => request()->route('roleSlug')])"
+            submit-label="Create Role"
+            loading-label="Creating Role"
+        />
     </form>
 </div>
 @endsection

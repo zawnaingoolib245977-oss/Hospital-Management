@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Repositories\roleRepository;
+use App\Support\AdminDashboardAccess;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,17 +21,26 @@ class roles extends common
         $this->roleRepository = $roleRepository;
     }
 
-    // Role-specific logic, not CRUD
-    public function assignRoleToUser($userId, $roleId)
+    /**
+     * Assign a role to a user.
+     */
+    public function assignRoleToUser($userId, $roleId, ?User $actor = null)
     {
-        $user = User::find($userId);
-        $role = Role::find($roleId);
+        return DB::transaction(function () use ($userId, $roleId, $actor) {
+            $user = User::findOrFail($userId);
 
-        if ($user && $role) {
+            $role = Role::query()
+                ->where('guard_name', 'web')
+                ->findOrFail($roleId);
+
+            if ($actor) {
+                $this->ensureCanManageRole($actor, $role);
+            }
+
             $user->assignRole($role);
-        }
 
-        return $user;
+            return $user;
+        });
     }
 
     public function getRoleById($id)
@@ -43,16 +53,26 @@ class roles extends common
         $query = $this->roleRepository->query()
             ->where('guard_name', 'web')
             ->select(['id', 'name', 'guard_name'])
-            ->with(['permissions' => fn ($permissions) => $permissions
-                ->select(['permissions.id', 'permissions.name'])
-                ->orderBy('permissions.name')])
+            ->with([
+                'permissions' => fn ($permissions) => $permissions
+                    ->select(['permissions.id', 'permissions.name'])
+                    ->orderBy('permissions.name'),
+            ])
             ->withCount(['users', 'permissions']);
 
         if (! empty($filters['search'])) {
             $term = trim($filters['search']);
+
             $query->where(function ($query) use ($term): void {
                 $query->where('name', 'like', "%{$term}%")
-                    ->orWhereHas('permissions', fn ($permissions) => $permissions->where('name', 'like', "%{$term}%"));
+                    ->orWhereHas(
+                        'permissions',
+                        fn ($permissions) => $permissions->where(
+                            'name',
+                            'like',
+                            "%{$term}%"
+                        )
+                    );
             });
         }
 
@@ -65,54 +85,78 @@ class roles extends common
             $query->orderBy('name');
         }
 
-        return $query
-            ->paginate(15)
-            ->withQueryString();
+        return $query->paginate(15)->withQueryString();
     }
 
-    public function createWithPermissions(array $data): Role
+    public function createWithPermissions(array $data, ?User $actor = null): Role
     {
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $actor) {
+            $permissions = $this->resolveWebPermissions(
+                $data['permissions'] ?? [],
+                $actor
+            );
+
             $role = $this->roleRepository->create([
                 'name' => $data['name'],
                 'guard_name' => 'web',
             ]);
 
-            $role->syncPermissions($this->resolveWebPermissions($data['permissions'] ?? []));
+            $role->syncPermissions($permissions);
 
-            return $role;
+            return $role->load('permissions');
         });
     }
 
-    public function updateWithPermissions(Role $role, array $data): Role
-    {
-        return DB::transaction(function () use ($role, $data) {
+    public function updateWithPermissions(
+        Role $role,
+        array $data,
+        ?User $actor = null
+    ): Role {
+        return DB::transaction(function () use ($role, $data, $actor) {
             $this->ensureWebGuard($role);
-            $role->update(['name' => $data['name']]);
-            $role->syncPermissions($this->resolveWebPermissions($data['permissions'] ?? []));
+
+            if ($actor) {
+                $this->ensureCanManageRole($actor, $role);
+            }
+
+            $permissions = $this->resolveWebPermissions(
+                $data['permissions'] ?? [],
+                $actor
+            );
+
+            $role->update([
+                'name' => $data['name'],
+            ]);
+
+            $role->syncPermissions($permissions);
 
             return $role->refresh()->load('permissions');
         });
     }
 
     /**
-     * @param  array<int, int|string|Permission>  $permissionIds
+     * @param array<int, int|string|Permission> $permissionIds
      * @return array<int, Permission>
      */
-    private function resolveWebPermissions(array $permissionIds): array
-    {
+    private function resolveWebPermissions(
+        array $permissionIds,
+        ?User $actor = null
+    ): array {
         $ids = collect($permissionIds)->map(function ($permission): int {
             if ($permission instanceof Permission) {
                 if ($permission->guard_name !== 'web') {
                     throw ValidationException::withMessages([
-                        'permissions' => 'Only web-guard permissions can be assigned to this role.',
+                        'permissions' => 'Only web-guard permissions can be assigned.',
                     ]);
                 }
 
                 return (int) $permission->getKey();
             }
 
-            if (is_int($permission) || (is_string($permission) && ctype_digit($permission))) {
+            if (
+                is_int($permission)
+                || (is_string($permission) && ctype_digit($permission))
+            ) {
                 return (int) $permission;
             }
 
@@ -135,11 +179,39 @@ class roles extends common
 
         if ($permissions->count() !== $ids->count()) {
             throw ValidationException::withMessages([
-                'permissions' => 'One or more selected permissions are unavailable for the web guard.',
+                'permissions' => 'One or more selected permissions are unavailable.',
             ]);
         }
 
-        return $ids->map(fn (int $id): Permission => $permissions->get($id))->all();
+        // Hospital users cannot grant permissions they do not possess.
+        if ($actor && ! AdminDashboardAccess::isSuperAdmin($actor)) {
+            $allowedIds = $actor->getAllPermissions()->modelKeys();
+
+            if (array_diff($ids->all(), $allowedIds) !== []) {
+                throw ValidationException::withMessages([
+                    'permissions' => 'You cannot grant permissions you do not have.',
+                ]);
+            }
+        }
+
+        return $ids
+            ->map(fn (int $id): Permission => $permissions->get($id))
+            ->all();
+    }
+
+    private function ensureCanManageRole(User $actor, Role $role): void
+    {
+        $this->ensureWebGuard($role);
+
+        if (AdminDashboardAccess::isSuperAdmin($actor)) {
+            return;
+        }
+
+        if (strtolower($role->name) === 'super-admin') {
+            throw ValidationException::withMessages([
+                'role' => 'The super-admin role can only be managed by a Super Admin.',
+            ]);
+        }
     }
 
     private function ensureWebGuard(Role $role): void
@@ -151,8 +223,22 @@ class roles extends common
         }
     }
 
-    public function deleteRole(Role $role): void
+    public function deleteRole(Role $role, ?User $actor = null): void
     {
-        $role->delete();
+        DB::transaction(function () use ($role, $actor) {
+            $this->ensureWebGuard($role);
+
+            if ($actor) {
+                $this->ensureCanManageRole($actor, $role);
+            }
+
+            if ($role->users()->exists()) {
+                throw ValidationException::withMessages([
+                    'role' => 'This role is assigned to users and cannot be deleted.',
+                ]);
+            }
+
+            $role->delete();
+        });
     }
 }

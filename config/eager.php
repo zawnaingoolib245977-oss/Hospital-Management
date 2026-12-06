@@ -74,5 +74,22 @@ return [
             'category:id,key,name',
         ],
     ],
+
+    App\Models\Department::class => [
+        'statusOption' => ['label' => 'value'],
+        'eager_load' => [
+            'statusOption:id,key,value,label,is_active',
+        ],
+    ],
+
+    App\Models\DoctorProfile::class => [
+        'staff' => ['label' => 'employee_code'],
+        'eager_load' => [
+            'staff:id,user_id,employee_code,department_id,phone,employment_status_option_id',
+            'staff.user:id,first_name,middle_name,last_name,email',
+            'staff.department:id,name',
+            'staff.employmentStatusOption:id,key,value,label,is_active',
+        ],
+    ],
     ],
 ];

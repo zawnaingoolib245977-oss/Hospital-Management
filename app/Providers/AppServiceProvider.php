@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Contracts\ClientProfileInterface;
 use App\Contracts\CommonTableInterface;
+use App\Contracts\DepartmentInterface;
+use App\Contracts\DoctorProfileInterface;
 use App\Contracts\MasterDataCategoryInterface;
 use App\Contracts\MasterDataItemInterface;
 use App\Contracts\MediaInterface;
@@ -12,8 +14,11 @@ use App\Contracts\OrganizationInterface;
 use App\Contracts\permissionInterface;
 use App\Contracts\roleInterface;
 use App\Contracts\UserInterface;
+use App\Contracts\StaffInterface;
 use App\Repositories\ClientProfileRepository;
 use App\Repositories\CommonTableRepository;
+use App\Repositories\DepartmentRepository;
+use App\Repositories\DoctorProfileRepository;
 use App\Repositories\MasterDataCategoryRepository;
 use App\Repositories\MasterDataItemRepository;
 use App\Repositories\MediaRepository;
@@ -24,6 +29,7 @@ use App\Repositories\UserRepository;
 use App\Repositories\roleRepository;
 use App\Services\configFiles;
 use Illuminate\Support\ServiceProvider;
+use App\Repositories\StaffRepository;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -40,6 +46,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(MasterDataItemInterface::class, MasterDataItemRepository::class);
         $this->app->bind(MediaInterface::class, MediaRepository::class);
         $this->app->bind(configFiles::class);
+        $this->app->bind(DepartmentInterface::class, DepartmentRepository::class);
+        $this->app->bind(DoctorProfileInterface::class, DoctorProfileRepository::class);
+        $this->app->bind(StaffInterface::class, StaffRepository::class);
     }
 
     public function boot(): void

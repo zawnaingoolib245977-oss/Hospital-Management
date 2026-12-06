@@ -15,6 +15,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Web\AddressController;
 use App\Http\Controllers\Web\AddressLocationController;
+use App\Http\Controllers\Web\DepartmentController;
+use App\Http\Controllers\Web\DoctorProfileController;
+use App\Http\Controllers\Web\StaffController;
 
 Route::view('/', 'home')->name('home');
 
@@ -61,6 +64,33 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::post('/disable', [TwoFactorController::class, 'disable'])->name('disable');
             });
 
+                    // Department Management
+        Route::prefix('departments')
+            ->name('departments.')
+            ->middleware('can:departments.manage')
+            ->group(function () {
+                Route::get('/', [DepartmentController::class, 'index'])
+                    ->name('index');
+
+                Route::get('/create', [DepartmentController::class, 'createPage'])
+                    ->name('create');
+
+                Route::post('/', [DepartmentController::class, 'store'])
+                    ->name('store');
+
+                Route::get('/{department}', [DepartmentController::class, 'show'])
+                    ->name('show');
+
+                Route::get('/{department}/edit', [DepartmentController::class, 'editPage'])
+                    ->name('edit');
+
+                Route::put('/{department}', [DepartmentController::class, 'update'])
+                    ->name('update');
+
+                Route::delete('/{department}', [DepartmentController::class, 'destroy'])
+                    ->name('destroy');
+            });
+
         Route::prefix('users')
             ->name('users.')
             ->middleware('can:manage users')
@@ -74,17 +104,29 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::delete('/{user}', [UserController::class, 'destroy'])->name('destroy');
             });
 
+        
         Route::prefix('roles')
             ->name('roles.')
-            ->middleware('can:manage roles')
             ->group(function () {
-                Route::get('/', [RoleController::class, 'index'])->name('index');
-                Route::get('/create', [RoleController::class, 'create'])->name('create');
-                Route::post('/', [RoleController::class, 'store'])->name('store');
-                Route::get('/{role}/edit', [RoleController::class, 'edit'])->name('edit');
-                Route::put('/{role}', [RoleController::class, 'update'])->name('update');
-                Route::delete('/{role}', [RoleController::class, 'destroy'])->name('destroy');
+                Route::get('/', [RoleController::class, 'index'])
+                    ->name('index');
+
+                Route::get('/create', [RoleController::class, 'create'])
+                    ->name('create');
+
+                Route::post('/', [RoleController::class, 'store'])
+                    ->name('store');
+
+                Route::get('/{role}/edit', [RoleController::class, 'edit'])
+                    ->name('edit');
+
+                Route::put('/{role}', [RoleController::class, 'update'])
+                    ->name('update');
+
+                Route::delete('/{role}', [RoleController::class, 'destroy'])
+                    ->name('destroy');
             });
+
 
         Route::prefix('permissions')
             ->name('permissions.')
@@ -96,6 +138,32 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/{permission}/edit', [PermissionController::class, 'edit'])->name('edit');
                 Route::put('/{permission}', [PermissionController::class, 'update'])->name('update');
                 Route::delete('/{permission}', [PermissionController::class, 'destroy'])->name('destroy');
+            });
+
+
+        Route::prefix('doctors')
+            ->name('doctors.')
+            ->middleware('can:doctors.manage')
+            ->group(function () {
+                Route::get('/', [DoctorProfileController::class, 'index'])->name('index');
+                Route::get('/create', [DoctorProfileController::class, 'createPage'])->name('create');
+                Route::post('/', [DoctorProfileController::class, 'store'])->name('store');
+                Route::get('/{doctor}', [DoctorProfileController::class, 'show'])->name('show');
+                Route::get('/{doctor}/edit', [DoctorProfileController::class, 'editPage'])->name('edit');
+                Route::put('/{doctor}', [DoctorProfileController::class, 'update'])->name('update');
+                Route::delete('/{doctor}', [DoctorProfileController::class, 'destroy'])->name('destroy');
+            });
+
+
+        Route::prefix('staff')
+            ->name('staff.')
+            ->middleware('can:staff.view')
+            ->group(function () {
+                Route::get('/', [StaffController::class, 'index'])->name('index');
+                Route::get('/{staff}', [StaffController::class, 'show'])->name('show');
+                Route::delete('/{staff}', [StaffController::class, 'destroy'])
+                    ->middleware('can:staff.manage-status')
+                    ->name('destroy');
             });
     });
 
@@ -142,11 +210,12 @@ Route::middleware(['auth', 'share.active.role'])->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-foreach ([
-    'users' => 'manage users',
-    'roles' => 'manage roles',
-    'permissions' => 'manage permissions',
-] as $resource => $permission) {
+    foreach ([
+        'users' => 'manage users',
+        'roles' => 'roles.view',
+        'permissions' => 'manage permissions',
+    ] as $resource => $permission) {
+
     Route::any("/{$resource}/{path?}", function (Request $request, ?string $path = null) use ($resource) {
         $role = AdminDashboardAccess::activeRole($request->user());
         abort_unless($role, 403);
@@ -175,6 +244,7 @@ Route::prefix('messages')
         Route::put('/{message}', [MessageController::class, 'update'])->name('update');
         Route::delete('/{message}/{key}', [MessageController::class, 'destroy'])->name('destroy');
     });
+
 
 Route::middleware('auth')->group(function () {
     Route::get('/payment/select', [PaymentController::class, 'showPaymentForm'])->name('payment.select');

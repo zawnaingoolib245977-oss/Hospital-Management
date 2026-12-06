@@ -16,7 +16,36 @@
 
     {{-- Navigation --}}
     <header class="sticky top-0 z-50 border-b border-white/10 bg-[#07345F] shadow-lg"
-            x-data="{ mobileOpen: false, profileOpen: false }">
+            x-data="{
+    mobileOpen: false,
+    profileOpen: false,
+    activeSection: window.location.hash.replace('#', '') || 'home',
+
+    init() {
+        const updateActiveSection = () => {
+            const sections = ['home', 'about', 'departments', 'doctors', 'services', 'contact'];
+            const offset = 120;
+            let current = 'home';
+
+            sections.forEach((id) => {
+                const section = document.getElementById(id);
+
+                if (section && section.getBoundingClientRect().top <= offset) {
+                    current = id;
+                }
+            });
+
+            this.activeSection = current;
+        };
+
+        window.addEventListener('scroll', updateActiveSection, { passive: true });
+        window.addEventListener('resize', updateActiveSection);
+
+        this.$nextTick(() => {
+            updateActiveSection();
+        });
+    }
+}">
 
         <div class="mx-auto flex min-h-[76px] max-w-[1600px] items-center justify-between gap-5 px-5 sm:px-8 lg:px-12">
 
@@ -34,22 +63,100 @@
             </a>
 
             {{-- Desktop Navigation --}}
-            <nav class="hidden items-center gap-6 lg:flex">
-                <a href="{{ route('home') }}#home" class="text-sm font-medium text-white/90 transition hover:text-[#A9E0E3]">Home</a>
-                <a href="{{ route('home') }}#about" class="text-sm font-medium text-white/90 transition hover:text-[#A9E0E3]">About Us</a>
-                <a href="{{ route('home') }}#departments" class="text-sm font-medium text-white/90 transition hover:text-[#A9E0E3]">Departments</a>
-                <a href="{{ route('home') }}#doctors" class="text-sm font-medium text-white/90 transition hover:text-[#A9E0E3]">Doctors</a>
-                <a href="{{ route('home') }}#services" class="text-sm font-medium text-white/90 transition hover:text-[#A9E0E3]">Services</a>
-                <a href="{{ route('home') }}#contact" class="text-sm font-medium text-white/90 transition hover:text-[#A9E0E3]">Contact</a>
-            </nav>
+            
+{{-- Desktop Navigation --}}
+<nav class="hidden items-center gap-6 lg:flex">
+
+    <a href="{{ route('home') }}#home"
+       @click="activeSection = 'home'"
+       :class="activeSection === 'home' ? 'text-[#A9E0E3]' : 'text-white/90'"
+       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
+        Home
+        <span
+            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
+            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
+            :style="{ transform: activeSection === 'home' ? 'scaleX(1)' : 'scaleX(0)' }">
+        </span>
+    </a>
+
+    <a href="{{ route('home') }}#about"
+       @click="activeSection = 'about'"
+       :class="activeSection === 'about' ? 'text-[#A9E0E3]' : 'text-white/90'"
+       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
+        About Us
+        <span
+            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
+            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
+            :style="{ transform: activeSection === 'about' ? 'scaleX(1)' : 'scaleX(0)' }">
+        </span>
+    </a>
+
+    <a href="{{ route('home') }}#departments"
+       @click="activeSection = 'departments'"
+       :class="activeSection === 'departments' ? 'text-[#A9E0E3]' : 'text-white/90'"
+       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
+        Departments
+        <span
+            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
+            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
+            :style="{ transform: activeSection === 'departments' ? 'scaleX(1)' : 'scaleX(0)' }">
+        </span>
+    </a>
+
+    <a href="{{ route('home') }}#doctors"
+       @click="activeSection = 'doctors'"
+       :class="activeSection === 'doctors' ? 'text-[#A9E0E3]' : 'text-white/90'"
+       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
+        Doctors
+        <span
+            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
+            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
+            :style="{ transform: activeSection === 'doctors' ? 'scaleX(1)' : 'scaleX(0)' }">
+        </span>
+    </a>
+
+    <a href="{{ route('home') }}#services"
+       @click="activeSection = 'services'"
+       :class="activeSection === 'services' ? 'text-[#A9E0E3]' : 'text-white/90'"
+       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
+        Services
+        <span
+            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
+            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
+            :style="{ transform: activeSection === 'services' ? 'scaleX(1)' : 'scaleX(0)' }">
+        </span>
+    </a>
+
+    <a href="{{ route('home') }}#contact"
+       @click="activeSection = 'contact'"
+       :class="activeSection === 'contact' ? 'text-[#A9E0E3]' : 'text-white/90'"
+       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
+        Contact
+        <span
+            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
+            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
+            :style="{ transform: activeSection === 'contact' ? 'scaleX(1)' : 'scaleX(0)' }">
+        </span>
+    </a>
+
+</nav>
+
 
             {{-- Desktop Actions --}}
             <div class="hidden items-center gap-3 lg:flex">
-                <div class="flex items-center gap-2 border-r border-white/20 pr-4">
-                    <button type="button" class="text-xs font-semibold text-white">EN</button>
-                    <span class="text-white/40">|</span>
-                    <button type="button" class="text-xs font-semibold text-white/70 hover:text-white">MM</button>
-                </div>
+
+    {{-- Language Selector --}}
+    <div class="flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 p-1">
+        <button type="button"
+                class="rounded-md bg-white/15 px-2.5 py-1.5 text-xs font-bold text-[#A9E0E3]">
+            EN
+        </button>
+
+        <button type="button"
+                class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-white/65 transition hover:bg-white/10 hover:text-white">
+            MM
+        </button>
+    </div>
 
                 @guest
                     <a href="{{ route('login') }}"
@@ -82,7 +189,7 @@
                             </a>
 
                             @can('access-admin-dashboard')
-                                <a href="{{ route('admin.dashboard') }}"
+                                <a href="{{ route('dashboard') }}"
                                    class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
                                     <x-icon name="layout-dashboard" class="h-4 w-4" />
                                     Admin Workspace
@@ -105,26 +212,78 @@
             </div>
 
             {{-- Mobile Menu Button --}}
-            <button type="button"
-                    @click="mobileOpen = !mobileOpen"
-                    class="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10 lg:hidden"
-                    aria-label="Toggle navigation">
-                <x-icon name="menu" class="h-6 w-6" />
-            </button>
+            
+{{-- Mobile Menu Button --}}
+<button
+    type="button"
+    @click="mobileOpen = !mobileOpen"
+    :aria-expanded="mobileOpen.toString()"
+    aria-controls="mobile-navigation"
+    aria-label="Toggle navigation"
+    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 text-white transition duration-300 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#A9E0E3] lg:hidden"
+>
+    <span
+        class="transition duration-300"
+        :class="mobileOpen ? 'rotate-90' : 'rotate-0'"
+    >
+        <x-icon x-show="!mobileOpen" name="menu" class="h-6 w-6" />
+        <x-icon x-cloak x-show="mobileOpen" name="x" class="h-6 w-6" />
+    </span>
+</button>
+
         </div>
 
         {{-- Mobile Navigation --}}
         <div x-cloak x-show="mobileOpen" x-transition
              class="border-t border-white/10 bg-[#07345F] px-5 py-5 lg:hidden">
 
-            <nav class="flex flex-col gap-1">
-                <a href="{{ route('home') }}#home" @click="mobileOpen = false" class="rounded-lg px-3 py-3 text-sm text-white hover:bg-white/10">Home</a>
-                <a href="{{ route('home') }}#about" @click="mobileOpen = false" class="rounded-lg px-3 py-3 text-sm text-white hover:bg-white/10">About Us</a>
-                <a href="{{ route('home') }}#departments" @click="mobileOpen = false" class="rounded-lg px-3 py-3 text-sm text-white hover:bg-white/10">Departments</a>
-                <a href="{{ route('home') }}#doctors" @click="mobileOpen = false" class="rounded-lg px-3 py-3 text-sm text-white hover:bg-white/10">Doctors</a>
-                <a href="{{ route('home') }}#services" @click="mobileOpen = false" class="rounded-lg px-3 py-3 text-sm text-white hover:bg-white/10">Services</a>
-                <a href="{{ route('home') }}#contact" @click="mobileOpen = false" class="rounded-lg px-3 py-3 text-sm text-white hover:bg-white/10">Contact</a>
-            </nav>
+            
+<nav class="flex flex-col gap-1">
+
+    <a href="{{ route('home') }}#home"
+       @click="activeSection = 'home'; mobileOpen = false"
+       :class="activeSection === 'home' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
+       class="rounded-lg px-4 py-3 text-sm transition duration-200">
+        Home
+    </a>
+
+    <a href="{{ route('home') }}#about"
+       @click="activeSection = 'about'; mobileOpen = false"
+       :class="activeSection === 'about' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
+       class="rounded-lg px-4 py-3 text-sm transition duration-200">
+        About Us
+    </a>
+
+    <a href="{{ route('home') }}#departments"
+       @click="activeSection = 'departments'; mobileOpen = false"
+       :class="activeSection === 'departments' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
+       class="rounded-lg px-4 py-3 text-sm transition duration-200">
+        Departments
+    </a>
+
+    <a href="{{ route('home') }}#doctors"
+       @click="activeSection = 'doctors'; mobileOpen = false"
+       :class="activeSection === 'doctors' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
+       class="rounded-lg px-4 py-3 text-sm transition duration-200">
+        Doctors
+    </a>
+
+    <a href="{{ route('home') }}#services"
+       @click="activeSection = 'services'; mobileOpen = false"
+       :class="activeSection === 'services' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
+       class="rounded-lg px-4 py-3 text-sm transition duration-200">
+        Services
+    </a>
+
+    <a href="{{ route('home') }}#contact"
+       @click="activeSection = 'contact'; mobileOpen = false"
+       :class="activeSection === 'contact' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
+       class="rounded-lg px-4 py-3 text-sm transition duration-200">
+        Contact
+    </a>
+
+</nav>
+
 
             <div class="mt-4 flex items-center gap-3 border-t border-white/10 pt-4">
                 @guest
@@ -216,6 +375,30 @@
             </div>
         </div>
     </footer>
+
+<!-- Floating Book Appointment Button -->
+<a
+    id="floating-book-appointment"
+    href="{{ route('login') }}"
+    style="display: none;"
+    class="fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-[#07345F] px-5 py-3.5 text-sm font-bold text-white shadow-xl shadow-[#07345F]/30 transition-all duration-300 hover:-translate-y-1 hover:bg-[#052B4F] hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
+>
+    <svg
+        class="h-5 w-5"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+    >
+        <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M8 7V3m8 4V3m-9 8h10M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"
+        />
+    </svg>
+
+    Book Appointment
+</a>
 
 </body>
 </html>
