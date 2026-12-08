@@ -16,10 +16,10 @@
                     <p class="mt-1 text-sm text-slate-600">Manage hospital staff, their roles and department assignments.</p>
                 </div>
             </div>
-            @can('manage users')
-                @if (Route::has('role.users.create'))
-                    <a href="{{ route('role.users.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
-                        <x-icon name="plus" class="h-4 w-4" /> Add Staff
+            @can('staff.create')
+                @if (Route::has('role.staff.create'))
+                    <a href="{{ route('role.staff.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
+                        <x-icon name="plus" class="h-4 w-4" /> Add New Staff
                     </a>
                 @endif
             @endcan
@@ -90,11 +90,18 @@
                             </td>
                             <td class="px-5 py-4"><div class="flex justify-end gap-1.5">
                                 <a href="{{ route('role.staff.show', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id]) }}" class="icon-button" title="View staff"><x-icon name="eye" class="h-4 w-4" /></a>
-                                @can('manage users')
-                                    @if (Route::has('role.users.edit'))
-                                        <a href="{{ route('role.users.edit', ['roleSlug' => request()->route('roleSlug'), 'user' => $member->user_id]) }}" class="icon-button" title="Edit staff"><x-icon name="pencil" class="h-4 w-4" /></a>
+                                
+                                @can('staff.manage-status')
+                                    @if (Route::has('role.staff.edit'))
+                                        <a href="{{ route('role.staff.edit', [
+                                            'roleSlug' => request()->route('roleSlug'),
+                                            'staff' => $member->id,
+                                        ]) }}" class="icon-button" title="Edit staff">
+                                            <x-icon name="pencil" class="h-4 w-4" />
+                                        </a>
                                     @endif
                                 @endcan
+
                                 @can('staff.manage-status')
                                     <form method="POST" action="{{ route('role.staff.destroy', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id]) }}" onsubmit="return confirm('Delete this staff member?')">
                                         @csrf @method('DELETE')

@@ -8,6 +8,7 @@ use App\Repositories\UserRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class users extends common
 {
@@ -89,16 +90,25 @@ class users extends common
         return $user->load(['roles.permissions', 'permissions']);
     }
 
-    public function createForAdministration(array $data): User
+    public function createForAdministration(array $data): array
     {
-        return DB::transaction(function () use ($data): User {
-            $roles = $data['roles'] ?? [];
-            unset($data['roles'], $data['roles_present']);
+        return DB::transaction(function () use ($data): array {
+            $temporaryPassword = Str::random(12);
 
-            $user = $this->userRepository->create($data);
-            $user->syncRoles($roles);
+            $user = $this->userRepository->create([
+                'name' => $data['full_name'],
+                'email' => $data['email'],
+                'password' => $temporaryPassword,
+                'is_active' => true,
+                'must_change_password' => true,
+            ]);
 
-            return $user->load('roles');
+            $user->syncRoles([$data['role_id']]);
+
+            return [
+                'user' => $user->load('roles'),
+                'temporary_password' => $temporaryPassword,
+            ];
         });
     }
 

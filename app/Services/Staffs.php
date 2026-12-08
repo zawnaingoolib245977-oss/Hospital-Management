@@ -50,7 +50,7 @@ class Staffs extends Common
         $staff = $this->staff->getModelInstance()->newQuery();
 
         return [
-            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => Department::query()->active()->orderBy('name')->get(['id', 'name']),
             'totalStaff' => (clone $staff)->count(),
             'activeStaff' => (clone $staff)->whereHas('employmentStatusOption', fn ($q) => $q->where('key', 'active'))->count(),
             'inactiveStaff' => (clone $staff)->whereHas('employmentStatusOption', fn ($q) => $q->where('key', 'inactive'))->count(),

@@ -6,6 +6,10 @@ use App\Contracts\DoctorProfileInterface;
 use App\Models\Department;
 use App\Models\Staff;
 use Illuminate\Support\Facades\Request;
+use App\Models\DoctorProfile;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use App\Models\MasterDataItem;
 
 class DoctorProfiles extends Common
 {
@@ -24,9 +28,13 @@ class DoctorProfiles extends Common
             $query->where(function ($q) use ($search) {
                 $q->where('license_number', 'like', "%{$search}%")
                     ->orWhere('specialization', 'like', "%{$search}%")
-                    ->orWhereHas('staff.user', fn ($u) => $u->where('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%"));
+                    ->orWhereHas('staff', function ($staff) use ($search) {
+                        $staff->where('full_name', 'like', "%{$search}%")
+                            ->orWhereHas('user', fn ($u) => $u->where('first_name', 'like', "%{$search}%")
+                                ->orWhere('middle_name', 'like', "%{$search}%")
+                                ->orWhere('last_name', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%"));
+                    });
             });
         }
 
@@ -47,7 +55,7 @@ class DoctorProfiles extends Common
         $profiles = $this->doctorProfile->getModelInstance()->newQuery();
 
         return [
-            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => Department::query()->active()->orderBy('name')->get(['id', 'name']),
             'staffOptions' => Staff::query()
                 ->with('user')
                 ->orderBy('employee_code')
@@ -64,5 +72,106 @@ class DoctorProfiles extends Common
         return $this->doctorProfile->query()
             ->with(['staff.user', 'staff.department', 'staff.employmentStatusOption'])
             ->findOrFail($id);
+    }
+
+    public function create(array $data): Model
+    {
+        if (isset($data['staff_id'])) {
+            return parent::create($data);
+        }
+
+        return DB::transaction(function () use ($data): DoctorProfile {
+            $staff = Staff::query()->create([
+                'user_id' => null,
+                'full_name' => $data['full_name'],
+                'employee_code' => $data['employee_code'],
+                'department_id' => $data['department_id'] ?? null,
+                'phone' => $data['phone'] ?? null,
+                'date_of_birth' => $data['date_of_birth'] ?? null,
+                'gender_option_id' => $data['gender_option_id'] ?? null,
+                'hire_date' => $data['hire_date'] ?? null,
+                'employment_status_option_id' => $data['employment_status_option_id'] ?? null,
+            ]);
+
+            $doctor = $this->doctorProfile->create([
+                'staff_id' => $staff->getKey(),
+                'license_number' => $data['license_number'],
+                'specialization' => $data['specialization'] ?? null,
+                'qualification' => $data['qualification'] ?? null,
+                'consultation_fee' => $data['consultation_fee'],
+            ]);
+
+            return $doctor->load(['staff.user', 'staff.department', 'staff.employmentStatusOption']);
+        });
+    }
+
+    public function update(int $id, array $data): Model
+    {
+        return DB::transaction(function () use ($id, $data): DoctorProfile {
+            $doctor = $this->doctorProfile->query()
+                ->with('staff')
+                ->findOrFail($id);
+
+            $staff = $doctor->staff;
+
+            $staff->update([
+                'full_name' => $data['full_name'],
+                'employee_code' => $data['employee_code'],
+                'gender_option_id' => $data['gender_option_id'] ?? null,
+                'date_of_birth' => $data['date_of_birth'] ?? null,
+                'phone' => $data['phone'] ?? null,
+                'department_id' => $data['department_id'] ?? null,
+                'employment_status_option_id' => $data['employment_status_option_id'] ?? null,
+                'hire_date' => $data['hire_date'] ?? null,
+            ]);
+
+            $doctor->update([
+                'license_number' => $data['license_number'],
+                'specialization' => $data['specialization'] ?? null,
+                'qualification' => $data['qualification'] ?? null,
+                'consultation_fee' => $data['consultation_fee'],
+            ]);
+
+            return $doctor->refresh()->load([
+                'staff.user',
+                'staff.department',
+                'staff.employmentStatusOption',
+            ]);
+        });
+    }
+
+    public function deactivate(int $id): Model
+    {
+        return $this->setStaffStatus($id, 'inactive');
+    }
+
+    public function reactivate(int $id): Model
+    {
+        return $this->setStaffStatus($id, 'active');
+    }
+
+    private function setStaffStatus(int $id, string $statusKey): DoctorProfile
+    {
+        return DB::transaction(function () use ($id, $statusKey): DoctorProfile {
+            $doctor = $this->doctorProfile->query()
+                ->with('staff')
+                ->findOrFail($id);
+
+            $status = MasterDataItem::query()
+                ->where('key', $statusKey)
+                ->whereHas('category', fn ($query) => $query->where('key', 'status'))
+                ->where('is_active', true)
+                ->firstOrFail();
+
+            $doctor->staff->update([
+                'employment_status_option_id' => $status->id,
+            ]);
+
+            return $doctor->refresh()->load([
+                'staff.user',
+                'staff.department',
+                'staff.employmentStatusOption',
+            ]);
+        });
     }
 }

@@ -21,6 +21,15 @@ class UserManagementRequest extends FormRequest
         'permission-administrator',
     ];
 
+    private const HOSPITAL_ROLES = [
+        'Hospital Admin',
+        'Doctor',
+        'Nurse',
+        'Receptionist',
+        'Accountant',
+        'Pharmacist',
+    ];
+
     protected function prepareForValidation(): void
     {
         if ($this->boolean('roles_present') && ! $this->exists('roles')) {
@@ -55,6 +64,30 @@ class UserManagementRequest extends FormRequest
     {
         $user = $this->route('user');
 
+        if ($this->isMethod('post')) {
+            return [
+                'full_name' => ['required', 'string', 'max:255'],
+
+                'email' => [
+                    'required',
+                    'string',
+                    'lowercase',
+                    'email',
+                    'max:255',
+                    Rule::unique('users', 'email'),
+                ],
+
+                'role_id' => [
+                    'required',
+                    'integer',
+                    Rule::exists('roles', 'id')->where(function ($query) {
+                        $query->where('guard_name', 'web')
+                            ->whereIn('name', self::HOSPITAL_ROLES);
+                    }),
+                ],
+            ];
+        }
+
         return [
             'first_name' => ['required', 'string', 'max:255'],
 
@@ -71,12 +104,7 @@ class UserManagementRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($user),
             ],
 
-            'password' => [
-                $this->isMethod('post') ? 'required' : 'nullable',
-                'string',
-                'min:8',
-                'confirmed',
-            ],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
 
             'roles_present' => ['sometimes', 'boolean'],
 
@@ -85,7 +113,10 @@ class UserManagementRequest extends FormRequest
             'roles.*' => [
                 'integer',
                 'distinct',
-                Rule::exists('roles', 'id')->where('guard_name', 'web'),
+                Rule::exists('roles', 'id')->where(function ($query) {
+                    $query->where('guard_name', 'web')
+                        ->whereIn('name', self::HOSPITAL_ROLES);
+                }),
             ],
         ];
     }
@@ -99,11 +130,16 @@ class UserManagementRequest extends FormRequest
                 return;
             }
 
-            $roleIds = collect($this->input('roles', []))
-                ->filter()
-                ->map(fn ($id) => (int) $id)
-                ->unique()
-                ->values();
+            $roleIds = $this->isMethod('post')
+                ? collect([$this->input('role_id')])
+                    ->filter()
+                    ->map(fn ($id) => (int) $id)
+                    ->values()
+                : collect($this->input('roles', []))
+                    ->filter()
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->values();
 
             if ($roleIds->isEmpty()) {
                 return;

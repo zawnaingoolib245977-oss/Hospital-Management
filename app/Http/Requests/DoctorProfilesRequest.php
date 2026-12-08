@@ -15,14 +15,9 @@ class DoctorProfilesRequest extends FormRequest
     public function rules(): array
     {
         $doctorId = $this->route('doctor');
+        $isCreate = $this->isMethod('post');
 
-        return [
-            'staff_id' => [
-                'required',
-                'integer',
-                'exists:staff,id',
-                Rule::unique('doctor_profiles', 'staff_id')->ignore($doctorId),
-            ],
+        $rules = [
             'license_number' => [
                 'required',
                 'string',
@@ -33,5 +28,47 @@ class DoctorProfilesRequest extends FormRequest
             'qualification' => ['nullable', 'string'],
             'consultation_fee' => ['required', 'numeric', 'min:0'],
         ];
+
+        if ($isCreate) {
+            return array_merge($rules, [
+                'full_name' => ['required', 'string', 'max:255'],
+                'employee_code' => [
+                    'required',
+                    'string',
+                    'max:50',
+                    Rule::unique('staff', 'employee_code'),
+                ],
+                'gender_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
+                'date_of_birth' => ['nullable', 'date'],
+                'phone' => ['nullable', 'string', 'max:30'],
+                'email' => ['nullable', 'email', 'max:255'],
+                'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+                'employment_status_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
+                'hire_date' => ['nullable', 'date'],
+            ]);
+        }
+
+        $doctor = $this->route('doctor');
+        $profile = $doctor instanceof \App\Models\DoctorProfile
+            ? $doctor
+            : \App\Models\DoctorProfile::query()->find($doctor);
+        $staffId = $profile?->staff_id;
+
+        return array_merge($rules, [
+            'full_name' => ['required', 'string', 'max:255'],
+            'employee_code' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('staff', 'employee_code')->ignore($staffId),
+            ],
+            'gender_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
+            'date_of_birth' => ['nullable', 'date'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'employment_status_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
+            'hire_date' => ['nullable', 'date'],
+        ]);
     }
 }

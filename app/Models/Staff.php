@@ -9,6 +9,7 @@ class Staff extends BaseModel
 {
     protected $fillable = [
         'user_id',
+        'full_name',
         'employee_code',
         'department_id',
         'phone',
@@ -47,5 +48,16 @@ class Staff extends BaseModel
     public function doctorProfile(): HasOne
     {
         return $this->hasOne(DoctorProfile::class);
+    }
+
+    public function getNameAttribute(): string
+    {
+        if ($this->relationLoaded('user') || $this->user_id) {
+            if ($this->user?->name) {
+                return $this->user->name;
+            }
+        }
+
+        return trim((string) ($this->full_name ?: $this->employee_code));
     }
 }

@@ -1,6 +1,6 @@
 <section
     id="about"
-    class="relative isolate scroll-mt-[77px] overflow-hidden bg-white py-8 sm:py-10 lg:py-12">
+    class="relative isolate scroll-mt-[77px] overflow-hidden bg-[#d7f1e9] py-8 sm:py-10 lg:py-12">
 
     <!-- PREMIUM BACKGROUND DECORATIONS -->
     <div
@@ -194,7 +194,7 @@
 
                 <!-- Learn More About Us Button -->
                 <a
-                    href="{{ url('/about') }}"
+                    href="{{ route('about') }}"
                     class="group mt-8 inline-flex min-h-[52px] items-center justify-center gap-3 rounded-xl bg-[#07345F] px-7 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#07345F]/25 transition-all duration-300 hover:-translate-y-1 hover:bg-[#052B4F] hover:shadow-xl hover:shadow-[#07345F]/30 focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
                 >
                     Learn More About Us

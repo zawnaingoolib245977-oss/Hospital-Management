@@ -1,7 +1,6 @@
-
 <section
     id="home"
-    class="relative isolate flex min-h-[620px] w-full items-center overflow-hidden bg-[#F0F7FA] sm:min-h-[660px] lg:min-h-[calc(100svh-76px)]"
+    class="relative isolate scroll-mt-[77px] flex min-h-[620px] w-full items-center overflow-hidden bg-[#F0F7FA] sm:min-h-[660px] lg:min-h-[calc(100svh-76px)]"
 >
     <!-- Desktop Background - Original Colors -->
     <div
@@ -36,7 +35,7 @@
 
             <!-- Description -->
             <p
-                class="mt-6 max-w-xl text-[15px] leading-[1.9] text-[#124894] sm:text-lg sm:leading-8"
+                class="mt-6 max-w-xl text-[15px] leading-[1.9] text-[#111924] sm:text-lg sm:leading-8"
             >
                 Your health deserves thoughtful care and attention.
                 Experience compassionate healthcare delivered by dedicated

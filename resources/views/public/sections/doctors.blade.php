@@ -1,5 +1,26 @@
+<section id="doctors" class="relative isolate scroll-mt-[77px] overflow-hidden bg-[#F7FBFA] pt-16 pb-20 sm:pt-18 sm:pb-24 lg:pt-20 lg:pb-28">
 
-<section id="doctors" class="relative overflow-hidden bg-white py-20 sm:py-24 lg:py-28">
+    <!-- Background Decorations -->
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+
+        <!-- Top Right Teal Glow -->
+        <div class="absolute -right-40 -top-32 h-[480px] w-[480px] rounded-full bg-[#A9E0E3]/25 blur-[100px]"></div>
+
+        <!-- Bottom Left Blue Glow -->
+        <div class="absolute -bottom-40 -left-40 h-[450px] w-[450px] rounded-full bg-[#B9D9F0]/30 blur-[110px]"></div>
+
+        <!-- Upper Left Soft Glow -->
+        <div class="absolute left-[20%] top-[25%] h-64 w-64 rounded-full bg-[#D8F1EC]/40 blur-[90px]"></div>
+
+        <!-- Decorative Outline Circles -->
+        <div class="absolute right-[8%] top-[12%] h-40 w-40 rounded-full border border-[#117D73]/[0.08]"></div>
+
+        <div class="absolute right-[11%] top-[16%] h-24 w-24 rounded-full border border-[#117D73]/[0.08]"></div>
+
+        <div class="absolute bottom-[18%] left-[5%] h-32 w-32 rounded-full border border-[#07345F]/[0.06]"></div>
+
+    </div>
+
 
     <div class="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
 
@@ -25,81 +46,77 @@
 
         </div>
 
-        <!-- Doctor Cards -->
-        <div class="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+        
+<!-- Doctor Cards -->
+<div class="relative">
 
+    
+@php
+    $featuredDoctors = \App\Models\DoctorProfile::query()
+        ->with(['staff.user', 'staff.department', 'staff.employmentStatusOption'])
+        ->whereHas('staff.employmentStatusOption', fn ($query) => $query
+            ->where('key', 'active'))
+        ->latest('id')
+        ->get();
+@endphp
+
+
+    <div class="flex snap-x snap-mandatory gap-7 overflow-x-auto scroll-smooth pb-6">
+
+        @foreach($featuredDoctors as $doctor)
             @php
-                $featuredDoctors = [
-                    [
-                        'name' => 'Dr. James Wilson',
-                        'specialty' => 'Cardiologist',
-                        'image' => 'photo-1612349317150-e413f6a5b16d',
-                    ],
-                    [
-                        'name' => 'Dr. Sarah Johnson',
-                        'specialty' => 'General Physician',
-                        'image' => 'photo-1559839734-2b71ea197ec2',
-                    ],
-                    [
-                        'name' => 'Dr. Michael Chen',
-                        'specialty' => 'Neurologist',
-                        'image' => 'photo-1622253692010-333f2da6031d',
-                    ],
-                    [
-                        'name' => 'Dr. Emily Carter',
-                        'specialty' => 'Pediatrician',
-                        'image' => 'photo-1594824476967-48c8b964273f',
-                    ],
-                ];
+                $doctorName = $doctor->staff?->user?->name
+                    ?: ($doctor->staff?->full_name ?: 'Doctor');
             @endphp
+            <article class="group w-[85%] min-w-[85%] shrink-0 snap-start overflow-hidden rounded-3xl border border-[#E5EEEC] bg-white shadow-[0_5px_25px_rgba(7,52,95,0.04)] transition-all duration-500 hover:-translate-y-2 hover:border-[#B9DED6] hover:shadow-[0_20px_45px_rgba(7,52,95,0.11)] sm:w-[calc((100%-28px)/2)] sm:min-w-[calc((100%-28px)/2)] lg:w-[calc((100%-84px)/4)] lg:min-w-[calc((100%-84px)/4)]">
 
-            @foreach($featuredDoctors as $doctor)
-                <article class="group overflow-hidden rounded-2xl border border-[#E9EEF0] bg-white shadow-sm transition duration-300 hover:-translate-y-2 hover:shadow-xl hover:shadow-[#07345F]/10">
+                <!-- Doctor Image -->
+                <div class="relative flex h-[290px] w-full items-center justify-center overflow-hidden bg-[linear-gradient(135deg,#E5F5F3,#EEF6FF)] sm:h-[310px]">
+                    <span class="flex h-32 w-32 items-center justify-center rounded-full bg-white text-4xl font-bold text-[#117D73] shadow-lg">
+                        {{ strtoupper(substr($doctorName, 0, 1)) }}
+                    </span>
+                </div>
 
-                    <!-- Doctor Image -->
-                    <div class="relative h-[280px] overflow-hidden bg-[#E5F5F3]">
-                        <img
-                            src="https://images.unsplash.com/{{ $doctor['image'] }}?auto=format&fit=crop&w=700&q=85"
-                            alt="{{ $doctor['name'] }}"
-                            class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105"
-                            loading="lazy"
-                        />
+                <!-- Doctor Information -->
+                <div class="p-6">
 
-                        <div class="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#07345F]/40 to-transparent"></div>
-
-                        <span class="absolute bottom-4 left-4 rounded-full bg-white/95 px-4 py-2 text-xs font-bold text-[#117D73] shadow-sm">
-                            Medical Professional
-                        </span>
-                    </div>
-
-                    <!-- Doctor Information -->
-                    <div class="p-6">
-
-                        <h3 class="text-lg font-extrabold text-[#07345F]">
-                            {{ $doctor['name'] }}
+                    <div class="min-h-[68px]">
+                        <h3 class="text-lg font-extrabold tracking-tight text-[#07345F] transition-colors duration-300 group-hover:text-[#117D73]">
+                            {{ $doctorName }}
                         </h3>
 
                         <p class="mt-2 text-sm font-semibold text-[#117D73]">
-                            {{ $doctor['specialty'] }}
+                            {{ $doctor->specialization ?: 'Healthcare Professional' }}
                         </p>
-
-                        <div class="my-5 border-t border-[#E9EEF0]"></div>
-
-                        <a href="{{ route('login') }}"
-                           class="flex items-center justify-between text-sm font-bold text-[#07345F] transition group-hover:text-[#117D73]">
-                            Book Appointment
-                            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5F5F3] text-[#117D73] transition group-hover:bg-[#117D73] group-hover:text-white">
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-6-6 6 6-6 6"/>
-                                </svg>
-                            </span>
-                        </a>
-
                     </div>
-                </article>
-            @endforeach
 
-        </div>
+                    <div class="my-5 h-px bg-[#E9F0EF]"></div>
+
+                    <!-- Appointment Link -->
+                    <a href="{{ route('login') }}"
+                       class="group/link flex items-center justify-between gap-3 text-sm font-bold text-[#07345F] transition-colors duration-300 hover:text-[#117D73]">
+
+                        <span>Book Appointment</span>
+
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E5F5F3] text-[#117D73] transition-all duration-300 group-hover/link:bg-[#117D73] group-hover/link:text-white">
+
+                            <svg class="h-4 w-4 transition-transform duration-300 group-hover/link:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-6-6 6 6-6 6"/>
+                            </svg>
+
+                        </span>
+
+                    </a>
+
+                </div>
+
+            </article>
+        @endforeach
+
+    </div>
+
+</div>
+
 
         <!-- Bottom Message -->
         <div class="mt-12 rounded-2xl bg-[#F0F8F8] px-7 py-8 text-center sm:px-10">

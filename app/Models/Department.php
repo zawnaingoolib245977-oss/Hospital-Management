@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -24,5 +25,15 @@ class Department extends BaseModel
     public function staff(): HasMany
     {
         return $this->hasMany(Staff::class);
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereHas('statusOption', fn (Builder $status) => $status->where('key', 'active'));
+    }
+
+    public function isActive(): bool
+    {
+        return $this->statusOption?->key === 'active';
     }
 }

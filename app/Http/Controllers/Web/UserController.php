@@ -67,11 +67,12 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
-        $this->userService->createForAdministration($request->validated());
+        $result = $this->userService->createForAdministration($request->validated());
 
         return redirect()
-            ->route('role.users.index')
-            ->with('success', 'User created.');
+            ->route('role.users.create')
+            ->with('success', 'User account created successfully.')
+            ->with('temporary_password', $result['temporary_password']);
     }
 
     public function show(string $roleSlug, User $user): View

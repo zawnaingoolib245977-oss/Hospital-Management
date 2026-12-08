@@ -9,6 +9,7 @@ use App\Models\DoctorProfile;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
@@ -20,6 +21,7 @@ use App\Policies\DoctorProfilePolicy;
 use App\Policies\MasterDataCategoryPolicy;
 use App\Policies\MasterDataItemPolicy;
 use App\Policies\OrganizationPolicy;
+use App\Policies\PatientPolicy;
 use App\Policies\PermissionPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StaffPolicy;
@@ -42,6 +44,7 @@ class AuthServiceProvider extends ServiceProvider
         Department::class => DepartmentPolicy::class,
         DoctorProfile::class => DoctorProfilePolicy::class,
         Staff::class => StaffPolicy::class,
+        Patient::class => PatientPolicy::class,
     ];
 
     public function boot(): void

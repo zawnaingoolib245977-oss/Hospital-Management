@@ -104,9 +104,7 @@
         @endphp
 
         @if (
-            auth()->user()->can('manage users')
-            || auth()->user()->can('roles.view')
-            || auth()->user()->can('manage roles')
+            auth()->user()->can('users.view')            
             || auth()->user()->can('departments.manage')
             || auth()->user()->can('doctors.manage')
             || auth()->user()->can('staff.view')
@@ -121,29 +119,25 @@
             </p>
 
             <nav class="space-y-1" aria-label="Hospital Management">
-                <!-- 2. User Management -->
-                @can('manage users')
-                    @if (Route::has('role.users.index'))
-                        <a href="{{ route('role.users.index', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
-                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.users.*')])
-                           :title="sidebarCollapsed ? 'User Management' : null">
-                            <x-icon name="users" class="h-[18px] w-[18px] shrink-0" />
-                            <span :class="{ 'lg:hidden': sidebarCollapsed }">User Management</span>
-                        </a>
-                    @endif
-                @endcan
-
-                <!-- 3. Role Management -->
-                @canany(['roles.view', 'manage roles'])
-                    @if (Route::has('role.roles.index'))
-                        <a href="{{ route('role.roles.index', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
-                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.roles.*')])
-                           :title="sidebarCollapsed ? 'Role Management' : null">
-                            <x-icon name="shield-check" class="h-[18px] w-[18px] shrink-0" />
-                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Role Management</span>
-                        </a>
-                    @endif
-                @endcanany
+                <!-- User Management -->
+@can('users.view')
+    @if (Route::has('role.users.index'))
+        <a
+            href="{{ route('role.users.index', ['roleSlug' => $roleSlugParam]) }}"
+            @click="sidebarOpen = false"
+            @class([
+                'sidebar-link',
+                'sidebar-link-active' => request()->routeIs('role.users.*')
+            ])
+            :title="sidebarCollapsed ? 'User Management' : null"
+        >
+            <x-icon name="users" class="h-[18px] w-[18px] shrink-0" />
+            <span :class="{ 'lg:hidden': sidebarCollapsed }">
+                User Management
+            </span>
+        </a>
+    @endif
+@endcan
 
                 <!-- 4. Departments -->
                 @can('departments.manage')
@@ -181,12 +175,14 @@
 
                 <!-- 7. Patients -->
                 @can('patients.view')
-                    <a href="#" @click.prevent="sidebarOpen = false"
-                       class="sidebar-link cursor-not-allowed opacity-60"
-                       :title="sidebarCollapsed ? 'Patients' : null">
-                        <x-icon name="contact-round" class="h-[18px] w-[18px] shrink-0" />
-                        <span :class="{ 'lg:hidden': sidebarCollapsed }">Patients</span>
-                    </a>
+                    @if (Route::has('role.patients.index'))
+                        <a href="{{ route('role.patients.index', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.patients.*')])
+                           :title="sidebarCollapsed ? 'Patient Management' : null">
+                            <x-icon name="contact-round" class="h-[18px] w-[18px] shrink-0" />
+                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Patient Management</span>
+                        </a>
+                    @endif
                 @endcan
 
                 <!-- 8. Appointments -->

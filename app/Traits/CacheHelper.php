@@ -45,7 +45,15 @@ trait CacheHelper
         $tag = $this->getCacheTag($modelClass);
         $key = $this->getCacheKey($modelClass, $role);
 
-        return Cache::tags($tag)->remember($key, now()->addMinutes($minutes), $callback);
+        if (config('cache.default') === 'file') {
+            return $callback();
+        }
+
+        if (Cache::supportsTags()) {
+            return Cache::tags($tag)->remember($key, now()->addMinutes($minutes), $callback);
+        }
+
+        return Cache::remember($tag . ':' . $key, now()->addMinutes($minutes), $callback);
     }
 
 
@@ -60,10 +68,14 @@ trait CacheHelper
         $tag = $this->getCacheTag($modelClass);
 
         if ($role) {
-            Cache::tags($tag)->forget(
-                $this->getCacheKey($modelClass, $role)
-            );
-        } else {
+            if (Cache::supportsTags()) {
+                Cache::tags($tag)->forget(
+                    $this->getCacheKey($modelClass, $role)
+                );
+            } else {
+                Cache::forget($tag . ':' . $this->getCacheKey($modelClass, $role));
+            }
+        } elseif (Cache::supportsTags()) {
             Cache::tags($tag)->flush();
         }
 
@@ -79,11 +91,14 @@ trait CacheHelper
         $tag = 'dropdowns';
 
         if ($role) {
-            Cache::tags([$tag])->forget(
-                'dropdowns:' . class_basename($modelClass) . ':role:' . strtolower($role)
-            );
-        } else {
-            // Option 1: flush all dropdowns for all roles
+            $key = 'dropdowns:' . class_basename($modelClass) . ':role:' . strtolower($role);
+
+            if (Cache::supportsTags()) {
+                Cache::tags([$tag])->forget($key);
+            } else {
+                Cache::forget($key);
+            }
+        } elseif (Cache::supportsTags()) {
             Cache::tags([$tag])->flush();
         }
     }

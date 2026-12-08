@@ -73,7 +73,7 @@
                     @foreach ($doctors as $index => $doctor)
                         @php
                             $user = $doctor->staff?->user;
-                            $name = $user?->name ?: 'Unknown Doctor';
+                            $name = $user?->name ?: ($doctor->staff?->full_name ?: ($doctor->staff?->name ?: 'Unknown Doctor'));
                             $status = $doctor->staff?->employmentStatusOption?->key;
                         @endphp
                         <tr class="hover:bg-slate-50/70">
@@ -87,7 +87,31 @@
                                 <a href="{{ route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="View doctor"><x-icon name="eye" class="h-4 w-4" /></a>
                                 @can('doctors.manage')
                                     <a href="{{ route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Edit doctor"><x-icon name="pencil" class="h-4 w-4" /></a>
-                                    <x-crud.delete-button :action="route('role.doctors.destroy', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id])" title="Delete doctor?" :message="'Are you sure you want to delete ' . $name . '?'" :aria-label="'Delete ' . $name" />
+                                    @if ($status === 'active')
+                                        <x-crud.confirm-action-button
+                                            :action="route('role.doctors.deactivate', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id])"
+                                            method="PATCH"
+                                            title="Deactivate doctor?"
+                                            :message="'Deactivate ' . $name . '? The doctor will be removed from public listing and new booking selection.'"
+                                            confirm-text="Deactivate"
+                                            icon="pause-circle"
+                                            :aria-label="'Deactivate ' . $name"
+                                            button-class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700"
+                                            confirm-button-class="bg-amber-600 hover:bg-amber-700 focus:ring-amber-500 w-full justify-center sm:w-auto"
+                                        />
+                                    @elseif ($status === 'inactive')
+                                        <x-crud.confirm-action-button
+                                            :action="route('role.doctors.reactivate', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id])"
+                                            method="PATCH"
+                                            title="Reactivate doctor?"
+                                            :message="'Reactivate ' . $name . '? The doctor will become available in public listing and new booking selection.'"
+                                            confirm-text="Reactivate"
+                                            icon="check-circle"
+                                            :aria-label="'Reactivate ' . $name"
+                                            button-class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                                            confirm-button-class="bg-emerald-600 hover:bg-emerald-700 focus:ring-emerald-500 w-full justify-center sm:w-auto"
+                                        />
+                                    @endif
                                 @endcan
                             </div></td>
                         </tr>

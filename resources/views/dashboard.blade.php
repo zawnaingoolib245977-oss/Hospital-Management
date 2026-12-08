@@ -70,16 +70,6 @@
                     </div>
                 </div>
 
-                @if ($canManageUsers)
-                    @can('viewAny', \App\Models\User::class)
-                        <a href="{{ route('role.users.index') }}"
-                           class="inline-flex items-center justify-center gap-2 rounded-xl bg-[#117D73] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-black/10 transition hover:bg-[#0D6B63]">
-                            <x-icon name="users" class="h-4 w-4" />
-                            Manage Users
-                            <x-icon name="arrow-up-right" class="h-4 w-4" />
-                        </a>
-                    @endcan
-                @endif
             </div>
         </div>
     </section>

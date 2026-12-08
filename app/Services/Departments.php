@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Contracts\DepartmentInterface;
+use App\Models\Department;
 use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use Illuminate\Support\Facades\Request;
+use Illuminate\Validation\ValidationException;
 
 class Departments extends Common
 {
@@ -72,5 +75,39 @@ class Departments extends Common
             ->with('statusOption')
             ->withCount('staff')
             ->findOrFail($id);
+    }
+
+    public function setStatus(Department $department, string $statusKey): Department
+    {
+        $statusOption = $this->statusOptionByKey($statusKey);
+
+        if (! $statusOption) {
+            throw ValidationException::withMessages([
+                'status' => "The '{$statusKey}' status is not configured in Master Data.",
+            ]);
+        }
+
+        $department->update([
+            'status_option_id' => $statusOption->id,
+        ]);
+
+        return $department->refresh()->load('statusOption');
+    }
+
+    public function statusOptionByKey(string $key): ?MasterDataItem
+    {
+        $statusCategory = MasterDataCategory::query()
+            ->where('key', 'status')
+            ->where('is_active', true)
+            ->first();
+
+        if (! $statusCategory) {
+            return null;
+        }
+
+        return $statusCategory->items()
+            ->where('key', $key)
+            ->where('is_active', true)
+            ->first();
     }
 }

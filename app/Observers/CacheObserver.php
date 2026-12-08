@@ -22,7 +22,7 @@ class CacheObserver
 
         // one flush per model
         $this->forgetCache($modelClass);
-        Cache::tags(['dropdowns'])->flush();
+        $this->forgetDropdownCache($modelClass);
     }
 
     public function created(Model $model)

@@ -24,9 +24,7 @@ class BasePivot extends Pivot
             if (!$model) continue;
 
             // flush all role-based cache for this model
-            Cache::tags(
-                'model:' . str_replace('\\', '_', get_class($model))
-            )->flush();
+            $this->forgetCache(get_class($model));
         }
     }
 

@@ -30,6 +30,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'name',
         'email',
         'password',
+        'is_active',
+        'must_change_password',
     ];
 
     /**
@@ -56,6 +58,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'two_factor_enabled' => 'boolean',
             'two_factor_recovery_codes' => 'array',
+            'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
         ];
     }
 

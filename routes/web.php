@@ -18,8 +18,10 @@ use App\Http\Controllers\Web\AddressLocationController;
 use App\Http\Controllers\Web\DepartmentController;
 use App\Http\Controllers\Web\DoctorProfileController;
 use App\Http\Controllers\Web\StaffController;
+use App\Http\Controllers\Web\PatientController;
 
 Route::view('/', 'home')->name('home');
+Route::view('/about', 'public.about')->name('about');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'can:access-admin-dashboard'])
@@ -87,21 +89,43 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::put('/{department}', [DepartmentController::class, 'update'])
                     ->name('update');
 
-                Route::delete('/{department}', [DepartmentController::class, 'destroy'])
-                    ->name('destroy');
+                Route::patch('/{department}/deactivate', [DepartmentController::class, 'deactivate'])
+                    ->name('deactivate');
+
+                Route::patch('/{department}/reactivate', [DepartmentController::class, 'reactivate'])
+                    ->name('reactivate');
             });
 
         Route::prefix('users')
             ->name('users.')
-            ->middleware('can:manage users')
             ->group(function () {
-                Route::get('/', [UserController::class, 'index'])->name('index');
-                Route::get('/create', [UserController::class, 'create'])->name('create');
-                Route::post('/', [UserController::class, 'store'])->name('store');
-                Route::get('/{user}', [UserController::class, 'show'])->name('show');
-                Route::get('/{user}/edit', [UserController::class, 'edit'])->name('edit');
-                Route::put('/{user}', [UserController::class, 'update'])->name('update');
-                Route::delete('/{user}', [UserController::class, 'destroy'])->name('destroy');
+                Route::get('/', [UserController::class, 'index'])
+                    ->middleware('can:users.view')
+                    ->name('index');
+
+                Route::get('/create', [UserController::class, 'create'])
+                    ->middleware('can:users.create')
+                    ->name('create');
+
+                Route::post('/', [UserController::class, 'store'])
+                    ->middleware('can:users.create')
+                    ->name('store');
+
+                Route::get('/{user}', [UserController::class, 'show'])
+                    ->middleware('can:users.view')
+                    ->name('show');
+
+                Route::get('/{user}/edit', [UserController::class, 'edit'])
+                    ->middleware('can:users.update')
+                    ->name('edit');
+
+                Route::put('/{user}', [UserController::class, 'update'])
+                    ->middleware('can:users.update')
+                    ->name('update');
+
+                Route::delete('/{user}', [UserController::class, 'destroy'])
+                    ->middleware('can:users.manage-status')
+                    ->name('destroy');
             });
 
         
@@ -151,7 +175,8 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::get('/{doctor}', [DoctorProfileController::class, 'show'])->name('show');
                 Route::get('/{doctor}/edit', [DoctorProfileController::class, 'editPage'])->name('edit');
                 Route::put('/{doctor}', [DoctorProfileController::class, 'update'])->name('update');
-                Route::delete('/{doctor}', [DoctorProfileController::class, 'destroy'])->name('destroy');
+                Route::patch('/{doctor}/deactivate', [DoctorProfileController::class, 'deactivate'])->name('deactivate');
+                Route::patch('/{doctor}/reactivate', [DoctorProfileController::class, 'reactivate'])->name('reactivate');
             });
 
 
@@ -164,6 +189,35 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::delete('/{staff}', [StaffController::class, 'destroy'])
                     ->middleware('can:staff.manage-status')
                     ->name('destroy');
+            });
+
+
+        Route::prefix('patients')
+            ->name('patients.')
+            ->group(function () {
+                Route::get('/', [PatientController::class, 'index'])
+                    ->middleware('can:patients.view')
+                    ->name('index');
+
+                Route::get('/create', [PatientController::class, 'createPage'])
+                    ->middleware('can:patients.create')
+                    ->name('create');
+
+                Route::post('/', [PatientController::class, 'store'])
+                    ->middleware('can:patients.create')
+                    ->name('store');
+
+                Route::get('/{patient}', [PatientController::class, 'show'])
+                    ->middleware('can:patients.view')
+                    ->name('show');
+
+                Route::get('/{patient}/edit', [PatientController::class, 'editPage'])
+                    ->middleware('can:patients.update')
+                    ->name('edit');
+
+                Route::put('/{patient}', [PatientController::class, 'update'])
+                    ->middleware('can:patients.update')
+                    ->name('update');
             });
     });
 
