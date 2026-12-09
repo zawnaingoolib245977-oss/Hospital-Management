@@ -17,8 +17,10 @@ use App\Http\Controllers\Web\AddressController;
 use App\Http\Controllers\Web\AddressLocationController;
 use App\Http\Controllers\Web\DepartmentController;
 use App\Http\Controllers\Web\DoctorProfileController;
+use App\Http\Controllers\Web\DoctorScheduleController;
 use App\Http\Controllers\Web\StaffController;
 use App\Http\Controllers\Web\PatientController;
+use App\Http\Controllers\Web\AppointmentController;
 
 Route::view('/', 'home')->name('home');
 Route::view('/about', 'public.about')->name('about');
@@ -177,6 +179,18 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::put('/{doctor}', [DoctorProfileController::class, 'update'])->name('update');
                 Route::patch('/{doctor}/deactivate', [DoctorProfileController::class, 'deactivate'])->name('deactivate');
                 Route::patch('/{doctor}/reactivate', [DoctorProfileController::class, 'reactivate'])->name('reactivate');
+
+                Route::prefix('{doctor}/schedules')
+                    ->name('schedules.')
+                    ->group(function () {
+                        Route::get('/', [DoctorScheduleController::class, 'listSchedules'])->name('index');
+                        Route::get('/create', [DoctorScheduleController::class, 'createSchedulePage'])->name('create');
+                        Route::post('/', [DoctorScheduleController::class, 'submit'])->name('store');
+                        Route::get('/{schedule}/edit', [DoctorScheduleController::class, 'editSchedulePage'])->name('edit');
+                        Route::put('/{schedule}', [DoctorScheduleController::class, 'updateSchedule'])->name('update');
+                        Route::patch('/{schedule}/deactivate', [DoctorScheduleController::class, 'deactivate'])->name('deactivate');
+                        Route::patch('/{schedule}/reactivate', [DoctorScheduleController::class, 'reactivate'])->name('reactivate');
+                    });
             });
 
 
@@ -218,6 +232,22 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::put('/{patient}', [PatientController::class, 'update'])
                     ->middleware('can:patients.update')
                     ->name('update');
+            });
+
+            Route::prefix('appointments')
+            ->name('appointments.')
+            ->group(function () {
+                Route::get('/', [AppointmentController::class, 'index'])
+                    ->middleware('can:appointments.view')
+                    ->name('index');
+
+                Route::get('/create', [AppointmentController::class, 'createPage'])
+                    ->middleware('can:appointments.create')
+                    ->name('create');
+
+                Route::post('/', [AppointmentController::class, 'store'])
+                    ->middleware('can:appointments.create')
+                    ->name('store');
             });
     });
 

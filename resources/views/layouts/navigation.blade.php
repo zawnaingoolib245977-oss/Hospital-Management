@@ -187,8 +187,9 @@
 
                 <!-- 8. Appointments -->
                 @can('appointments.view')
-                    <a href="#" @click.prevent="sidebarOpen = false"
-                       class="sidebar-link cursor-not-allowed opacity-60"
+                    <a href="{{ route('role.appointments.index', ['roleSlug' => $roleSlugParam]) }}"
+                       @click="sidebarOpen = false"
+                       @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.appointments.*')])
                        :title="sidebarCollapsed ? 'Appointments' : null">
                         <x-icon name="calendar-check" class="h-[18px] w-[18px] shrink-0" />
                         <span :class="{ 'lg:hidden': sidebarCollapsed }">Appointments</span>

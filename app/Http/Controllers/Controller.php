@@ -93,10 +93,12 @@ abstract class Controller
 
         $page = request()->get('page', 1);
 
+        $filterKey = md5(request()->getQueryString() ?? '');
+
         $items = $this->rememberCache(
             $modelClass,
             fn() => $this->service->allByRole($role),
-            $role . '_page_' . $page,  // <-- include page
+            $role . '_page_' . $page . '_filters_' . $filterKey,
             60
         );
 

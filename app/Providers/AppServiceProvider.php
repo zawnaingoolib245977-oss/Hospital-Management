@@ -6,6 +6,7 @@ use App\Contracts\ClientProfileInterface;
 use App\Contracts\CommonTableInterface;
 use App\Contracts\DepartmentInterface;
 use App\Contracts\DoctorProfileInterface;
+use App\Contracts\DoctorScheduleInterface;
 use App\Contracts\MasterDataCategoryInterface;
 use App\Contracts\MasterDataItemInterface;
 use App\Contracts\MediaInterface;
@@ -20,6 +21,7 @@ use App\Repositories\ClientProfileRepository;
 use App\Repositories\CommonTableRepository;
 use App\Repositories\DepartmentRepository;
 use App\Repositories\DoctorProfileRepository;
+use App\Repositories\DoctorScheduleRepository;
 use App\Repositories\MasterDataCategoryRepository;
 use App\Repositories\MasterDataItemRepository;
 use App\Repositories\MediaRepository;
@@ -32,6 +34,8 @@ use App\Services\configFiles;
 use Illuminate\Support\ServiceProvider;
 use App\Repositories\StaffRepository;
 use App\Repositories\PatientRepository;
+use App\Repositories\AppointmentRepository;
+use App\Contracts\AppointmentInterface;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -52,6 +56,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DoctorProfileInterface::class, DoctorProfileRepository::class);
         $this->app->bind(StaffInterface::class, StaffRepository::class);
         $this->app->bind(PatientInterface::class, PatientRepository::class);
+        $this->app->bind(DoctorScheduleInterface::class, DoctorScheduleRepository::class);
+        $this->app->bind(AppointmentInterface::class, AppointmentRepository::class);
     }
 
     public function boot(): void

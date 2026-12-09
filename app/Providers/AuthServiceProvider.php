@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Appointment;
 use App\Models\ClientProfile;
 use App\Models\CommonTable;
 use App\Models\Department;
@@ -14,6 +15,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Policies\AppointmentPolicy;
 use App\Policies\ClientProfilePolicy;
 use App\Policies\CommonTablePolicy;
 use App\Policies\DepartmentPolicy;
@@ -45,6 +47,7 @@ class AuthServiceProvider extends ServiceProvider
         DoctorProfile::class => DoctorProfilePolicy::class,
         Staff::class => StaffPolicy::class,
         Patient::class => PatientPolicy::class,
+        Appointment::class => AppointmentPolicy::class,
     ];
 
     public function boot(): void

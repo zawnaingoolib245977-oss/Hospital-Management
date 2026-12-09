@@ -62,7 +62,13 @@ trait ApiResponse
             return $this->apiResponse($data, 200, $message);
         }
 
-        $redirect = redirect()->route($this->getIndexRoute());
+        $routeParams = [];
+
+        if (request()->route('roleSlug') !== null) {
+            $routeParams['roleSlug'] = request()->route('roleSlug');
+        }
+
+        $redirect = redirect()->route($this->getIndexRoute(), $routeParams);
 
         return $message
             ? $redirect->with('success', $message)

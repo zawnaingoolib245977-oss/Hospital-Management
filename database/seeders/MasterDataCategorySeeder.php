@@ -58,6 +58,12 @@ class MasterDataCategorySeeder extends Seeder
                 'description' => 'Common boolean selection options.',
                 'sort_order' => 8,
             ],
+            [
+                'key' => 'appointment-status',
+                'name' => 'Appointment Status',
+                'description' => 'Status options used to manage hospital appointments',
+                'sort_order' => 9,
+            ],
         ];
 
         foreach ($categories as $category) {

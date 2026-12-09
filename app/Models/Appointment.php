@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Appointment extends BaseModel
@@ -19,11 +20,32 @@ class Appointment extends BaseModel
         'cancellation_reason',
         'checked_in_at',
         'created_by',
+        'booking_channel',
+        'confirmed_at',
+        'confirmed_by',
+        'cancelled_at',
+        'cancelled_by',
+        'completed_at',
+        'completed_by',
+        'no_show_at',
+        'no_show_by',
+        'rescheduled_from_appointment_id',
+        'reschedule_reason',
     ];
 
     protected $casts = [
         'appointment_date' => 'date',
         'checked_in_at' => 'datetime',
+        'booking_channel' => 'string',
+        'confirmed_at' => 'datetime',
+        'confirmed_by' => 'integer',
+        'cancelled_at' => 'datetime',
+        'cancelled_by' => 'integer',
+        'completed_at' => 'datetime',
+        'completed_by' => 'integer',
+        'no_show_at' => 'datetime',
+        'no_show_by' => 'integer',
+        'rescheduled_from_appointment_id' => 'integer',
     ];
 
     public function patient(): BelongsTo
@@ -45,5 +67,33 @@ class Appointment extends BaseModel
     public function visit(): HasOne
     {
         return $this->hasOne(PatientVisit::class);
+    }
+    public function confirmedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmed_by');
+    }
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
+    }
+    public function completedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'completed_by');
+    }
+    public function noShowBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'no_show_by');
+    }
+    public function rescheduledFrom(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class, 'rescheduled_from_appointment_id');
+    }
+    public function rescheduledAppointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class, 'rescheduled_from_appointment_id');
+    }
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(AppointmentStatusHistory::class, 'appointment_id');
     }
 }

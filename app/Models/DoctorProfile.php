@@ -25,6 +25,14 @@ class DoctorProfile extends BaseModel
     {
         return $this->hasMany(Appointment::class);
     }
+    public function schedules(): HasMany
+    {
+        return $this->hasMany(DoctorSchedule::class);
+    }
+    public function unavailabilities(): HasMany
+    {
+        return $this->hasMany(DoctorUnavailability::class);
+    }
     public function patientVisits(): HasMany
     {
         return $this->hasMany(PatientVisit::class);

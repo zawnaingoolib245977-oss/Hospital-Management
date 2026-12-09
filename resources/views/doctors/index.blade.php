@@ -86,6 +86,7 @@
                             <td class="px-5 py-4"><div class="flex justify-end gap-1.5">
                                 <a href="{{ route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="View doctor"><x-icon name="eye" class="h-4 w-4" /></a>
                                 @can('doctors.manage')
+                                    <a href="{{ route('role.doctors.schedules.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Manage schedules"><x-icon name="calendar-clock" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Edit doctor"><x-icon name="pencil" class="h-4 w-4" /></a>
                                     @if ($status === 'active')
                                         <x-crud.confirm-action-button

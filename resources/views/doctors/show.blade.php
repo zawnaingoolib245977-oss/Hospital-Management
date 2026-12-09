@@ -22,5 +22,13 @@
             <div class="sm:col-span-2"><p class="text-xs font-semibold uppercase text-slate-400">Qualification</p><p class="mt-2 text-sm leading-6 text-slate-700">{{ $doctor->qualification ?: '—' }}</p></div>
         </div>
     </x-crud.panel>
+
+    @can('doctors.manage')
+        <div class="flex justify-end">
+            <a href="{{ route('role.doctors.schedules.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-secondary inline-flex items-center gap-2">
+                <x-icon name="calendar-clock" class="h-4 w-4" /> Manage Schedule
+            </a>
+        </div>
+    @endcan
 </div>
 @endsection
