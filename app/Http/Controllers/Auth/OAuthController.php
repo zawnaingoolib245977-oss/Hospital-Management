@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Appointment\GuestBookingService;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\URL;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
 
@@ -132,6 +134,42 @@ class OAuthController extends Controller
         Auth::login($user);
         session()->regenerate();
 
+        if ($resume = $this->guestAppointmentResumeUrl()) {
+            return redirect()->to($resume);
+        }
+
         return redirect()->to(AdminDashboardAccess::dashboardUrlFor($user));
+    }
+
+    private function guestAppointmentResumeUrl(): ?string
+    {
+        $invitation = session()->get(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
+
+        if (! is_array($invitation)
+            || ($invitation['pending_id'] ?? 0) <= 0
+            || ($invitation['matched_patient_id'] ?? 0) <= 0
+            || ! isset($invitation['nonce_hash'], $invitation['expires_at'])
+        ) {
+            return null;
+        }
+
+        if ((int) $invitation['expires_at'] < now()->timestamp) {
+            session()->forget(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
+            return null;
+        }
+
+        $nonce = is_string($invitation['nonce'] ?? null) ? (string) $invitation['nonce'] : Str::random(64);
+        session()->put(GuestBookingService::LOGIN_INVITATION_SESSION_KEY, [
+            'pending_id' => (int) $invitation['pending_id'],
+            'matched_patient_id' => (int) $invitation['matched_patient_id'],
+            'nonce' => $nonce,
+            'nonce_hash' => hash('sha256', $nonce),
+            'expires_at' => (int) $invitation['expires_at'],
+        ]);
+
+        return URL::signedRoute('guest.appointments.login.resume', [
+            'pendingId' => (int) $invitation['pending_id'],
+            'nonce' => $nonce,
+        ], now()->createFromTimestamp((int) $invitation['expires_at']));
     }
 }

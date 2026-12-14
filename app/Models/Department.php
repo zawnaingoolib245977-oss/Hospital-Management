@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Department extends BaseModel
 {
@@ -25,6 +26,18 @@ class Department extends BaseModel
     public function staff(): HasMany
     {
         return $this->hasMany(Staff::class);
+    }
+
+    public function doctors(): HasManyThrough
+    {
+        return $this->hasManyThrough(
+            DoctorProfile::class,
+            Staff::class,
+            'department_id',
+            'staff_id',
+            'id',
+            'id',
+        );
     }
 
     public function scopeActive(Builder $query): Builder

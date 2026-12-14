@@ -71,7 +71,7 @@ class LoginRequest extends FormRequest
         $provider = $guard->getProvider();
         $user = $provider->retrieveByCredentials($this->only('email'));
 
-        if (! $user || ! $provider->validateCredentials($user, ['password' => $this->input('password')])) {
+        if (! $user) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -81,6 +81,14 @@ class LoginRequest extends FormRequest
 
         if (! $user instanceof User) {
             throw new \LogicException('The web authentication provider must return an App\\Models\\User.');
+        }
+
+        if (! $provider->validateCredentials($user, ['password' => $this->input('password')]) || ! $user->is_active) {
+            RateLimiter::hit($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'email' => trans('auth.failed'),
+            ]);
         }
 
         RateLimiter::clear($this->throttleKey());
@@ -117,5 +125,12 @@ class LoginRequest extends FormRequest
     public function throttleKey(): string
     {
         return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('email')) {
+            $this->merge(['email' => strtolower(trim((string) $this->input('email')))]);
+        }
     }
 }

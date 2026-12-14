@@ -58,7 +58,12 @@ class ApiRegistrationSecurityTest extends TestCase
             ->verifyCode('member@example.test', $data['code']);
         $user = $registration['user'];
 
-        $this->assertFalse($user->hasAnyRole());
-        $this->assertTrue($user->getAllPermissions()->isEmpty());
+        $this->assertTrue($user->hasRole('Patient'));
+        $this->assertFalse($user->hasRole('super-admin'));
+        $this->assertFalse($user->can('manage users'));
+        $this->assertDatabaseHas('patients', [
+            'user_id' => $user->id,
+            'email' => 'member@example.test',
+        ]);
     }
 }

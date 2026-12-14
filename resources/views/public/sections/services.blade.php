@@ -67,7 +67,7 @@
                     manage your visits through a convenient process.
                 </p>
 
-                <a href="{{ route('login') }}" class="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#117D73] transition hover:gap-3">
+                <a href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" class="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#117D73] transition hover:gap-3">
                     Book Appointment
                     <span aria-hidden="true">→</span>
                 </a>
@@ -185,7 +185,7 @@
             </div>
 
             <a
-                href="{{ route('login') }}"
+                href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
                 class="mt-7 inline-flex shrink-0 items-center justify-center rounded-xl bg-[#A9E0E3] px-7 py-3.5 text-sm font-bold text-[#07345F] transition hover:bg-white lg:mt-0">
                 Get Started
                 <span class="ml-2" aria-hidden="true">→</span>

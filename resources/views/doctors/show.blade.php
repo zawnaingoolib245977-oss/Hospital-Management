@@ -9,7 +9,7 @@
 @php($doctorName = $user?->name ?: ($doctor->staff?->full_name ?: ($doctor->staff?->name ?: '—')))
 <div class="mx-auto max-w-4xl space-y-5">
     <x-crud.page-heading title="Doctor Details" description="View doctor professional and department information." :back-url="route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')])" back-label="Back to Doctors"
-        :action-url="can('doctors.manage') ? route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) : null" action-label="Edit Doctor" action-icon="pencil" />
+        :action-url="auth()->user()?->can('doctors.manage') ? route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) : null" action-label="Edit Doctor" action-icon="pencil" />
 
     <x-crud.panel>
         <div class="grid gap-6 sm:grid-cols-2">

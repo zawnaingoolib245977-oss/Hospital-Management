@@ -3,11 +3,15 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Models\Patient;
+use App\Models\Role;
 use Illuminate\Support\Facades\Hash;
 use App\Contracts\UserInterface;
 use App\Events\UserRegistered;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class RegistrationService extends Common
 {
@@ -102,17 +106,19 @@ class RegistrationService extends Common
             return null;
         }
 
-        // Create the account only after successful OTP verification.
-        $user = User::create([
+        // Create the account and Patient link only after successful OTP verification.
+        $user = $this->createPatientUser([
             'name' => $data['name'],
             'email' => $email,
             'password' => $data['password'],
-        ]);
+        ], $data['name'], $email);
 
-        // email_verified_at is deliberately set after OTP verification.
-        $user->forceFill([
-            'email_verified_at' => now(),
-        ])->save();
+        if (! $user instanceof User) {
+            Redis::del($key);
+            Redis::del($attemptKey);
+
+            return null;
+        }
 
         Redis::del($key);
         Redis::del($attemptKey);
@@ -222,16 +228,24 @@ class RegistrationService extends Common
         // Delete temp OTP
         Redis::del("register:{$email}");
 
-        // 1️⃣ Create user
-        $user = $this->userRepository->create([
+        $fullName = trim(implode(' ', array_filter([
+            $data['first_name'],
+            $data['middle_name'] ?? null,
+            $data['last_name'],
+        ])));
+
+        $user = $this->createPatientUser([
             'first_name' => $data['first_name'],
             'middle_name' => $data['middle_name'] ?? null,
             'last_name' => $data['last_name'],
-            'email' => $data['email'],
+            'email' => strtolower(trim($data['email'])),
             'password' => $data['password'],
-        ]);
+        ], $fullName, strtolower(trim($data['email'])));
 
-        // Handle image
+        if (! $user instanceof User) {
+            return null;
+        }
+
         if (! empty($data['image'])) {
             $this->handleMedia($user, $data['image']);
         }
@@ -254,4 +268,49 @@ class RegistrationService extends Common
     // {
     //     Mail::to($email)->send(new \App\Mail\VerificationCodeMail($code));
     // }
+
+    private function createPatientUser(array $attributes, string $fullName, string $email): ?User
+    {
+        return DB::transaction(function () use ($attributes, $fullName, $email): ?User {
+            $matchingPatients = Patient::query()
+                ->whereRaw('LOWER(email) = ?', [strtolower($email)])
+                ->lockForUpdate()
+                ->get(['id', 'email', 'user_id']);
+
+            $unlinked = $matchingPatients->whereNull('user_id')->values();
+
+            if ($matchingPatients->count() > 1
+                || ($matchingPatients->count() === 1 && $unlinked->count() !== 1)
+            ) {
+                return null;
+            }
+
+            $attributes['is_active'] = true;
+            $user = $this->userRepository->create($attributes);
+            $user->forceFill(['email_verified_at' => now()])->save();
+
+            $role = Role::query()->firstOrCreate([
+                'name' => 'Patient',
+                'guard_name' => 'web',
+            ]);
+            $user->assignRole($role);
+
+            if ($unlinked->count() === 1) {
+                $unlinked->first()->forceFill(['user_id' => $user->getKey()])->save();
+            } else {
+                do {
+                    $patientCode = 'PT-'.Str::upper(Str::random(8));
+                } while (Patient::query()->where('patient_code', $patientCode)->exists());
+
+                Patient::create([
+                    'user_id' => $user->getKey(),
+                    'patient_code' => $patientCode,
+                    'full_name' => $fullName,
+                    'email' => $email,
+                ]);
+            }
+
+            return $user;
+        });
+    }
 }

@@ -61,8 +61,32 @@ final class AdminDashboardAccess
         return $role;
     }
 
+    public static function isPatient(User $user): bool
+    {
+        return $user->roles()
+            ->where('guard_name', 'web')
+            ->whereRaw('LOWER(name) = ?', ['patient'])
+            ->exists();
+    }
+
+    public static function patientDashboardUrlFor(User $user): ?string
+    {
+        $patientRole = $user->roles()
+            ->where('guard_name', 'web')
+            ->whereRaw('LOWER(name) = ?', ['patient'])
+            ->first(['roles.id', 'roles.name', 'roles.guard_name']);
+
+        return $patientRole
+            ? route('role.dashboard', ['roleSlug' => self::slugFor($patientRole)])
+            : null;
+    }
+
     public static function dashboardUrlFor(User $user): string
     {
+        if (self::isPatient($user)) {
+            return route('home');
+        }
+
         $role = self::activeRole($user);
 
         return $role
@@ -125,5 +149,21 @@ final class AdminDashboardAccess
     private static function baseSlug(Role $role): string
     {
         return Str::slug($role->name) ?: 'role';
+    }
+
+    public static function publicAppointmentBookingUrlFor(?User $user): string
+    {
+        if (! $user) {
+            return route('guest.appointments.create');
+        }
+
+        $patientRole = $user->roles()
+            ->where('guard_name', 'web')
+            ->whereRaw('LOWER(name) = ?', ['patient'])
+            ->first(['roles.id', 'roles.name', 'roles.guard_name']);
+
+        return $patientRole
+            ? route('role.patient-bookings.create', ['roleSlug' => self::slugFor($patientRole)])
+            : route('guest.appointments.create');
     }
 }

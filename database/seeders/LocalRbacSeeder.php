@@ -176,6 +176,12 @@ class LocalRbacSeeder extends Seeder
         'consultations.view',
         'prescriptions.view',
 
+        // Medicine Management
+        'medicines.view',
+        'medicines.manage',
+        'medicines.expiry.view',
+        'medicines.expiry.manage',
+
         // Services
         'services.view',
         'services.manage',
@@ -301,6 +307,10 @@ class LocalRbacSeeder extends Seeder
                 'medicines.expiry.view',
                 'medicines.expiry.manage',
                 'dispensings.view',
+            ],
+
+            'Patient' => [
+                'dashboard.view',
             ],
         ];
 

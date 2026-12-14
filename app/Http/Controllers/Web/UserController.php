@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Requests\UserManagementRequest;
 use App\Models\Role;
+use App\Models\Staff;
 use App\Models\User;
 use App\Services\users;
-use App\Support\AdminDashboardAccess;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -20,11 +20,13 @@ class UserController extends Controller
 {
     use AuthorizesRequests;
 
-    private const SYSTEM_ROLES = [
-        'super-admin',
-        'user-administrator',
-        'role-administrator',
-        'permission-administrator',
+    private const HOSPITAL_ROLES = [
+        'Hospital Admin',
+        'Doctor',
+        'Nurse',
+        'Receptionist',
+        'Accountant',
+        'Pharmacist',
     ];
 
     public function __construct(private users $userService) {}
@@ -36,8 +38,9 @@ class UserController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
             'role' => ['nullable', 'integer', Rule::exists('roles', 'id')->where('guard_name', 'web')],
-            'verified' => ['nullable', 'in:verified,unverified'],
-            'sort' => ['nullable', Rule::in(['name', 'email', 'email_verified_at', 'created_at', 'roles_count'])],
+            'status' => ['nullable', Rule::in(['1', '0'])],
+            'email_status' => ['nullable', Rule::in(['verified', 'pending'])],
+            'sort' => ['nullable', Rule::in(['name', 'email', 'is_active', 'created_at', 'roles_count'])],
             'direction' => ['nullable', Rule::in(['asc', 'desc'])],
         ]);
 
@@ -60,6 +63,12 @@ class UserController extends Controller
 
         return view('users.create', [
             'roles' => $this->assignableRoles(),
+            'unlinkedStaffByRole' => $this->unlinkedStaffByRole(),
+            'staffRoleIds' => $this->assignableRoles()
+                ->whereIn('name', ['Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist'])
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->all(),
         ]);
     }
 
@@ -119,38 +128,69 @@ class UserController extends Controller
             ->with('success', 'User deleted.');
     }
 
+    public function resetTemporaryPassword(string $roleSlug, User $user): RedirectResponse
+    {
+        $this->authorize('resetTemporaryPassword', $user);
+
+        $result = $this->userService->resetTemporaryPassword($user);
+
+        return redirect()
+            ->route('role.users.show', ['roleSlug' => $roleSlug, 'user' => $user])
+            ->with('success', 'Temporary password reset successfully.')
+            ->with('temporary_password', $result['temporary_password']);
+    }
+
     /**
      * Return only roles the current administrator is allowed to assign.
      */
     private function assignableRoles(): Collection
     {
-        $user = request()->user();
-
         $query = Role::query()
             ->where('guard_name', 'web')
+            ->whereIn('name', self::HOSPITAL_ROLES)
             ->withCount('permissions')
             ->orderBy('name');
 
-        // Super Admin can manage system-level roles.
-        if (AdminDashboardAccess::isSuperAdmin($user)) {
-            return $query->get();
+        return $query->get();
+    }
+
+    private function unlinkedStaffByRole(): array
+    {
+        $doctorRoleId = Role::query()
+            ->where('guard_name', 'web')
+            ->where('name', 'Doctor')
+            ->value('id');
+
+        $staffRoles = Staff::query()
+            ->whereNull('user_id')
+            ->where(function ($query) use ($doctorRoleId) {
+                $query->whereHas('role', fn ($roleQuery) => $roleQuery
+                    ->where('guard_name', 'web')
+                    ->whereIn('name', ['Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist']))
+                    ->orWhere(function ($legacyQuery) {
+                        $legacyQuery->whereNull('role_id')
+                            ->whereHas('doctorProfile');
+                    });
+            })
+            ->with(['role:id,name', 'doctorProfile:id,staff_id'])
+            ->orderBy('full_name')
+            ->orderBy('employee_code')
+            ->get(['id', 'role_id', 'full_name', 'employee_code']);
+
+        $grouped = [];
+
+        foreach ($staffRoles as $staff) {
+            $roleId = $staff->role_id;
+
+            if ($roleId === null && $staff->doctorProfile !== null) {
+                $roleId = $doctorRoleId;
+            }
+
+            if ($roleId !== null) {
+                $grouped[(string) $roleId][] = $staff;
+            }
         }
 
-        // Hospital Admin cannot assign system-level roles.
-        $query->whereNotIn('name', self::SYSTEM_ROLES);
-
-        // Only allow roles whose permissions are a subset
-        // of the current administrator's permissions.
-        $permissionIds = $user->getAllPermissions()->modelKeys();
-
-        return $query
-            ->whereDoesntHave(
-                'permissions',
-                fn ($permissions) => $permissions->whereNotIn(
-                    'permissions.id',
-                    $permissionIds
-                )
-            )
-            ->get();
+        return $grouped;
     }
 }

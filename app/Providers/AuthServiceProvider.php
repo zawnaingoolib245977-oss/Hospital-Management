@@ -5,26 +5,38 @@ namespace App\Providers;
 use App\Models\Appointment;
 use App\Models\ClientProfile;
 use App\Models\CommonTable;
+use App\Models\Consultation;
 use App\Models\Department;
+use App\Models\Dispensing;
 use App\Models\DoctorProfile;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
+use App\Models\Medicine;
+use App\Models\MedicineBatch;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PatientVisit;
 use App\Models\Permission;
+use App\Models\Prescription;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use App\Policies\ClientProfilePolicy;
 use App\Policies\CommonTablePolicy;
+use App\Policies\ConsultationPolicy;
 use App\Policies\DepartmentPolicy;
+use App\Policies\DispensingPolicy;
 use App\Policies\DoctorProfilePolicy;
 use App\Policies\MasterDataCategoryPolicy;
 use App\Policies\MasterDataItemPolicy;
+use App\Policies\MedicineBatchPolicy;
+use App\Policies\MedicinePolicy;
 use App\Policies\OrganizationPolicy;
 use App\Policies\PatientPolicy;
+use App\Policies\PatientVisitPolicy;
 use App\Policies\PermissionPolicy;
+use App\Policies\PrescriptionPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StaffPolicy;
 use App\Policies\UserPolicy;
@@ -41,13 +53,19 @@ class AuthServiceProvider extends ServiceProvider
         Organization::class => OrganizationPolicy::class,
         ClientProfile::class => ClientProfilePolicy::class,
         CommonTable::class => CommonTablePolicy::class,
+        Consultation::class => ConsultationPolicy::class,
         MasterDataCategory::class => MasterDataCategoryPolicy::class,
         MasterDataItem::class => MasterDataItemPolicy::class,
         Department::class => DepartmentPolicy::class,
+        Dispensing::class => DispensingPolicy::class,
         DoctorProfile::class => DoctorProfilePolicy::class,
         Staff::class => StaffPolicy::class,
         Patient::class => PatientPolicy::class,
+        PatientVisit::class => PatientVisitPolicy::class,
         Appointment::class => AppointmentPolicy::class,
+        Medicine::class => MedicinePolicy::class,
+        MedicineBatch::class => MedicineBatchPolicy::class,
+        Prescription::class => PrescriptionPolicy::class,
     ];
 
     public function boot(): void

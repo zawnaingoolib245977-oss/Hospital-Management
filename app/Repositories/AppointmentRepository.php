@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Contracts\AppointmentInterface;
 use App\Models\Address;
 use App\Models\Appointment;
+use App\Models\AppointmentStatusHistory;
 use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\MasterDataItem;
@@ -123,8 +124,9 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             ->with([
                 'patient:id,patient_code,full_name,phone,email',
                 'doctorProfile:id,staff_id,license_number',
-                'doctorProfile.staff:id,user_id,full_name,employee_code',
+                'doctorProfile.staff:id,user_id,full_name,employee_code,department_id',
                 'doctorProfile.staff.user:id,first_name,middle_name,last_name,email',
+                'doctorProfile.staff.department:id,name',
                 'statusOption:id,key,value,label,is_active',
                 'creator:id,first_name,middle_name,last_name,email',
             ])
@@ -138,8 +140,9 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
         $query = Appointment::query()->with([
             'patient:id,patient_code,full_name,phone,email',
             'doctorProfile:id,staff_id,license_number',
-            'doctorProfile.staff:id,user_id,full_name,employee_code',
+            'doctorProfile.staff:id,user_id,full_name,employee_code,department_id',
             'doctorProfile.staff.user:id,first_name,middle_name,last_name,email',
+            'doctorProfile.staff.department:id,name',
             'statusOption:id,key,value,label,is_active',
             'creator:id,first_name,middle_name,last_name,email',
         ]);
@@ -151,7 +154,9 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
                     ->orWhere('reason', 'like', '%'.$search.'%')
                     ->orWhereHas('patient', fn ($patient) => $patient
                         ->where('full_name', 'like', '%'.$search.'%')
-                        ->orWhere('patient_code', 'like', '%'.$search.'%'))
+                        ->orWhere('patient_code', 'like', '%'.$search.'%')
+                        ->orWhere('phone', 'like', '%'.$search.'%')
+                        ->orWhere('email', 'like', '%'.$search.'%'))
                     ->orWhereHas('doctorProfile.staff', fn ($staff) => $staff
                         ->where('full_name', 'like', '%'.$search.'%')
                         ->orWhereHas('user', fn ($user) => $user
@@ -161,8 +166,16 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             });
         }
 
-        if (($filters['date'] ?? '') !== '') {
-            $query->whereDate('appointment_date', (string) $filters['date']);
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+
+        if ($dateFrom !== '' && $dateTo === '') {
+            $query->whereDate('appointment_date', $dateFrom);
+        } elseif ($dateTo !== '' && $dateFrom === '') {
+            $query->whereDate('appointment_date', $dateTo);
+        } elseif ($dateFrom !== '' && $dateTo !== '') {
+            $query->whereDate('appointment_date', '>=', $dateFrom)
+                ->whereDate('appointment_date', '<=', $dateTo);
         }
 
         if (($filters['status'] ?? '') !== '') {
@@ -184,5 +197,97 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get(['id', 'key', 'value', 'label', 'is_active']);
+    }
+
+    public function lockAppointmentForStatusTransition(int $appointmentId): ?Appointment
+    {
+        return Appointment::query()
+            ->with('statusOption')
+            ->whereKey($appointmentId)
+            ->lockForUpdate()
+            ->first();
+    }
+
+    public function updateAppointmentStatus(Appointment $appointment, array $attributes): Appointment
+    {
+        $appointment->update($attributes);
+
+        return $appointment->refresh()->load('statusOption');
+    }
+
+    public function createStatusHistory(array $attributes): AppointmentStatusHistory
+    {
+        return AppointmentStatusHistory::create($attributes);
+    }
+
+    public function findAppointmentDetails(int $appointmentId): ?Appointment
+    {
+        return Appointment::query()
+            ->with([
+                'patient.genderOption',
+                'patient.residentialAddress',
+                'doctorProfile.staff.user',
+                'doctorProfile.staff.department.statusOption',
+                'doctorProfile.staff.department',
+                'doctorProfile.staff.employmentStatusOption',
+                'statusOption',
+                'visit' => fn ($query) => $query->with([
+                    'patient',
+                    'statusOption',
+                    'consultation',
+                ]),
+                'creator',
+                'confirmedBy',
+                'cancelledBy',
+                'completedBy',
+                'noShowBy',
+                'statusHistories' => fn ($query) => $query
+                    ->with(['fromStatusOption', 'toStatusOption', 'changedBy'])
+                    ->orderBy('changed_at')
+                    ->orderBy('id'),
+            ])
+            ->find($appointmentId);
+    }
+
+    public function doctorAppointmentSummaryOnDate(int $doctorProfileId, string $appointmentDate): array
+    {
+        $baseQuery = Appointment::query()
+            ->where('doctor_profile_id', $doctorProfileId)
+            ->whereDate('appointment_date', $appointmentDate);
+
+        $statusCounts = (clone $baseQuery)
+            ->join('master_data_items as appointment_status', 'appointment_status.id', '=', 'appointments.status_option_id')
+            ->selectRaw('appointment_status.key as status_key, COUNT(*) as total')
+            ->groupBy('appointment_status.key')
+            ->pluck('total', 'status_key')
+            ->map(fn ($total) => (int) $total)
+            ->all();
+
+        return [
+            'total' => (clone $baseQuery)->count(),
+            'pending' => (int) ($statusCounts['pending'] ?? 0),
+            'confirmed' => (int) ($statusCounts['confirmed'] ?? 0),
+            'completed' => (int) ($statusCounts['completed'] ?? 0),
+            'cancelled' => (int) ($statusCounts['cancelled'] ?? 0),
+            'no_show' => (int) ($statusCounts['no_show'] ?? 0),
+        ];
+    }
+
+    public function doctorUpcomingAppointments(int $doctorProfileId, string $fromDate, int $limit = 5): Collection
+    {
+        return Appointment::query()
+            ->with([
+                'patient:id,patient_code,full_name,phone,email',
+                'doctorProfile:id,staff_id,license_number',
+                'doctorProfile.staff:id,user_id,full_name,employee_code,department_id',
+                'doctorProfile.staff.user:id,first_name,middle_name,last_name,email',
+                'statusOption:id,key,value,label,is_active',
+            ])
+            ->where('doctor_profile_id', $doctorProfileId)
+            ->whereDate('appointment_date', '>', $fromDate)
+            ->orderBy('appointment_date')
+            ->orderBy('start_time')
+            ->limit($limit)
+            ->get();
     }
 }

@@ -23,8 +23,12 @@ class Departments extends Common
     public function allByRole(?string $role = null)
     {
         $query = $this->department->query()
-            ->with('statusOption')
-            ->withCount('staff');
+            ->with([
+                'statusOption',
+                'doctors.staff.user',
+                'doctors.staff.employmentStatusOption',
+            ])
+            ->withCount('doctors');
 
         if (Request::filled('search')) {
             $search = trim((string) Request::input('search'));
@@ -38,7 +42,26 @@ class Departments extends Common
         }
 
         if (Request::filled('status')) {
-            $query->where('status_option_id', Request::input('status'));
+            $statusCategory = MasterDataCategory::query()
+                ->where('key', 'status')
+                ->where('is_active', true)
+                ->first();
+
+            $statusOption = $statusCategory
+                ? $statusCategory->items()
+                    ->where('is_active', true)
+                    ->whereIn('key', ['active', 'inactive'])
+                    ->whereKey(Request::input('status'))
+                    ->first()
+                : null;
+
+            if (! $statusOption) {
+                throw ValidationException::withMessages([
+                    'status' => 'Please select Active or Inactive.',
+                ]);
+            }
+
+            $query->where('status_option_id', $statusOption->getKey());
         }
 
         return $query
@@ -57,7 +80,11 @@ class Departments extends Common
             ->first();
 
         $statusOptions = $statusCategory
-            ? $statusCategory->items()->where('is_active', true)->orderBy('sort_order')->get()
+            ? $statusCategory->items()
+                ->where('is_active', true)
+                ->whereIn('key', ['active', 'inactive'])
+                ->orderBy('sort_order')
+                ->get()
             : collect();
 
         return [
@@ -65,7 +92,7 @@ class Departments extends Common
             'totalDepartments' => $department->newQuery()->count(),
             'activeDepartments' => $department->newQuery()->whereHas('statusOption', fn ($q) => $q->where('key', 'active'))->count(),
             'inactiveDepartments' => $department->newQuery()->whereHas('statusOption', fn ($q) => $q->where('key', 'inactive'))->count(),
-            'pendingDepartments' => $department->newQuery()->whereHas('statusOption', fn ($q) => $q->where('key', 'pending'))->count(),
+            'totalDoctors' => $this->department->totalDoctors(),
         ];
     }
 

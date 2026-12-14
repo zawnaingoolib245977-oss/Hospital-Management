@@ -1,0 +1,385 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Appointment;
+use App\Models\Consultation;
+use App\Models\Department;
+use App\Models\DoctorProfile;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
+use App\Models\Patient;
+use App\Models\PatientVisit;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\Staff;
+use App\Models\User;
+use App\Services\AppointmentStatusResolver;
+use App\Services\VisitStatusResolver;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ConsultationWorkflowFeatureTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ROLE_SLUG = 'consultation-workflow-doctor';
+
+    private User $doctorUser;
+
+    private DoctorProfile $doctor;
+
+    private User $otherDoctorUser;
+
+    private DoctorProfile $otherDoctor;
+
+    private Patient $patient;
+
+    private MasterDataItem $confirmedStatus;
+
+    private MasterDataItem $waitingStatus;
+
+    private MasterDataItem $inConsultationStatus;
+
+    private MasterDataItem $completedVisitStatus;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $statusCategory = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $activeStatus = MasterDataItem::create([
+            'master_data_category_id' => $statusCategory->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $appointmentCategory = MasterDataCategory::create([
+            'key' => AppointmentStatusResolver::CATEGORY_KEY,
+            'name' => 'Appointment Status',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+
+        foreach (AppointmentStatusResolver::REQUIRED_KEYS as $index => $key) {
+            $status = MasterDataItem::create([
+                'master_data_category_id' => $appointmentCategory->id,
+                'key' => $key,
+                'value' => ucfirst(str_replace('_', ' ', $key)),
+                'label' => ucfirst(str_replace('_', ' ', $key)),
+                'sort_order' => $index + 1,
+                'is_active' => true,
+            ]);
+
+            if ($key === 'confirmed') {
+                $this->confirmedStatus = $status;
+            }
+        }
+
+        $visitCategory = MasterDataCategory::create([
+            'key' => VisitStatusResolver::CATEGORY_KEY,
+            'name' => 'Visit Status',
+            'sort_order' => 3,
+            'is_active' => true,
+        ]);
+
+        foreach (VisitStatusResolver::REQUIRED_KEYS as $index => $key) {
+            $status = MasterDataItem::create([
+                'master_data_category_id' => $visitCategory->id,
+                'key' => $key,
+                'value' => ucwords(str_replace('_', ' ', $key)),
+                'label' => ucwords(str_replace('_', ' ', $key)),
+                'sort_order' => $index + 1,
+                'is_active' => true,
+            ]);
+
+            if ($key === VisitStatusResolver::WAITING_KEY) {
+                $this->waitingStatus = $status;
+            } elseif ($key === VisitStatusResolver::IN_CONSULTATION_KEY) {
+                $this->inConsultationStatus = $status;
+            } elseif ($key === VisitStatusResolver::COMPLETED_KEY) {
+                $this->completedVisitStatus = $status;
+            }
+        }
+
+        $department = Department::create([
+            'department_code' => 'DEP-CONSULT-WORKFLOW',
+            'name' => 'Consultation Workflow Department',
+            'status_option_id' => $activeStatus->id,
+        ]);
+
+        $this->doctorUser = User::factory()->create();
+        $this->doctor = $this->makeDoctor(
+            $this->doctorUser,
+            $department,
+            $activeStatus,
+            'EMP-CONSULT-WORKFLOW',
+            'LIC-CONSULT-WORKFLOW',
+        );
+
+        $this->otherDoctorUser = User::factory()->create();
+        $this->otherDoctor = $this->makeDoctor(
+            $this->otherDoctorUser,
+            $department,
+            $activeStatus,
+            'EMP-CONSULT-WORKFLOW-OTHER',
+            'LIC-CONSULT-WORKFLOW-OTHER',
+        );
+
+        $role = Role::firstOrCreate([
+            'name' => 'Consultation Workflow Doctor',
+            'guard_name' => 'web',
+        ]);
+
+        foreach ([
+            'appointments.view',
+            'consultations.view',
+            'consultations.create',
+            'consultations.update',
+        ] as $permissionName) {
+            $role->givePermissionTo(Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]));
+        }
+
+        $this->doctorUser->assignRole($role);
+        $this->otherDoctorUser->assignRole($role);
+
+        $this->patient = Patient::create([
+            'patient_code' => 'PT-CONSULT-WORKFLOW',
+            'full_name' => 'Consultation Workflow Patient',
+        ]);
+    }
+
+    public function test_assigned_doctor_can_start_complete_and_read_consultation(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $consultation = Consultation::query()
+            ->where('patient_visit_id', $visit->id)
+            ->firstOrFail();
+
+        $visit->refresh();
+        $this->assertSame($this->inConsultationStatus->id, (int) $visit->status_option_id);
+        $this->assertDatabaseHas('consultations', [
+            'id' => $consultation->id,
+            'patient_visit_id' => $visit->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'created_by' => $this->doctorUser->id,
+        ]);
+
+        $this->actingAs($this->doctorUser)
+            ->patch(route('role.consultations.complete', [
+                'roleSlug' => self::ROLE_SLUG,
+                'consultation' => $consultation->id,
+            ]), [
+                'chief_complaint' => 'Persistent headache',
+                'symptoms' => 'Dizziness and fatigue',
+                'medical_history' => 'No significant history',
+                'physical_examination' => 'Alert and oriented',
+                'temperature' => 37.5,
+                'pulse_rate' => 72,
+                'respiratory_rate' => 18,
+                'systolic_bp' => 120,
+                'diastolic_bp' => 80,
+                'weight' => 65.25,
+                'height' => 170.5,
+                'oxygen_saturation' => 98.25,
+                'assessment' => 'Tension headache',
+                'treatment_plan' => 'Rest and hydration',
+                'doctor_notes' => 'Review in one week',
+                'consultation_code' => 'CON-TAMPERED',
+                'doctor_profile_id' => $this->otherDoctor->id,
+                'patient_visit_id' => 999,
+                'updated_by' => $this->otherDoctorUser->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $consultation->refresh();
+        $visit->refresh();
+
+        $this->assertSame('Persistent headache', $consultation->chief_complaint);
+        $this->assertSame('Tension headache', $consultation->assessment);
+        $this->assertSame('Rest and hydration', $consultation->treatment_plan);
+        $this->assertSame('65.25', (string) $consultation->weight);
+        $this->assertSame($this->doctor->id, (int) $consultation->doctor_profile_id);
+        $this->assertSame($this->doctorUser->id, (int) $consultation->updated_by);
+        $this->assertSame($this->completedVisitStatus->id, (int) $visit->status_option_id);
+    }
+
+    public function test_another_doctor_cannot_access_or_modify_consultation(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $consultation = Consultation::query()->where('patient_visit_id', $visit->id)->firstOrFail();
+
+        $this->actingAs($this->otherDoctorUser)
+            ->get(route('role.consultations.show', [
+                'roleSlug' => self::ROLE_SLUG,
+                'consultation' => $consultation->id,
+            ]))
+            ->assertForbidden();
+
+        $this->actingAs($this->otherDoctorUser)
+            ->patch(route('role.consultations.complete', [
+                'roleSlug' => self::ROLE_SLUG,
+                'consultation' => $consultation->id,
+            ]), [
+                'assessment' => 'Unauthorized assessment',
+            ])
+            ->assertForbidden();
+
+        $consultation->refresh();
+        $this->assertNull($consultation->assessment);
+    }
+
+    public function test_duplicate_start_invalid_status_and_repeated_completion_are_rejected(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $consultation = Consultation::query()->where('patient_visit_id', $visit->id)->firstOrFail();
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'A consultation already exists for this patient visit.');
+
+        $this->assertDatabaseCount('consultations', 1);
+
+        $this->actingAs($this->doctorUser)
+            ->patch(route('role.consultations.complete', [
+                'roleSlug' => self::ROLE_SLUG,
+                'consultation' => $consultation->id,
+            ]), [
+                'assessment' => 'First completion',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->actingAs($this->doctorUser)
+            ->patch(route('role.consultations.complete', [
+                'roleSlug' => self::ROLE_SLUG,
+                'consultation' => $consultation->id,
+            ]), [
+                'assessment' => 'Repeated completion',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Only in-consultation visits can be completed.');
+
+        $consultation->refresh();
+        $this->assertSame('First completion', $consultation->assessment);
+
+        $invalidVisit = $this->makeVisit(
+            $this->makeAppointment($this->doctor),
+            $this->doctor,
+            $this->completedVisitStatus,
+            2,
+        );
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $invalidVisit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Only waiting visits can start a consultation.');
+
+        $this->assertDatabaseCount('consultations', 1);
+    }
+
+    private function makeDoctor(
+        User $user,
+        Department $department,
+        MasterDataItem $activeStatus,
+        string $employeeCode,
+        string $licenseNumber,
+    ): DoctorProfile {
+        $staff = Staff::create([
+            'user_id' => $user->id,
+            'full_name' => $user->name,
+            'employee_code' => $employeeCode,
+            'department_id' => $department->id,
+            'employment_status_option_id' => $activeStatus->id,
+        ]);
+
+        return DoctorProfile::create([
+            'staff_id' => $staff->id,
+            'license_number' => $licenseNumber,
+            'consultation_fee' => 100,
+        ]);
+    }
+
+    private function makeAppointment(DoctorProfile $doctor): Appointment
+    {
+        return Appointment::create([
+            'appointment_code' => 'APT-CONSULT-WORKFLOW-'.strtoupper(str()->random(8)),
+            'patient_id' => $this->patient->id,
+            'doctor_profile_id' => $doctor->id,
+            'appointment_date' => '2026-12-14',
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->confirmedStatus->id,
+            'booking_channel' => 'receptionist',
+        ]);
+    }
+
+    private function makeVisit(
+        Appointment $appointment,
+        DoctorProfile $doctor,
+        MasterDataItem $status,
+        int $queueNumber,
+    ): PatientVisit {
+        return PatientVisit::create([
+            'visit_code' => 'VIS-CONSULT-WORKFLOW-'.strtoupper(str()->random(8)),
+            'patient_id' => $this->patient->id,
+            'appointment_id' => $appointment->id,
+            'doctor_profile_id' => $doctor->id,
+            'visit_date' => '2026-12-14',
+            'queue_number' => $queueNumber,
+            'status_option_id' => $status->id,
+            'checked_in_at' => '2026-12-14 08:55:00',
+            'created_by' => $this->doctorUser->id,
+        ]);
+    }
+}

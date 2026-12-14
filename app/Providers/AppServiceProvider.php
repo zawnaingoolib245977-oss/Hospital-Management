@@ -2,40 +2,60 @@
 
 namespace App\Providers;
 
+use App\Contracts\AppointmentInterface;
 use App\Contracts\ClientProfileInterface;
 use App\Contracts\CommonTableInterface;
+use App\Contracts\ConsultationDiagnosisInterface;
+use App\Contracts\ConsultationInterface;
 use App\Contracts\DepartmentInterface;
+use App\Contracts\DispensingInterface;
 use App\Contracts\DoctorProfileInterface;
 use App\Contracts\DoctorScheduleInterface;
+use App\Contracts\GuestAppointmentInterface;
 use App\Contracts\MasterDataCategoryInterface;
 use App\Contracts\MasterDataItemInterface;
 use App\Contracts\MediaInterface;
+use App\Contracts\MedicineBatchInterface;
+use App\Contracts\MedicineInterface;
 use App\Contracts\messageInterface;
 use App\Contracts\OrganizationInterface;
+use App\Contracts\PatientAccountInterface;
+use App\Contracts\PatientIdentityMatchingInterface;
 use App\Contracts\PatientInterface;
+use App\Contracts\PatientVisitInterface;
 use App\Contracts\permissionInterface;
+use App\Contracts\PrescriptionInterface;
 use App\Contracts\roleInterface;
-use App\Contracts\UserInterface;
 use App\Contracts\StaffInterface;
+use App\Contracts\UserInterface;
+use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientProfileRepository;
 use App\Repositories\CommonTableRepository;
+use App\Repositories\ConsultationDiagnosisRepository;
+use App\Repositories\ConsultationRepository;
 use App\Repositories\DepartmentRepository;
+use App\Repositories\DispensingRepository;
 use App\Repositories\DoctorProfileRepository;
 use App\Repositories\DoctorScheduleRepository;
+use App\Repositories\GuestAppointmentRepository;
 use App\Repositories\MasterDataCategoryRepository;
 use App\Repositories\MasterDataItemRepository;
 use App\Repositories\MediaRepository;
+use App\Repositories\MedicineBatchRepository;
+use App\Repositories\MedicineRepository;
 use App\Repositories\messageRepository;
 use App\Repositories\OrganizationRepository;
+use App\Repositories\PatientAccountRepository;
+use App\Repositories\PatientIdentityMatchingRepository;
+use App\Repositories\PatientRepository;
+use App\Repositories\PatientVisitRepository;
 use App\Repositories\permissionRepository;
-use App\Repositories\UserRepository;
+use App\Repositories\PrescriptionRepository;
 use App\Repositories\roleRepository;
+use App\Repositories\StaffRepository;
+use App\Repositories\UserRepository;
 use App\Services\configFiles;
 use Illuminate\Support\ServiceProvider;
-use App\Repositories\StaffRepository;
-use App\Repositories\PatientRepository;
-use App\Repositories\AppointmentRepository;
-use App\Contracts\AppointmentInterface;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -48,16 +68,26 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(OrganizationInterface::class, OrganizationRepository::class);
         $this->app->bind(ClientProfileInterface::class, ClientProfileRepository::class);
         $this->app->bind(CommonTableInterface::class, CommonTableRepository::class);
+        $this->app->bind(ConsultationInterface::class, ConsultationRepository::class);
+        $this->app->bind(ConsultationDiagnosisInterface::class, ConsultationDiagnosisRepository::class);
         $this->app->bind(MasterDataCategoryInterface::class, MasterDataCategoryRepository::class);
         $this->app->bind(MasterDataItemInterface::class, MasterDataItemRepository::class);
         $this->app->bind(MediaInterface::class, MediaRepository::class);
         $this->app->bind(configFiles::class);
         $this->app->bind(DepartmentInterface::class, DepartmentRepository::class);
+        $this->app->bind(DispensingInterface::class, DispensingRepository::class);
         $this->app->bind(DoctorProfileInterface::class, DoctorProfileRepository::class);
         $this->app->bind(StaffInterface::class, StaffRepository::class);
         $this->app->bind(PatientInterface::class, PatientRepository::class);
+        $this->app->bind(PatientVisitInterface::class, PatientVisitRepository::class);
+        $this->app->bind(PatientAccountInterface::class, PatientAccountRepository::class);
+        $this->app->bind(PatientIdentityMatchingInterface::class, PatientIdentityMatchingRepository::class);
         $this->app->bind(DoctorScheduleInterface::class, DoctorScheduleRepository::class);
         $this->app->bind(AppointmentInterface::class, AppointmentRepository::class);
+        $this->app->bind(GuestAppointmentInterface::class, GuestAppointmentRepository::class);
+        $this->app->bind(MedicineInterface::class, MedicineRepository::class);
+        $this->app->bind(MedicineBatchInterface::class, MedicineBatchRepository::class);
+        $this->app->bind(PrescriptionInterface::class, PrescriptionRepository::class);
     }
 
     public function boot(): void

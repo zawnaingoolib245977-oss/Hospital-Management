@@ -1,4 +1,3 @@
-
 @csrf
 
 @php
@@ -20,55 +19,35 @@
 @endphp
 
 <section class="surface-card p-5 sm:p-6">
-    <h2 class="text-sm font-semibold text-slate-900">User Account</h2>
+    <h2 class="text-sm font-semibold text-slate-900">Hospital Staff Role</h2>
     <p class="mt-1 text-sm text-slate-500">
-        Select an existing user account created through User Management.
+        Assign the Staff member's hospital role.
     </p>
 
     <div class="mt-5">
-        <label for="user_id" class="field-label">
-            Select User <span class="text-rose-600">*</span>
+        <label for="role_id" class="field-label">
+            Staff role <span class="text-rose-600">*</span>
         </label>
 
-        <select
-            id="user_id"
-            name="user_id"
-            class="input-control"
-            required
-        >
-            <option value="">Select user account</option>
-
-            @if ($currentUser && $currentUserId == $currentUser->id)
-                <option
-                    value="{{ $currentUser->id }}"
-                    @selected((string) $currentUserId === (string) $currentUser->id)
-                >
-                    {{ $currentUser->first_name }}
-                    {{ $currentUser->middle_name }}
-                    {{ $currentUser->last_name }}
-                    — {{ $currentUser->email }}
-                    (Current account)
-                </option>
-            @endif
-
-            @foreach ($availableUsers as $user)
-                <option
-                    value="{{ $user->id }}"
-                    @selected((string) $currentUserId === (string) $user->id)
-                >
-                    {{ $user->first_name }}
-                    {{ $user->middle_name }}
-                    {{ $user->last_name }}
-                    — {{ $user->email }}
+        <select id="role_id" name="role_id" class="input-control" required>
+            <option value="">Select staff role</option>
+            @foreach ($staffRoles as $staffRole)
+                <option value="{{ $staffRole->id }}"
+                    {{ (string) old('role_id', $currentStaff?->role_id ?? '') === (string) $staffRole->id ? 'selected' : '' }}>
+                    {{ $staffRole->name }}
                 </option>
             @endforeach
         </select>
 
-        <x-input-error :messages="$errors->get('user_id')" />
+        <x-input-error :messages="$errors->get('role_id')" />
 
-        @if ($availableUsers->isEmpty() && ! $currentUser)
-            <p class="mt-2 text-sm text-amber-600">
-                No available user accounts. Please create a user account first.
+        @if ($currentUser)
+            <p class="mt-2 text-sm text-slate-500">
+                Linked User: {{ $currentUser->name }} — {{ $currentUser->email }}
+            </p>
+        @else
+            <p class="mt-2 text-sm text-slate-500">
+                This Staff record will be created without a User login account.
             </p>
         @endif
     </div>
@@ -108,7 +87,7 @@
                 @foreach ($departments as $department)
                     <option
                         value="{{ $department->id }}"
-                        @selected((string) old('department_id', $currentStaff?->department_id ?? '') === (string) $department->id)
+                        {{ (string) old('department_id', $currentStaff?->department_id ?? '') === (string) $department->id ? 'selected' : '' }}
                     >
                         {{ $department->name }}
                     </option>
@@ -148,7 +127,7 @@
                 @foreach ($employmentStatuses as $status)
                     <option
                         value="{{ $status->id }}"
-                        @selected((string) old('employment_status_option_id', $currentStaff?->employment_status_option_id ?? '') === (string) $status->id)
+                        {{ (string) old('employment_status_option_id', $currentStaff?->employment_status_option_id ?? '') === (string) $status->id ? 'selected' : '' }}
                     >
                         {{ $status->label ?: $status->value }}
                     </option>
@@ -195,7 +174,7 @@
                 @foreach ($genders as $gender)
                     <option
                         value="{{ $gender->id }}"
-                        @selected((string) old('gender_option_id', $currentStaff?->gender_option_id ?? '') === (string) $gender->id)
+                        {{ (string) old('gender_option_id', $currentStaff?->gender_option_id ?? '') === (string) $gender->id ? 'selected' : '' }}
                     >
                         {{ $gender->label ?: $gender->value }}
                     </option>

@@ -73,6 +73,10 @@ class DoctorAvailabilityService
             return $this->unavailable('no_schedule');
         }
 
+        if ($this->hasOverlappingActiveBreak($schedules, $startSeconds, $endSeconds)) {
+            return $this->unavailable('break');
+        }
+
         $scheduleFailure = $this->evaluateSchedules($schedules, $startSeconds, $endSeconds);
 
         if ($scheduleFailure !== null) {
@@ -97,6 +101,33 @@ class DoctorAvailabilityService
         }
 
         return DoctorAvailabilityResult::available();
+    }
+
+    /**
+     * A recurring break is a doctor-level restriction for that weekday. It
+     * continues to block an interval even if another overlapping active
+     * schedule could otherwise provide the same slot.
+     *
+     * @param  Collection<int, DoctorSchedule>  $schedules
+     */
+    private function hasOverlappingActiveBreak(Collection $schedules, int $startSeconds, int $endSeconds): bool
+    {
+        foreach ($schedules as $schedule) {
+            foreach ($schedule->breaks as $break) {
+                try {
+                    $breakStart = $this->parseTimeToSeconds((string) $break->break_start_time, 'break start');
+                    $breakEnd = $this->parseTimeToSeconds((string) $break->break_end_time, 'break end');
+                } catch (InvalidArgumentException) {
+                    continue;
+                }
+
+                if ($breakEnd > $breakStart && $startSeconds < $breakEnd && $endSeconds > $breakStart) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private function checkEligibility(DoctorProfile $doctor): ?string

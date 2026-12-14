@@ -5,11 +5,18 @@ namespace Tests\Feature;
 use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleBreak;
+use App\Models\DoctorScheduleHistory;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
+use App\Models\Patient;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Services\Appointment\DoctorAvailabilityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class DoctorScheduleManagementTest extends TestCase
@@ -17,6 +24,10 @@ class DoctorScheduleManagementTest extends TestCase
     use RefreshDatabase;
 
     private DoctorProfile $doctor;
+
+    private MasterDataItem $confirmedStatus;
+
+    private MasterDataItem $activeStatus;
 
     protected function setUp(): void
     {
@@ -26,9 +37,40 @@ class DoctorScheduleManagementTest extends TestCase
 
         parent::setUp();
 
+        $generalStatusCategory = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $this->activeStatus = MasterDataItem::create([
+            'master_data_category_id' => $generalStatusCategory->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $appointmentCategory = MasterDataCategory::create([
+            'key' => 'appointment-status',
+            'name' => 'Appointment Status',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $this->confirmedStatus = MasterDataItem::create([
+            'master_data_category_id' => $appointmentCategory->id,
+            'key' => 'confirmed',
+            'value' => 'Confirmed',
+            'label' => 'Confirmed',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
         $department = Department::create([
             'department_code' => 'DEP-SCHED',
             'name' => 'Schedule Department',
+            'status_option_id' => $this->activeStatus->id,
         ]);
 
         $staff = Staff::create([
@@ -36,7 +78,7 @@ class DoctorScheduleManagementTest extends TestCase
             'full_name' => 'Zaw Naing Oo',
             'employee_code' => 'EMP-SCHED',
             'department_id' => $department->id,
-            'employment_status_option_id' => null,
+            'employment_status_option_id' => $this->activeStatus->id,
         ]);
 
         $this->doctor = DoctorProfile::create([
@@ -54,6 +96,7 @@ class DoctorScheduleManagementTest extends TestCase
             ->get($this->scheduleRoute('role.doctors.schedules.index'))
             ->assertOk()
             ->assertSee('Schedules for Zaw Naing Oo')
+            ->assertSee('Schedule History')
             ->assertSee('No schedules configured');
 
         $this->actingAs($user)
@@ -202,6 +245,525 @@ class DoctorScheduleManagementTest extends TestCase
                 'doctor' => $this->doctor->id,
             ]))
             ->assertForbidden();
+    }
+
+    public function test_doctor_can_manage_only_own_shared_schedule_and_admin_sees_update(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor');
+        $payload = $this->schedulePayload(['day_of_week' => 2, 'start_time' => '13:00', 'end_time' => '15:00']);
+
+        $this->actingAs($doctorUser)
+            ->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertOk()
+            ->assertSee('My Schedule')
+            ->assertSee(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']), false)
+            ->assertSee('Unavailable Dates / Leave');
+
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.store', ['roleSlug' => 'doctor']), $payload)
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('doctor_schedules', [
+            'doctor_profile_id' => $this->doctor->id,
+            'day_of_week' => 2,
+            'start_time' => '13:00',
+        ]);
+        $this->assertDatabaseHas('doctor_schedule_histories', [
+            'record_type' => 'schedule',
+            'action' => 'created',
+            'changed_by_user_id' => $doctorUser->id,
+        ]);
+
+        $schedule = DoctorSchedule::query()->where('doctor_profile_id', $this->doctor->id)->firstOrFail();
+        $this->actingAs($doctorUser)
+            ->get(route('role.doctor-schedules.edit', ['roleSlug' => 'doctor', 'schedule' => $schedule->id]))
+            ->assertOk()
+            ->assertSee('Edit Schedule');
+        $this->actingAs($doctorUser)
+            ->put(route('role.doctor-schedules.update', ['roleSlug' => 'doctor', 'schedule' => $schedule->id]), $this->schedulePayload([
+                'day_of_week' => 2,
+                'start_time' => '14:00',
+                'end_time' => '16:00',
+            ]))
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('14:00', $schedule->refresh()->start_time);
+        $this->assertTrue(DoctorScheduleHistory::query()
+            ->where('record_type', 'schedule')
+            ->where('record_id', $schedule->id)
+            ->where('action', 'updated')
+            ->where('changed_by_user_id', $doctorUser->id)
+            ->firstOrFail()->changed_at !== null);
+
+        $admin = $this->makeHospitalAdmin();
+        $this->actingAs($admin)
+            ->get($this->scheduleRoute('role.doctors.schedules.index'))
+            ->assertOk()
+            ->assertDontSee('My Schedule')
+            ->assertSee('2:00 PM');
+    }
+
+    public function test_doctor_cannot_view_or_modify_another_doctors_schedule(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-own');
+        $otherStaff = Staff::create([
+            'user_id' => null,
+            'full_name' => 'Other Schedule Doctor',
+            'employee_code' => 'EMP-SCHED-OTHER',
+            'department_id' => $this->doctor->staff->department_id,
+        ]);
+        $otherDoctor = DoctorProfile::create([
+            'staff_id' => $otherStaff->id,
+            'license_number' => 'LIC-SCHED-OTHER',
+            'consultation_fee' => 100,
+        ]);
+        $otherSchedule = DoctorSchedule::create([
+            'doctor_profile_id' => $otherDoctor->id,
+            'day_of_week' => 3,
+            'start_time' => '15:00:00',
+            'end_time' => '17:00:00',
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($doctorUser)
+            ->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertOk()
+            ->assertDontSee('15:00');
+
+        $this->actingAs($doctorUser)
+            ->put(route('role.doctor-schedules.update', [
+                'roleSlug' => 'doctor',
+                'schedule' => $otherSchedule->id,
+            ]), $this->schedulePayload())
+            ->assertNotFound();
+    }
+
+    public function test_schedule_change_is_blocked_when_it_would_break_confirmed_appointment(): void
+    {
+        $admin = $this->makeHospitalAdmin();
+        $schedule = $this->makeSchedule(1, '09:00:00', '12:00:00');
+        $this->makeConfirmedAppointment($this->doctor, 1, '09:00:00', '09:30:00');
+
+        $this->actingAs($admin)
+            ->put(route('role.doctors.schedules.update', [
+                'roleSlug' => 'hospital-admin',
+                'doctor' => $this->doctor->id,
+                'schedule' => $schedule->id,
+            ]), $this->schedulePayload(['start_time' => '10:00', 'end_time' => '13:00']))
+            ->assertSessionHasErrors('schedule');
+
+        $this->assertSame('09:00:00', $schedule->refresh()->start_time);
+        $this->assertDatabaseCount('appointments', 1);
+    }
+
+    public function test_doctor_cannot_set_leave_over_confirmed_appointment_and_successful_leave_is_audited(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-leave');
+        $this->makeConfirmedAppointment($this->doctor, 1, '09:00:00', '09:30:00');
+        $date = Carbon::now()->startOfWeek()->addWeek()->toDateString();
+
+        $conflictResponse = $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+                'start_datetime' => $date.'T09:00',
+                'end_datetime' => $date.'T10:00',
+                'reason' => 'Leave',
+            ])
+            ->assertSessionHasErrors('start_datetime');
+
+        $this->assertStringContainsString(Carbon::parse($date)->format('M d, Y'), implode(' ', session('errors')->get('start_datetime')));
+        $this->assertStringContainsString('9:00 AM to 9:30 AM', implode(' ', session('errors')->get('start_datetime')));
+
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+                'start_datetime' => Carbon::parse($date)->subDay()->toDateString().'T23:00',
+                'end_datetime' => Carbon::parse($date)->addDay()->toDateString().'T10:00',
+                'reason' => 'Multi-day leave',
+            ])
+            ->assertSessionHasErrors('start_datetime');
+
+        $this->assertDatabaseCount('doctor_unavailabilities', 0);
+
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+                'start_datetime' => $date.'T11:00',
+                'end_datetime' => $date.'T12:00',
+                'reason' => 'Leave',
+            ])
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('doctor_schedule_histories', [
+            'record_type' => 'unavailability',
+            'action' => 'created',
+            'changed_by_user_id' => $doctorUser->id,
+        ]);
+    }
+
+    public function test_active_doctor_leave_blocks_new_availability(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-availability');
+        $this->makeSchedule(1, '09:00:00', '12:00:00');
+        $date = Carbon::now()->startOfWeek()->addWeek();
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+                'start_datetime' => $date->toDateString().'T09:00',
+                'end_datetime' => $date->toDateString().'T10:00',
+                'reason' => 'Leave',
+            ])
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+
+        $availability = app(DoctorAvailabilityService::class)->check(
+            $this->doctor,
+            $date,
+            '09:00',
+            '09:30',
+        );
+
+        $this->assertFalse($availability->available);
+        $this->assertSame('unavailability', $availability->reasonCode);
+    }
+
+    public function test_doctor_can_block_a_recurring_slot_and_conflicts_with_confirmed_appointments_are_rejected(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-breaks');
+        $schedule = $this->makeSchedule(1, '09:00:00', '12:00:00');
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.breaks.store', [
+                'roleSlug' => 'doctor',
+                'schedule' => $schedule->id,
+            ]), [
+                'break_start_time' => '10:00',
+                'break_end_time' => '10:30',
+                'label' => 'Unavailable slot',
+            ])
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+
+        $date = Carbon::now()->startOfWeek()->addWeek();
+        $availability = app(DoctorAvailabilityService::class)->check($this->doctor, $date, '10:00', '10:30');
+        $this->assertFalse($availability->available);
+        $this->assertSame('break', $availability->reasonCode);
+        $nextWeek = $date->copy()->addWeek();
+        $recurringAvailability = app(DoctorAvailabilityService::class)->check($this->doctor, $nextWeek, '10:00', '10:30');
+        $this->assertFalse($recurringAvailability->available);
+        $this->assertSame('break', $recurringAvailability->reasonCode);
+
+        $this->makeConfirmedAppointment($this->doctor, 1, '11:00:00', '11:30:00');
+        $conflictResponse = $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.breaks.store', [
+                'roleSlug' => 'doctor',
+                'schedule' => $schedule->id,
+            ]), [
+                'break_start_time' => '11:00',
+                'break_end_time' => '11:30',
+                'label' => 'Conflict',
+            ])
+            ->assertSessionHasErrors('break_start_time');
+        $this->assertStringContainsString('11:00 AM to 11:30 AM', implode(' ', session('errors')->get('break_start_time')));
+    }
+
+    public function test_removing_a_break_preserves_an_overlapping_recurring_break_on_another_active_schedule(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-restore');
+        $schedule = $this->makeSchedule(1, '09:00:00', '12:00:00');
+        $overlappingSchedule = DoctorSchedule::create([
+            'doctor_profile_id' => $this->doctor->id,
+            'day_of_week' => 1,
+            'start_time' => '09:00:00',
+            'end_time' => '12:00:00',
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+        ]);
+        $firstBlock = DoctorScheduleBreak::create([
+            'doctor_schedule_id' => $schedule->id,
+            'break_start_time' => '10:00:00',
+            'break_end_time' => '10:30:00',
+            'label' => 'First block',
+        ]);
+        $remainingBlock = DoctorScheduleBreak::create([
+            'doctor_schedule_id' => $overlappingSchedule->id,
+            'break_start_time' => '10:00:00',
+            'break_end_time' => '10:30:00',
+            'label' => 'Remaining block',
+        ]);
+
+        $this->actingAs($doctorUser)
+            ->delete(route('role.doctor-schedules.breaks.destroy', [
+                'roleSlug' => 'doctor',
+                'schedule' => $schedule->id,
+                'breakRecord' => $firstBlock->id,
+            ]))
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']));
+
+        $availability = app(DoctorAvailabilityService::class)->check(
+            $this->doctor,
+            Carbon::now()->startOfWeek()->addWeek(),
+            '10:00',
+            '10:30',
+        );
+        $this->assertFalse($availability->available);
+        $this->assertSame('break', $availability->reasonCode);
+        $this->assertDatabaseHas('doctor_schedule_breaks', ['id' => $remainingBlock->id]);
+    }
+
+    public function test_removing_a_break_does_not_override_active_leave(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-restore-leave');
+        $schedule = $this->makeSchedule(1, '09:00:00', '12:00:00');
+        $block = DoctorScheduleBreak::create([
+            'doctor_schedule_id' => $schedule->id,
+            'break_start_time' => '10:00:00',
+            'break_end_time' => '10:30:00',
+            'label' => 'Blocked slot',
+        ]);
+        $date = Carbon::now()->startOfWeek()->addWeek();
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+                'start_datetime' => $date->toDateString().'T10:00',
+                'end_datetime' => $date->toDateString().'T10:30',
+                'reason' => 'Leave',
+            ])->assertSessionHasNoErrors();
+
+        $this->actingAs($doctorUser)
+            ->delete(route('role.doctor-schedules.breaks.destroy', [
+                'roleSlug' => 'doctor',
+                'schedule' => $schedule->id,
+                'breakRecord' => $block->id,
+            ]));
+
+        $availability = app(DoctorAvailabilityService::class)->check($this->doctor, $date, '10:00', '10:30');
+        $this->assertFalse($availability->available);
+        $this->assertSame('unavailability', $availability->reasonCode);
+        $this->assertDatabaseHas('doctor_unavailabilities', ['doctor_profile_id' => $this->doctor->id, 'is_active' => true]);
+    }
+
+    public function test_hospital_admin_can_view_history_for_all_doctors_with_actor_and_value_details(): void
+    {
+        $admin = $this->makeHospitalAdmin();
+        $otherDoctor = $this->makeOtherDoctor('History Doctor Two', 'EMP-HISTORY-TWO', 'LIC-HISTORY-TWO');
+        $ownSchedule = $this->makeSchedule();
+        $otherSchedule = DoctorSchedule::create([
+            'doctor_profile_id' => $otherDoctor->id,
+            'day_of_week' => 2,
+            'start_time' => '13:00:00',
+            'end_time' => '15:00:00',
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+        ]);
+
+        $this->makeHistory('schedule', $ownSchedule->id, 'created', null, $ownSchedule->getAttributes(), $admin);
+        $this->makeHistory('break', 98765, 'removed', [
+            'doctor_schedule_id' => $otherSchedule->id,
+            'break_start_time' => '13:30:00',
+            'break_end_time' => '14:00:00',
+        ], null, $admin);
+
+        $response = $this->actingAs($admin)
+            ->get(route('role.doctor-schedule-history.index', ['roleSlug' => 'hospital-admin']))
+            ->assertOk()
+            ->assertSee('Zaw Naing Oo')
+            ->assertSee('History Doctor Two')
+            ->assertSee($admin->name)
+            ->assertSee('Schedule')
+            ->assertSee('Break')
+            ->assertSee('Created')
+            ->assertSee('Deleted')
+            ->assertSee('9:00 AM')
+            ->assertSee('1:30 PM')
+            ->assertSee('No previous record')
+            ->assertSee('Record deleted');
+        $this->assertHistoryDetailsHideTechnicalFields($response->getContent());
+    }
+
+    public function test_history_page_handles_missing_records_and_snapshot_fallbacks(): void
+    {
+        $admin = $this->makeHospitalAdmin();
+        $this->makeHistory('schedule', 98766, 'updated', ['doctor_profile_id' => $this->doctor->id, 'start_time' => '08:00'], ['doctor_profile_id' => $this->doctor->id, 'start_time' => '09:00'], $admin);
+        $this->makeHistory('schedule', 98767, 'updated', null, ['start_time' => '09:00'], $admin);
+        $this->makeHistory('unavailability', 98768, 'created', null, [
+            'doctor_profile_id' => $this->doctor->id,
+            'date' => '2026-12-14',
+            'start_datetime' => '2026-12-14 09:00:00',
+            'is_active' => true,
+            'reason' => 'Annual leave',
+            'created_at' => '2026-12-14 08:00:00',
+        ], $admin);
+
+        $response = $this->actingAs($admin)
+            ->get(route('role.doctor-schedule-history.index', ['roleSlug' => 'hospital-admin']))
+            ->assertOk()
+            ->assertSee('Zaw Naing Oo')
+            ->assertSee('Unknown Doctor')
+            ->assertSee('8:00 AM')
+            ->assertSee('9:00 AM')
+            ->assertSee('Dec 14, 2026')
+            ->assertSee('Status')
+            ->assertSee('Active');
+        $this->assertHistoryDetailsHideTechnicalFields($response->getContent());
+    }
+
+    public function test_updated_history_shows_only_changed_human_readable_fields(): void
+    {
+        $admin = $this->makeHospitalAdmin();
+        $this->makeHistory('schedule', 98769, 'updated', [
+            'doctor_profile_id' => $this->doctor->id,
+            'start_time' => '09:00:00',
+            'end_time' => '12:00:00',
+            'day_of_week' => 1,
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+            'id' => 98769,
+            'created_at' => '2026-12-14 08:00:00',
+        ], [
+            'doctor_profile_id' => $this->doctor->id,
+            'start_time' => '10:00',
+            'end_time' => '12:00',
+            'day_of_week' => 1,
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+            'id' => 98769,
+            'updated_at' => '2026-12-14 08:30:00',
+        ], $admin);
+
+        $response = $this->actingAs($admin)
+            ->get(route('role.doctor-schedule-history.index', ['roleSlug' => 'hospital-admin']))
+            ->assertOk()
+            ->assertSee('Start Time')
+            ->assertSee('9:00 AM')
+            ->assertSee('10:00 AM')
+            ->assertDontSee('End Time');
+        $this->assertHistoryDetailsHideTechnicalFields($response->getContent());
+    }
+
+    public function test_history_filters_by_doctor_type_and_action_and_paginates(): void
+    {
+        $admin = $this->makeHospitalAdmin();
+        $otherDoctor = $this->makeOtherDoctor('History Filter Doctor', 'EMP-HISTORY-FILTER', 'LIC-HISTORY-FILTER');
+        $ownSchedule = $this->makeSchedule();
+
+        foreach (range(1, 27) as $index) {
+            $this->makeHistory('schedule', 100000 + $index, 'created', null, [
+                'doctor_profile_id' => $this->doctor->id,
+                'start_time' => '09:00',
+            ], $admin);
+        }
+        $this->makeHistory('break', 200001, 'removed', ['doctor_schedule_id' => 900001], null, $admin);
+        $this->makeHistory('break', 200002, 'removed', ['doctor_schedule_id' => $ownSchedule->id], null, $admin);
+        $schedule = DoctorSchedule::create([
+            'doctor_profile_id' => $otherDoctor->id,
+            'day_of_week' => 2,
+            'start_time' => '13:00:00',
+            'end_time' => '15:00:00',
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+        ]);
+        $this->makeHistory('schedule', $schedule->id, 'updated', ['doctor_profile_id' => $otherDoctor->id], ['doctor_profile_id' => $otherDoctor->id], $admin);
+
+        $this->actingAs($admin)
+            ->get(route('role.doctor-schedule-history.index', [
+                'roleSlug' => 'hospital-admin',
+                'doctor_profile_id' => $this->doctor->id,
+                'record_type' => 'schedule',
+                'action' => 'created',
+            ]))
+            ->assertOk()
+            ->assertViewHas('history', fn ($history): bool => $history->total() === 27 && $history->count() === 25)
+            ->assertSee('Next');
+
+        $this->actingAs($admin)
+            ->get(route('role.doctor-schedule-history.index', [
+                'roleSlug' => 'hospital-admin',
+                'doctor_profile_id' => $this->doctor->id,
+                'record_type' => 'break',
+                'action' => 'deleted',
+            ]))
+            ->assertOk()
+            ->assertViewHas('history', fn ($history): bool => $history->total() === 1)
+            ->assertSee('Zaw Naing Oo');
+    }
+
+    public function test_schedule_history_is_forbidden_to_unauthorized_roles(): void
+    {
+        $role = Role::firstOrCreate(['name' => 'History Reader Without Access', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($role);
+
+        $this->actingAs($user)
+            ->get(route('role.doctor-schedule-history.index', ['roleSlug' => 'history-reader-without-access']))
+            ->assertForbidden();
+    }
+
+    private function makeDoctorUser(DoctorProfile $doctor, string $emailPrefix): User
+    {
+        $role = Role::firstOrCreate(['name' => 'Doctor', 'guard_name' => 'web']);
+        $user = User::factory()->create(['email' => $emailPrefix.'@example.test']);
+        $user->assignRole($role);
+        $doctor->staff()->update(['user_id' => $user->id]);
+
+        return $user;
+    }
+
+    private function makeOtherDoctor(string $name, string $employeeCode, string $license): DoctorProfile
+    {
+        $staff = Staff::create([
+            'user_id' => null,
+            'full_name' => $name,
+            'employee_code' => $employeeCode,
+            'department_id' => $this->doctor->staff->department_id,
+            'employment_status_option_id' => $this->activeStatus->id,
+        ]);
+
+        return DoctorProfile::create([
+            'staff_id' => $staff->id,
+            'license_number' => $license,
+            'consultation_fee' => 100,
+        ]);
+    }
+
+    private function makeHistory(string $type, int $recordId, string $action, ?array $before, ?array $after, User $actor): DoctorScheduleHistory
+    {
+        return DoctorScheduleHistory::query()->create([
+            'record_type' => $type,
+            'record_id' => $recordId,
+            'action' => $action,
+            'before_values' => $before,
+            'after_values' => $after,
+            'changed_by_user_id' => $actor->id,
+            'changed_at' => now(),
+        ]);
+    }
+
+    private function assertHistoryDetailsHideTechnicalFields(string $content): void
+    {
+        preg_match_all('/<details class="max-w-xl">(.*?)<\/details>/s', $content, $matches);
+        $this->assertNotEmpty($matches[1], 'Expected expandable before/after details in the history page.');
+        $details = implode("\n", $matches[1]);
+
+        foreach (['doctor_profile_id', 'doctor_schedule_id', 'slot_duration_minutes', 'created_at', 'updated_at', '"id"'] as $field) {
+            $this->assertStringNotContainsString($field, $details);
+        }
+    }
+
+    private function makeConfirmedAppointment(DoctorProfile $doctor, int $dayOfWeek, string $start, string $end): void
+    {
+        $date = Carbon::now()->startOfWeek()->addWeek()->addDays(($dayOfWeek + 6) % 7)->toDateString();
+        $patient = Patient::create([
+            'patient_code' => 'PT-SCHED-'.str()->random(8),
+            'full_name' => 'Schedule Patient',
+        ]);
+
+        \App\Models\Appointment::create([
+            'appointment_code' => 'APT-SCHED-'.str()->random(8),
+            'patient_id' => $patient->id,
+            'doctor_profile_id' => $doctor->id,
+            'appointment_date' => $date,
+            'start_time' => $start,
+            'end_time' => $end,
+            'status_option_id' => $this->confirmedStatus->id,
+        ]);
     }
 
     private function makeHospitalAdmin(): User

@@ -9,6 +9,7 @@ class Staff extends BaseModel
 {
     protected $fillable = [
         'user_id',
+        'role_id',
         'full_name',
         'employee_code',
         'department_id',
@@ -29,6 +30,12 @@ class Staff extends BaseModel
     {
         return $this->belongsTo(User::class);
     }
+
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class);
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
@@ -59,5 +66,35 @@ class Staff extends BaseModel
         }
 
         return trim((string) ($this->full_name ?: $this->employee_code));
+    }
+
+    public function getPositionAttribute(): string
+    {
+        if ($this->role_id && $this->relationLoaded('role')) {
+            if ($this->role?->name) {
+                return $this->role->name;
+            }
+        } elseif ($this->role_id) {
+            $roleName = Role::query()->whereKey($this->role_id)->value('name');
+            if ($roleName) {
+                return $roleName;
+            }
+        }
+
+        $roleName = $this->user?->roles?->first()?->name;
+
+        if ($roleName) {
+            return $roleName;
+        }
+
+        $hasDoctorProfile = $this->relationLoaded('doctorProfile')
+            ? $this->doctorProfile !== null
+            : $this->doctorProfile()->exists();
+
+        if ($hasDoctorProfile) {
+            return 'Doctor';
+        }
+
+        return 'Staff Member';
     }
 }

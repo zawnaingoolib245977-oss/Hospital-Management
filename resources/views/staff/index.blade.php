@@ -26,11 +26,55 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Total Staff</p><p class="mt-2 text-3xl font-bold text-slate-900">{{ $totalStaff }}</p></div>
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Active Staff</p><p class="mt-2 text-3xl font-bold text-emerald-600">{{ $activeStaff }}</p></div>
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Inactive Staff</p><p class="mt-2 text-3xl font-bold text-amber-600">{{ $inactiveStaff }}</p></div>
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Departments</p><p class="mt-2 text-3xl font-bold text-sky-600">{{ $departmentCount }}</p></div>
+        {{-- Statistics --}}
+    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Total Staff</p>
+                    <p class="mt-1.5 text-2xl font-bold text-slate-900">{{ $totalStaff }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <x-icon name="users-round" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Active Staff</p>
+                    <p class="mt-1.5 text-2xl font-bold text-emerald-600">{{ $activeStaff }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <x-icon name="user-check" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Inactive Staff</p>
+                    <p class="mt-1.5 text-2xl font-bold text-amber-600">{{ $inactiveStaff }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                    <x-icon name="user-round-x" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Departments</p>
+                    <p class="mt-1.5 text-2xl font-bold text-sky-600">{{ $departmentCount }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+                    <x-icon name="building-2" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
     </div>
 
     <form method="GET" action="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
@@ -74,7 +118,7 @@
                     @foreach ($staffs as $index => $member)
                         @php
                             $name = $member->user?->name ?: $member->employee_code;
-                            $position = $member->user?->roles->first()?->name ?: 'Staff Member';
+                            $position = $member->position;
                             $status = $member->employmentStatusOption?->key;
                             $initial = strtoupper(substr(trim($name), 0, 1));
                         @endphp
@@ -103,10 +147,31 @@
                                 @endcan
 
                                 @can('staff.manage-status')
-                                    <form method="POST" action="{{ route('role.staff.destroy', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id]) }}" onsubmit="return confirm('Delete this staff member?')">
-                                        @csrf @method('DELETE')
-                                        <button type="submit" class="icon-button text-red-600" title="Delete staff"><x-icon name="trash-2" class="h-4 w-4" /></button>
-                                    </form>
+                                    @if ($status === 'active')
+                                        <x-crud.confirm-action-button
+                                            :action="route('role.staff.deactivate', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id])"
+                                            method="PATCH"
+                                            title="Deactivate staff member?"
+                                            :message="'Deactivate ' . $name . '? Existing staff records and any linked user account will be preserved.'"
+                                            confirm-text="Deactivate"
+                                            icon="pause-circle"
+                                            :aria-label="'Deactivate ' . $name"
+                                            button-class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700"
+                                            confirm-button-class="bg-amber-600 hover:bg-amber-700 focus:ring-amber-500 w-full justify-center sm:w-auto"
+                                        />
+                                    @elseif ($status === 'inactive')
+                                        <x-crud.confirm-action-button
+                                            :action="route('role.staff.reactivate', ['roleSlug' => request()->route('roleSlug'), 'staff' => $member->id])"
+                                            method="PATCH"
+                                            title="Reactivate staff member?"
+                                            :message="'Reactivate ' . $name . '? The staff member will be marked as active.'"
+                                            confirm-text="Reactivate"
+                                            icon="check-circle"
+                                            :aria-label="'Reactivate ' . $name"
+                                            button-class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                                            confirm-button-class="bg-emerald-600 hover:bg-emerald-700 focus:ring-emerald-500 w-full justify-center sm:w-auto"
+                                        />
+                                    @endif
                                 @endcan
                             </div></td>
                         </tr>

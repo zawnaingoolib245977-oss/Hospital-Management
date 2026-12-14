@@ -70,6 +70,7 @@ class AppointmentAvailabilityService
         DoctorProfile $doctor,
         CarbonInterface $appointmentDate,
         ?int $patientId = null,
+        ?int $excludeGuestPendingBookingId = null,
     ): array {
         $timezone = $this->hospitalTimezone();
         $date = $appointmentDate->format('Y-m-d');
@@ -139,6 +140,8 @@ class AppointmentAvailabilityService
                     $startTime,
                     $endTime,
                     $patientId,
+                    null,
+                    $excludeGuestPendingBookingId,
                 );
 
                 if ($conflict->hasConflict) {

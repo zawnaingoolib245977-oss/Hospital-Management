@@ -175,13 +175,21 @@
                                 My Profile
                             </a>
 
-                            @can('access-admin-dashboard')
-                                <a href="{{ route('dashboard') }}"
+                            @if ($patientDashboardUrl = \App\Support\AdminDashboardAccess::patientDashboardUrlFor(auth()->user()))
+                                <a href="{{ $patientDashboardUrl }}"
                                    class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
                                     <x-icon name="layout-dashboard" class="h-4 w-4" />
-                                    Admin Workspace
+                                    My Dashboard
                                 </a>
-                            @endcan
+                            @endif
+
+                            @if (!$patientDashboardUrl && auth()->user()->can('access-admin-dashboard'))
+    <a href="{{ route('dashboard') }}"
+       class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
+        <x-icon name="layout-dashboard" class="h-4 w-4" />
+        Admin Workspace
+    </a>
+@endif
 
                             <div class="my-2 border-t border-slate-100"></div>
 
@@ -366,7 +374,7 @@
 <!-- Floating Book Appointment Button -->
 <a
     id="floating-book-appointment"
-    href="{{ route('login') }}"
+    href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
     style="display: none;"
     class="fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-[#07345F] px-5 py-3.5 text-sm font-bold text-white shadow-xl shadow-[#07345F]/30 transition-all duration-300 hover:-translate-y-1 hover:bg-[#052B4F] hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
 >

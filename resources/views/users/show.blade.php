@@ -19,6 +19,16 @@
                 </form>
             @endcan
         @endif
+        @can('resetTemporaryPassword', $user)
+            <form action="{{ route('role.users.reset-temporary-password', ['roleSlug' => request()->route('roleSlug'), 'user' => $user]) }}"
+                  method="POST"
+                  onsubmit="return confirm('Reset this user's temporary password?')">
+                @csrf
+                <button type="submit" class="btn-secondary">
+                    <x-icon name="key-round" class="h-4 w-4" /> Reset Temporary Password
+                </button>
+            </form>
+        @endcan
     </div>
 </div>
 
@@ -99,4 +109,27 @@
         @endif
     </section>
 </div>
+
+@if (session('temporary_password'))
+    <section class="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-5"
+             x-data="{ copied: false }">
+        <h2 class="text-sm font-semibold text-teal-900">Temporary password reset</h2>
+        <p class="mt-1 text-sm text-teal-800">
+            Copy this password now and provide it securely to the user. It will not be shown again.
+        </p>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+            <code id="reset-temporary-password"
+                  class="rounded-lg border border-teal-200 bg-white px-3 py-2 font-mono text-sm text-slate-900">
+                {{ session('temporary_password') }}
+            </code>
+            <button type="button"
+                    @click="navigator.clipboard.writeText(document.getElementById('reset-temporary-password').innerText); copied = true"
+                    class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                    x-text="copied ? 'Password copied' : 'Copy password'">
+                Copy password
+            </button>
+        </div>
+        <p class="mt-3 text-xs text-teal-800">The user must change this password after their next login.</p>
+    </section>
+@endif
 @endsection

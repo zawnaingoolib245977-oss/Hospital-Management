@@ -47,6 +47,43 @@ class AuthenticationTest extends TestCase
             'email' => $user->email,
             'password' => 'password',
         ])->assertRedirect('/role-administrator/dashboard');
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee(route('guest.appointments.create'), false);
+    }
+
+    public function test_patients_are_redirected_to_public_home_after_login_and_see_my_dashboard(): void
+    {
+        $patientRole = Role::create(['name' => 'Patient', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($patientRole);
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('home', absolute: false));
+
+        $this->assertAuthenticatedAs($user);
+
+        $patientDashboardUrl = AdminDashboardAccess::patientDashboardUrlFor($user);
+        $this->assertNotNull($patientDashboardUrl);
+
+        $patientBookingUrl = AdminDashboardAccess::publicAppointmentBookingUrlFor($user);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('My Dashboard')
+            ->assertSee($patientDashboardUrl, false)
+            ->assertSee($patientBookingUrl, false)
+            ->assertDontSee(route('guest.appointments.create'), false);
+    }
+
+    public function test_guest_public_homepage_links_to_guest_booking(): void
+    {
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee(route('guest.appointments.create'), false);
     }
 
     public function test_two_factor_setup_generates_a_qr_code_with_the_configured_renderer(): void
@@ -251,5 +288,25 @@ class AuthenticationTest extends TestCase
     public function test_profile_routes_require_authentication(): void
     {
         $this->get(route('profile.edit'))->assertRedirect(route('login'));
+    }
+
+    public function test_patient_two_factor_verification_returns_to_public_home(): void
+    {
+        $patientRole = Role::create(['name' => 'Patient', 'guard_name' => 'web']);
+        $user = User::factory()->create([
+            'two_factor_enabled' => true,
+            'google2fa_secret' => 'patient-secret',
+        ]);
+        $user->assignRole($patientRole);
+
+        $google2fa = \Mockery::mock();
+        $google2fa->shouldReceive('verifyKey')->once()->with('patient-secret', '123456')->andReturnTrue();
+        $this->app->instance('pragmarx.google2fa', $google2fa);
+
+        $this->withSession(['2fa:web:user:id' => $user->id])
+            ->post(route('twofactor.verify.post'), ['code' => '123456'])
+            ->assertRedirect(route('home'));
+
+        $this->assertAuthenticatedAs($user);
     }
 }

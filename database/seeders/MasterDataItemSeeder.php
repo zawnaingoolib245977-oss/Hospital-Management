@@ -85,6 +85,24 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
                 ['key' => 'no_show', 'value' => 'No Show', 'label' => 'No Show'],
             ],
+
+            'visit-status' => [
+                ['key' => 'waiting', 'value' => 'Waiting', 'label' => 'Waiting'],
+                ['key' => 'in_consultation', 'value' => 'In Consultation', 'label' => 'In Consultation'],
+                ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+            ],
+
+            'prescription-status' => [
+                ['key' => 'pending', 'value' => 'Pending', 'label' => 'Pending'],
+                ['key' => 'dispensed', 'value' => 'Dispensed', 'label' => 'Dispensed'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+            ],
+
+            'dispensing-status' => [
+                ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+            ],
         ];
 
         foreach ($items as $categoryKey => $categoryItems) {

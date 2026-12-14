@@ -9,7 +9,18 @@ class DoctorSchedulesRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('doctors.manage') ?? false;
+        $user = $this->user();
+
+        if ($user?->can('doctors.manage')) {
+            return true;
+        }
+
+        return request()->routeIs('role.doctor-schedules.*')
+            && strtolower((string) request()->attributes->get('activeRole')?->name) === 'doctor'
+            && $user !== null
+            && \App\Models\DoctorProfile::query()
+                ->whereHas('staff', fn ($query) => $query->where('user_id', $user->getKey()))
+                ->exists();
     }
 
     public function rules(): array

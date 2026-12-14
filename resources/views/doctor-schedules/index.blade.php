@@ -7,23 +7,30 @@
 @php
     $weekdayNames = [0 => 'Sunday', 1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday'];
     $doctorName = $doctor->staff?->user?->name ?: ($doctor->staff?->full_name ?: 'Unknown Doctor');
+    $selfService = $selfService ?? false;
+    $scheduleRoutePrefix = $selfService ? 'role.doctor-schedules' : 'role.doctors.schedules';
 @endphp
 
 <div class="space-y-6">
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
-                <a href="{{ route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-                    <x-icon name="arrow-left" class="h-4 w-4" /> Back to Doctor
+                <a href="{{ $selfService ? route('role.dashboard', ['roleSlug' => request()->route('roleSlug')]) : route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
+                    <x-icon name="arrow-left" class="h-4 w-4" /> {{ $selfService ? 'Back to Dashboard' : 'Back to Doctor' }}
                 </a>
                 <h2 class="mt-3 text-lg font-bold text-slate-900">Schedules for {{ $doctorName }}</h2>
                 <p class="mt-1 text-sm text-slate-600">{{ $doctor->staff?->department?->name ?: 'No department' }} · {{ $doctor->license_number }}</p>
             </div>
-            @can('doctors.manage')
-                <a href="{{ route('role.doctors.schedules.create', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-primary inline-flex items-center gap-2">
+            @if ($selfService || auth()->user()?->can('doctors.manage'))
+                <a href="{{ route($scheduleRoutePrefix.'.create', $selfService ? ['roleSlug' => request()->route('roleSlug')] : ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-primary inline-flex items-center gap-2">
                     <x-icon name="plus" class="h-4 w-4" /> Add Schedule
                 </a>
-            @endcan
+            @endif
+            @if (! $selfService && auth()->user()?->can('doctors.manage'))
+                <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                    <x-icon name="activity" class="h-4 w-4" /> Schedule History
+                </a>
+            @endif
         </div>
     </div>
 
@@ -39,6 +46,7 @@
                             <th class="px-5 py-4">Slot Duration</th>
                             <th class="px-5 py-4">Status</th>
                             <th class="px-5 py-4 text-right">Actions</th>
+                            @if ($selfService)<th class="px-5 py-4">Blocked Time Slots</th>@endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -55,20 +63,42 @@
                                 </td>
                                 <td class="px-5 py-4">
                                     <div class="flex justify-end gap-2">
-                                        @can('doctors.manage')
-                                            <a href="{{ route('role.doctors.schedules.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id, 'schedule' => $schedule->id]) }}" class="icon-button" title="Edit schedule">
+                                        @if ($selfService || auth()->user()?->can('doctors.manage'))
+                                            <a href="{{ route($scheduleRoutePrefix.'.edit', $selfService ? ['roleSlug' => request()->route('roleSlug'), 'schedule' => $schedule->id] : ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id, 'schedule' => $schedule->id]) }}" class="icon-button" title="Edit schedule">
                                                 <x-icon name="pencil" class="h-4 w-4" />
                                             </a>
-                                            <form method="POST" action="{{ route($schedule->is_active ? 'role.doctors.schedules.deactivate' : 'role.doctors.schedules.reactivate', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id, 'schedule' => $schedule->id]) }}">
+                                            <form method="POST" action="{{ route($scheduleRoutePrefix.'.'.($schedule->is_active ? 'deactivate' : 'reactivate'), $selfService ? ['roleSlug' => request()->route('roleSlug'), 'schedule' => $schedule->id] : ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id, 'schedule' => $schedule->id]) }}">
                                                 @csrf
                                                 @method('PATCH')
                                                 <button type="submit" class="icon-button" title="{{ $schedule->is_active ? 'Deactivate' : 'Reactivate' }} schedule">
                                                     <x-icon name="{{ $schedule->is_active ? 'pause-circle' : 'check-circle' }}" class="h-4 w-4" />
                                                 </button>
                                             </form>
-                                        @endcan
+                                        @endif
                                     </div>
                                 </td>
+                                @if ($selfService)
+                                    <td class="space-y-2 px-5 py-4">
+                                        @foreach ($schedule->breaks as $break)
+                                            <div class="flex items-center justify-between gap-2 text-xs text-slate-600">
+                                                <span>{{ \Illuminate\Support\Carbon::parse($break->break_start_time)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($break->break_end_time)->format('g:i A') }}{{ $break->label ? ' · '.$break->label : '' }}</span>
+                                                <form method="POST" action="{{ route('role.doctor-schedules.breaks.destroy', ['roleSlug' => request()->route('roleSlug'), 'schedule' => $schedule->id, 'breakRecord' => $break->id]) }}">
+                                                    @csrf @method('DELETE')
+                                                    <button type="submit" class="font-semibold text-rose-700">Restore</button>
+                                                </form>
+                                            </div>
+                                        @endforeach
+                                        @if ($schedule->is_active)
+                                            <form method="POST" action="{{ route('role.doctor-schedules.breaks.store', ['roleSlug' => request()->route('roleSlug'), 'schedule' => $schedule->id]) }}" class="flex flex-wrap items-center gap-2">
+                                                @csrf
+                                                <input type="time" name="break_start_time" class="input-control w-32" aria-label="Blocked time starts" required>
+                                                <input type="time" name="break_end_time" class="input-control w-32" aria-label="Blocked time ends" required>
+                                                <input type="text" name="label" class="input-control w-32" placeholder="Label">
+                                                <button type="submit" class="text-xs font-semibold text-[#117D73]">Block slot</button>
+                                            </form>
+                                        @endif
+                                    </td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>
@@ -82,5 +112,37 @@
             </div>
         @endif
     </div>
+
+    @if ($selfService)
+        <section class="surface-card space-y-5 p-5">
+            <div>
+                <h3 class="font-semibold text-slate-900">Unavailable Dates / Leave</h3>
+                <p class="mt-1 text-sm text-slate-500">Bookings are blocked during active leave. Leave that conflicts with confirmed appointments cannot be saved.</p>
+            </div>
+            @if ($errors->any())
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ $errors->first() }}</div>
+            @endif
+            <form method="POST" action="{{ route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => request()->route('roleSlug')]) }}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                @csrf
+                <label class="text-sm text-slate-600">From<input type="datetime-local" name="start_datetime" value="{{ old('start_datetime') }}" class="input-control mt-1" required></label>
+                <label class="text-sm text-slate-600">Until<input type="datetime-local" name="end_datetime" value="{{ old('end_datetime') }}" class="input-control mt-1" required></label>
+                <label class="text-sm text-slate-600">Reason<input type="text" name="reason" value="{{ old('reason') }}" class="input-control mt-1" maxlength="1000"></label>
+                <div class="flex items-end"><button type="submit" class="btn-primary">Add Leave</button></div>
+            </form>
+            @if ($unavailabilities->isNotEmpty())
+                <div class="divide-y divide-slate-100">
+                    @foreach ($unavailabilities as $unavailability)
+                        <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div class="text-sm text-slate-700">{{ $unavailability->start_datetime->format('M d, Y g:i A') }} – {{ $unavailability->end_datetime->format('M d, Y g:i A') }} <span class="text-slate-500">{{ $unavailability->reason }}</span></div>
+                            <form method="POST" action="{{ route('role.doctor-schedules.unavailabilities.deactivate', ['roleSlug' => request()->route('roleSlug'), 'unavailability' => $unavailability->id]) }}">
+                                @csrf @method('PATCH')
+                                <button type="submit" class="text-sm font-semibold text-rose-700">Remove</button>
+                            </form>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    @endif
 </div>
 @endsection

@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DoctorSchedulesRequest;
+use App\Http\Requests\DoctorScheduleBreakRequest;
+use App\Http\Requests\DoctorUnavailabilityRequest;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleBreak;
+use App\Models\DoctorUnavailability;
 use App\Services\DoctorSchedules;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class DoctorScheduleController extends Controller
 {
@@ -18,17 +23,38 @@ class DoctorScheduleController extends Controller
 
     public function listSchedules(string $roleSlug, DoctorProfile $doctor): View
     {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
 
         return view('doctor-schedules.index', [
             'doctor' => $doctor->load(['staff.user', 'staff.department']),
             'schedules' => $this->schedules->forDoctor($doctor),
+            'selfService' => false,
+            'unavailabilities' => collect(),
+        ]);
+    }
+
+    public function history(Request $request, string $roleSlug): View
+    {
+        $filters = $request->validate([
+            'doctor_profile_id' => ['nullable', 'integer', 'exists:doctor_profiles,id'],
+            'record_type' => ['nullable', 'in:schedule,break,unavailability'],
+            'action' => ['nullable', 'in:created,updated,deleted'],
+        ]);
+
+        return view('doctor-schedules.history', [
+            'history' => $this->schedules->paginatedHistory($filters),
+            'doctors' => $this->schedules->historyDoctorOptions(),
+            'filters' => array_merge([
+                'doctor_profile_id' => '',
+                'record_type' => '',
+                'action' => '',
+            ], $filters),
         ]);
     }
 
     public function createSchedulePage(string $roleSlug, DoctorProfile $doctor): View
     {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
 
         return view('doctor-schedules.create', [
             'doctor' => $doctor->load(['staff.user', 'staff.department']),
@@ -37,7 +63,7 @@ class DoctorScheduleController extends Controller
 
     public function submit(DoctorSchedulesRequest $request, string $roleSlug, DoctorProfile $doctor): RedirectResponse
     {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
 
         $data = $request->validated();
         $data['doctor_profile_id'] = $doctor->getKey();
@@ -54,7 +80,7 @@ class DoctorScheduleController extends Controller
 
     public function editSchedulePage(string $roleSlug, DoctorProfile $doctor, DoctorSchedule $schedule): View
     {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
         abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
 
         return view('doctor-schedules.edit', [
@@ -69,7 +95,7 @@ class DoctorScheduleController extends Controller
         DoctorProfile $doctor,
         DoctorSchedule $schedule,
     ): RedirectResponse {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
         abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
 
         $data = $request->validated();
@@ -87,7 +113,7 @@ class DoctorScheduleController extends Controller
 
     public function deactivate(string $roleSlug, DoctorProfile $doctor, DoctorSchedule $schedule): RedirectResponse
     {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
         abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
 
         $this->schedules->setActive((int) $schedule->getKey(), false);
@@ -102,7 +128,7 @@ class DoctorScheduleController extends Controller
 
     public function reactivate(string $roleSlug, DoctorProfile $doctor, DoctorSchedule $schedule): RedirectResponse
     {
-        $this->authorize('update', $doctor);
+        $this->authorizeScheduleAccess($doctor);
         abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
 
         $this->schedules->setActive((int) $schedule->getKey(), true);
@@ -113,5 +139,133 @@ class DoctorScheduleController extends Controller
                 'doctor' => $doctor->getKey(),
             ])
             ->with('success', 'Doctor schedule reactivated.');
+    }
+
+    public function mySchedules(string $roleSlug): View
+    {
+        $doctor = $this->currentDoctor();
+
+        return view('doctor-schedules.index', [
+            'doctor' => $doctor->load(['staff.user', 'staff.department']),
+            'schedules' => $this->schedules->forDoctor($doctor),
+            'selfService' => true,
+            'unavailabilities' => $doctor->unavailabilities()->where('is_active', true)->orderBy('start_datetime')->get(),
+        ]);
+    }
+
+    public function myCreateSchedulePage(string $roleSlug): View
+    {
+        return view('doctor-schedules.create', [
+            'doctor' => $this->currentDoctor()->load(['staff.user', 'staff.department']),
+            'selfService' => true,
+        ]);
+    }
+
+    public function mySubmit(DoctorSchedulesRequest $request, string $roleSlug): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        $data = $request->validated();
+        $data['doctor_profile_id'] = $doctor->getKey();
+        $this->schedules->create($data);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Your schedule was created.');
+    }
+
+    public function myEditSchedulePage(string $roleSlug, DoctorSchedule $schedule): View
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
+
+        return view('doctor-schedules.edit', [
+            'doctor' => $doctor->load(['staff.user', 'staff.department']),
+            'schedule' => $schedule,
+            'selfService' => true,
+        ]);
+    }
+
+    public function myUpdateSchedule(DoctorSchedulesRequest $request, string $roleSlug, DoctorSchedule $schedule): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $data = $request->validated();
+        $data['doctor_profile_id'] = $doctor->getKey();
+        $this->schedules->update((int) $schedule->getKey(), $data);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Your schedule was updated.');
+    }
+
+    public function myDeactivate(string $roleSlug, DoctorSchedule $schedule): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $this->schedules->setActive((int) $schedule->getKey(), false);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Your schedule was deactivated.');
+    }
+
+    public function myReactivate(string $roleSlug, DoctorSchedule $schedule): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $this->schedules->setActive((int) $schedule->getKey(), true);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Your schedule was reactivated.');
+    }
+
+    public function addMyUnavailability(DoctorUnavailabilityRequest $request, string $roleSlug): RedirectResponse
+    {
+        $this->schedules->createUnavailability($this->currentDoctor(), $request->validated());
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Unavailable dates were added.');
+    }
+
+    public function deactivateMyUnavailability(string $roleSlug, DoctorUnavailability $unavailability): RedirectResponse
+    {
+        $this->schedules->deactivateUnavailability($this->currentDoctor(), $unavailability);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Unavailable dates were removed.');
+    }
+
+    public function addMyBreak(DoctorScheduleBreakRequest $request, string $roleSlug, DoctorSchedule $schedule): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $this->schedules->createBreak($schedule, $request->validated());
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'The recurring time slot was blocked.');
+    }
+
+    public function removeMyBreak(string $roleSlug, DoctorSchedule $schedule, DoctorScheduleBreak $breakRecord): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $this->schedules->removeBreak($schedule, $breakRecord);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'The blocked time slot was restored.');
+    }
+
+    private function currentDoctor(): DoctorProfile
+    {
+        $user = request()->user();
+        $activeRole = request()->attributes->get('activeRole');
+        abort_unless($user !== null && strtolower((string) $activeRole?->name) === 'doctor', 403);
+
+        return DoctorProfile::query()
+            ->whereHas('staff', fn ($query) => $query->where('user_id', $user->getKey()))
+            ->firstOrFail()
+            ->load(['staff.user', 'staff.department']);
+    }
+
+    private function authorizeScheduleAccess(DoctorProfile $doctor): void
+    {
+        $activeRole = request()->attributes->get('activeRole');
+
+        if (strtolower((string) $activeRole?->name) === 'doctor') {
+            abort_unless((int) $doctor->staff?->user_id === (int) request()->user()?->getKey(), 404);
+
+            return;
+        }
+
+        $this->authorize('update', $doctor);
     }
 }

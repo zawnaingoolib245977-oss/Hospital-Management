@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Contracts\ConsultationInterface;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\PrescriptionListRequest;
+use App\Http\Requests\StorePrescriptionRequest;
+use App\Models\Consultation;
+use App\Models\Prescription;
+use App\Services\Prescription\PrescriptionWorkflowService;
+use App\Services\Prescriptions;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+
+class PrescriptionController extends Controller
+{
+    public function __construct(
+        private PrescriptionWorkflowService $prescriptionWorkflowService,
+        private ConsultationInterface $consultations,
+        Prescriptions $prescriptions,
+    ) {
+        parent::__construct($prescriptions);
+    }
+
+    public function index(?PrescriptionListRequest $request = null)
+    {
+        return parent::index();
+    }
+
+    public function create(string $roleSlug, Consultation $consultation): View|RedirectResponse
+    {
+        $consultation = $this->consultations->findConsultationDetails(
+            (int) $consultation->getKey()
+        );
+
+        abort_if($consultation === null, 404);
+
+        $this->authorize('create', [Prescription::class, $consultation]);
+
+        $existing = $this->service->findForConsultation((int) $consultation->getKey());
+
+        if ($existing !== null) {
+            return redirect()
+                ->route('role.prescriptions.show', [
+                    'roleSlug' => $roleSlug,
+                    'prescription' => $existing->getKey(),
+                ])
+                ->with('error', 'A prescription already exists for this consultation.');
+        }
+
+        return view('prescriptions.create', [
+            'consultation' => $consultation,
+            'medicines' => $this->service->activeMedicines(),
+        ]);
+    }
+
+    public function store(
+        \Illuminate\Http\Request $request,
+        ?string $roleSlug = null,
+        $consultation = null,
+    ): RedirectResponse {
+        $routeConsultation = request()->route('consultation');
+        $consultation = $consultation instanceof Consultation
+            ? $consultation
+            : ($routeConsultation instanceof Consultation
+                ? $routeConsultation
+                : Consultation::findOrFail((int) ($routeConsultation ?? $consultation)));
+
+        $this->authorize('create', [Prescription::class, $consultation]);
+
+        $result = $this->prescriptionWorkflowService->create(
+            $consultation,
+            app(StorePrescriptionRequest::class)->validated(),
+            $request->user(),
+        );
+
+        if (! $result->successful) {
+            return back()
+                ->withInput()
+                ->with('error', $result->message ?? 'The prescription could not be created.');
+        }
+
+        return redirect()
+            ->route('role.prescriptions.show', [
+                'roleSlug' => $roleSlug,
+                'prescription' => $result->prescription->getKey(),
+            ])
+            ->with('success', 'Prescription created successfully.');
+    }
+
+    public function show($id = null, $prescription = null): View
+    {
+        $routePrescription = request()->route('prescription');
+
+        if ($routePrescription instanceof Prescription) {
+            $prescription = $routePrescription;
+        } elseif (! $prescription instanceof Prescription) {
+            $prescription = Prescription::findOrFail((int) ($routePrescription ?? $prescription ?? $id));
+        }
+
+        $prescription = $this->service->findPrescriptionDetails(
+            (int) $prescription->getKey()
+        );
+
+        abort_if($prescription === null, 404);
+        $this->authorize('view', $prescription);
+
+        return view('prescriptions.show', [
+            'prescription' => $prescription,
+        ]);
+    }
+}

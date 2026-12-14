@@ -64,6 +64,24 @@ class MasterDataCategorySeeder extends Seeder
                 'description' => 'Status options used to manage hospital appointments',
                 'sort_order' => 9,
             ],
+            [
+                'key' => 'visit-status',
+                'name' => 'Visit Status',
+                'description' => 'Status options used to manage patient visits.',
+                'sort_order' => 10,
+            ],
+            [
+                'key' => 'prescription-status',
+                'name' => 'Prescription Status',
+                'description' => 'Status options used to manage prescriptions.',
+                'sort_order' => 11,
+            ],
+            [
+                'key' => 'dispensing-status',
+                'name' => 'Dispensing Status',
+                'description' => 'Status options used to manage medicine dispensings.',
+                'sort_order' => 12,
+            ],
         ];
 
         foreach ($categories as $category) {

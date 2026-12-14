@@ -10,6 +10,7 @@ use App\Models\DoctorProfile;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use App\Models\MasterDataItem;
+use App\Models\Role;
 
 class DoctorProfiles extends Common
 {
@@ -77,12 +78,31 @@ class DoctorProfiles extends Common
     public function create(array $data): Model
     {
         if (isset($data['staff_id'])) {
-            return parent::create($data);
+            $doctorRole = Role::query()
+                ->where('guard_name', 'web')
+                ->where('name', 'Doctor')
+                ->firstOrFail();
+
+            Staff::query()
+                ->whereKey((int) $data['staff_id'])
+                ->update(['role_id' => $doctorRole->getKey()]);
+
+            $doctor = parent::create($data);
+
+            return $doctor instanceof DoctorProfile
+                ? $doctor
+                : throw new \LogicException('Doctor profile creation returned an invalid model.');
         }
 
         return DB::transaction(function () use ($data): DoctorProfile {
+            $doctorRole = Role::query()
+                ->where('guard_name', 'web')
+                ->where('name', 'Doctor')
+                ->firstOrFail();
+
             $staff = Staff::query()->create([
                 'user_id' => null,
+                'role_id' => $doctorRole->getKey(),
                 'full_name' => $data['full_name'],
                 'employee_code' => $data['employee_code'],
                 'department_id' => $data['department_id'] ?? null,
@@ -113,10 +133,15 @@ class DoctorProfiles extends Common
                 ->findOrFail($id);
 
             $staff = $doctor->staff;
+            $doctorRole = Role::query()
+                ->where('guard_name', 'web')
+                ->where('name', 'Doctor')
+                ->firstOrFail();
 
             $staff->update([
                 'full_name' => $data['full_name'],
                 'employee_code' => $data['employee_code'],
+                'role_id' => $doctorRole->getKey(),
                 'gender_option_id' => $data['gender_option_id'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
                 'phone' => $data['phone'] ?? null,

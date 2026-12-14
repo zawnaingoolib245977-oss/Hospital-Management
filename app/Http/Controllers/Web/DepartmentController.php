@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DepartmentsRequest;
 use App\Models\Department;
 use App\Services\Departments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DepartmentController extends Controller
 {
@@ -54,5 +56,62 @@ class DepartmentController extends Controller
         return redirect()
             ->route('role.departments.index', ['roleSlug' => $roleSlug])
             ->with('success', $message);
+    }
+
+    public function show($id = null, $department = null): View
+    {
+        $department = $department instanceof Department
+            ? $department
+            : ($id instanceof Department ? $id : Department::findOrFail((int) ($department ?? $id)));
+
+        $department = $this->departments->findById((int) $department->getKey());
+
+        $this->authorize('view', $department);
+
+        return view('departments.show', [
+            'department' => $department,
+        ]);
+    }
+
+    public function editPage($id = null): View
+    {
+        $department = request()->route('department');
+        $department = $department instanceof Department
+            ? $department
+            : Department::findOrFail((int) ($department ?? $id));
+
+        $department = $this->departments->findById((int) $department->getKey());
+
+        $this->authorize('update', $department);
+
+        return view('departments.edit', array_merge(
+            $this->departments->getIndexData(),
+            ['department' => $department, 'data' => $department]
+        ));
+    }
+
+    public function update(Request $request, $roleSlug = null, $department = null): RedirectResponse
+    {
+        $department = $department instanceof Department
+            ? $department
+            : request()->route('department');
+
+        abort_unless($department instanceof Department, 404);
+
+        $this->authorize('update', $department);
+
+        $validated = app(DepartmentsRequest::class)->validated();
+
+        $this->departments->update(
+            (int) $department->getKey(),
+            $validated
+        );
+
+        return redirect()
+            ->route('role.departments.show', [
+                'roleSlug' => $roleSlug,
+                'department' => $department->getKey(),
+            ])
+            ->with('success', 'Department updated successfully.');
     }
 }

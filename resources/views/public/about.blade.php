@@ -1,4 +1,3 @@
-
 @extends('layouts.public')
 
 @section('title', 'About Us')
@@ -39,7 +38,7 @@
 
             <div class="mt-9 flex flex-wrap gap-4">
                 <a
-                    href="{{ route('login') }}"
+                    href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
                     class="inline-flex items-center justify-center gap-2 rounded-full bg-[#117D73] px-7 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#0D9488]"
                 >
                     Book an Appointment
@@ -583,7 +582,7 @@
         <div class="mt-9 flex flex-wrap justify-center gap-4">
 
             <a
-                href="{{ route('login') }}"
+                href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
                 class="inline-flex items-center justify-center gap-2 rounded-full bg-[#117D73] px-8 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#0D9488]"
             >
                 Book an Appointment

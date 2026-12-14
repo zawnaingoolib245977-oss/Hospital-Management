@@ -25,6 +25,12 @@ class VerifyEmailController extends Controller
             event(new Verified($request->user()));
         }
 
+        if ($request->user()->must_change_password) {
+            return redirect()
+                ->route('profile.edit')
+                ->with('warning', 'Please change your temporary password before continuing.');
+        }
+
         return redirect()->to(
             url()->query(AdminDashboardAccess::dashboardUrlFor($request->user()), ['verified' => 1])
         );

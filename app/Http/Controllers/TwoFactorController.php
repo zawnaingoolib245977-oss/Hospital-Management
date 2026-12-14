@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Appointment\GuestBookingService;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use PragmaRX\Google2FAQRCode\Google2FA;
+use Illuminate\Support\Facades\URL;
 
 class TwoFactorController extends Controller
 {
@@ -182,6 +184,10 @@ class TwoFactorController extends Controller
             $request->session()->regenerate();
         }
 
+        if ($resume = $this->guestAppointmentResumeUrl($request)) {
+            return redirect()->to($resume);
+        }
+
         return redirect()->to(AdminDashboardAccess::dashboardUrlFor($user));
     }
 
@@ -210,5 +216,37 @@ class TwoFactorController extends Controller
         return $request->routeIs('role.twofactor.*')
             ? 'role.twofactor.setup'
             : 'twofactor.setup';
+    }
+
+    private function guestAppointmentResumeUrl(Request $request): ?string
+    {
+        $invitation = $request->session()->get(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
+
+        if (! is_array($invitation)
+            || ($invitation['pending_id'] ?? 0) <= 0
+            || ($invitation['matched_patient_id'] ?? 0) <= 0
+            || ! isset($invitation['nonce_hash'], $invitation['expires_at'])
+        ) {
+            return null;
+        }
+
+        if ((int) $invitation['expires_at'] < now()->timestamp) {
+            $request->session()->forget(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
+            return null;
+        }
+
+        $nonce = is_string($invitation['nonce'] ?? null) ? (string) $invitation['nonce'] : Str::random(64);
+        $request->session()->put(GuestBookingService::LOGIN_INVITATION_SESSION_KEY, [
+            'pending_id' => (int) $invitation['pending_id'],
+            'matched_patient_id' => (int) $invitation['matched_patient_id'],
+            'nonce' => $nonce,
+            'nonce_hash' => hash('sha256', $nonce),
+            'expires_at' => (int) $invitation['expires_at'],
+        ]);
+
+        return URL::signedRoute('guest.appointments.login.resume', [
+            'pendingId' => (int) $invitation['pending_id'],
+            'nonce' => $nonce,
+        ], now()->createFromTimestamp((int) $invitation['expires_at']));
     }
 }

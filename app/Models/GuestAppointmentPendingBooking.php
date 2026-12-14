@@ -13,6 +13,10 @@ class GuestAppointmentPendingBooking extends BaseModel
     public const MATCH_STATUS_MANUAL_REVIEW = 'manual_review';
     public const MATCH_STATUS_VERIFIED = 'verified';
 
+    public const REVIEW_STATUS_PENDING = 'pending';
+    public const REVIEW_STATUS_APPROVED = 'approved';
+    public const REVIEW_STATUS_REJECTED = 'rejected';
+
     protected $table = 'guest_appointment_pending_bookings';
 
     protected $fillable = [
@@ -36,6 +40,11 @@ class GuestAppointmentPendingBooking extends BaseModel
         'otp_verified_at',
         'expires_at',
         'consumed_at',
+        'review_status',
+        'review_expires_at',
+        'reviewed_at',
+        'reviewed_by',
+        'rejection_reason',
         'ip_hash',
         'session_binding_hash',
     ];
@@ -60,6 +69,9 @@ class GuestAppointmentPendingBooking extends BaseModel
         'matched_patient_id' => 'integer',
         'created_patient_id' => 'integer',
         'appointment_id' => 'integer',
+        'review_expires_at' => 'datetime',
+        'reviewed_at' => 'datetime',
+        'reviewed_by' => 'integer',
     ];
 
     public function doctorProfile(): BelongsTo
@@ -85,5 +97,15 @@ class GuestAppointmentPendingBooking extends BaseModel
     public function otp(): HasOne
     {
         return $this->hasOne(GuestAppointmentOtp::class, 'pending_booking_id');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function reviewedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }

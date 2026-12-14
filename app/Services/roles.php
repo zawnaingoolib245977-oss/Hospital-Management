@@ -203,6 +203,12 @@ class roles extends common
     {
         $this->ensureWebGuard($role);
 
+        if (strtolower($role->name) === 'patient') {
+            throw ValidationException::withMessages([
+                'role' => 'The Patient role is assigned automatically after patient registration.',
+            ]);
+        }
+
         if (AdminDashboardAccess::isSuperAdmin($actor)) {
             return;
         }

@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Create New User')
@@ -14,7 +13,8 @@
     </a>
 
     @if (session('temporary_password'))
-        <section class="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-5">
+        <section class="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-5"
+                 x-data="{ copied: false }">
             <div class="flex items-start gap-3">
                 <x-icon name="check-circle" class="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
 
@@ -35,11 +35,16 @@
                         </code>
 
                         <button type="button"
-                                onclick="navigator.clipboard.writeText(document.getElementById('temporary-password').innerText)"
-                                class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800">
+                                @click="navigator.clipboard.writeText(document.getElementById('temporary-password').innerText); copied = true"
+                                class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                                x-text="copied ? 'Password copied' : 'Copy password'">
                             Copy password
                         </button>
                     </div>
+
+                    <p x-show="copied" class="mt-2 text-xs text-teal-800">
+                        Password copied to clipboard.
+                    </p>
 
                     <p class="mt-3 text-xs text-teal-800">
                         The user must change this password after their first login.

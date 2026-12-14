@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleBreak;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
@@ -187,6 +188,30 @@ class ReceptionistBookingTest extends TestCase
         ]);
     }
 
+    public function test_receptionist_booking_rejects_a_slot_blocked_in_doctor_schedule(): void
+    {
+        $user = $this->makeReceptionist();
+        $patient = $this->makePatient('Blocked Schedule Patient');
+        $schedule = DoctorSchedule::query()->where('doctor_profile_id', $this->doctor->id)->firstOrFail();
+        DoctorScheduleBreak::create([
+            'doctor_schedule_id' => $schedule->id,
+            'break_start_time' => '09:00:00',
+            'break_end_time' => '09:30:00',
+            'label' => 'Doctor unavailable',
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('role.appointments.create', ['roleSlug' => 'receptionist']))
+            ->post(route('role.appointments.store', ['roleSlug' => 'receptionist']), $this->bookingPayload([
+                'patient_mode' => 'existing',
+                'patient_id' => $patient->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasErrors('start_time');
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
     public function test_appointment_conflict_rolls_back_new_patient(): void
     {
         $user = $this->makeReceptionist();
@@ -269,6 +294,201 @@ class ReceptionistBookingTest extends TestCase
             ->assertSee('APT-LIST-001')
             ->assertSee('Listed Patient')
             ->assertSee('Create Appointment');
+    }
+
+    public function test_appointment_search_matches_patient_phone_and_email(): void
+    {
+        $user = $this->makeReceptionist();
+        $patient = $this->makePatient('Contact Search Patient');
+        $patient->update(['phone' => '0912345678', 'email' => 'contact-search@example.test']);
+
+        Appointment::create([
+            'appointment_code' => 'APT-CONTACT-SEARCH',
+            'patient_id' => $patient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['pending']->id,
+            'booking_channel' => 'receptionist',
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?search=0912345678')
+            ->assertOk()
+            ->assertSee('APT-CONTACT-SEARCH')
+            ->assertSee('Contact Search Patient');
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?search=contact-search@example.test')
+            ->assertOk()
+            ->assertSee('APT-CONTACT-SEARCH');
+    }
+
+    public function test_appointment_status_filter_uses_dynamic_status_key(): void
+    {
+        $user = $this->makeReceptionist();
+        $pendingPatient = $this->makePatient('Pending Filter Patient');
+        $confirmedPatient = $this->makePatient('Confirmed Filter Patient');
+
+        Appointment::create([
+            'appointment_code' => 'APT-PENDING-FILTER',
+            'patient_id' => $pendingPatient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['pending']->id,
+            'booking_channel' => 'receptionist',
+        ]);
+
+        Appointment::create([
+            'appointment_code' => 'APT-CONFIRMED-FILTER',
+            'patient_id' => $confirmedPatient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '10:00:00',
+            'end_time' => '10:30:00',
+            'status_option_id' => $this->appointmentStatuses['confirmed']->id,
+            'booking_channel' => 'receptionist',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?status=confirmed')
+            ->assertOk()
+            ->assertSee('APT-CONFIRMED-FILTER')
+            ->assertDontSee('APT-PENDING-FILTER');
+    }
+
+    public function test_appointment_date_filter_scenarios(): void
+    {
+        $user = $this->makeReceptionist();
+
+        foreach ([['APT-DATE-10', '2026-12-10'], ['APT-DATE-12', '2026-12-12'], ['APT-DATE-15', '2026-12-15']] as [$code, $date]) {
+            $patient = $this->makePatient($code.' Patient');
+            Appointment::create([
+                'appointment_code' => $code,
+                'patient_id' => $patient->id,
+                'doctor_profile_id' => $this->doctor->id,
+                'appointment_date' => $date,
+                'start_time' => '09:00:00',
+                'end_time' => '09:30:00',
+                'status_option_id' => $this->appointmentStatuses['pending']->id,
+                'booking_channel' => 'receptionist',
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']))
+            ->assertOk()
+            ->assertSee('APT-DATE-10')
+            ->assertSee('APT-DATE-12')
+            ->assertSee('APT-DATE-15');
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?date_from=2026-12-12')
+            ->assertOk()
+            ->assertSee('APT-DATE-12')
+            ->assertDontSee('APT-DATE-10')
+            ->assertDontSee('APT-DATE-15');
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?date_to=2026-12-12')
+            ->assertOk()
+            ->assertSee('APT-DATE-12')
+            ->assertDontSee('APT-DATE-10')
+            ->assertDontSee('APT-DATE-15');
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?date_from=2026-12-11&date_to=2026-12-15')
+            ->assertOk()
+            ->assertSee('APT-DATE-12')
+            ->assertSee('APT-DATE-15')
+            ->assertDontSee('APT-DATE-10');
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?date_from=2026-12-15&date_to=2026-12-10')
+            ->assertSessionHasErrors(['date_from']);
+    }
+
+    public function test_appointment_combined_filters(): void
+    {
+        $user = $this->makeReceptionist();
+        $matchPatient = $this->makePatient('Combined Match');
+        $wrongStatusPatient = $this->makePatient('Combined Wrong Status');
+
+        Appointment::create([
+            'appointment_code' => 'APT-COMBINED-MATCH',
+            'patient_id' => $matchPatient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => '2026-12-12',
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['confirmed']->id,
+            'booking_channel' => 'receptionist',
+        ]);
+
+        Appointment::create([
+            'appointment_code' => 'APT-COMBINED-WRONG',
+            'patient_id' => $wrongStatusPatient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => '2026-12-12',
+            'start_time' => '10:00:00',
+            'end_time' => '10:30:00',
+            'status_option_id' => $this->appointmentStatuses['pending']->id,
+            'booking_channel' => 'receptionist',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?search=Combined&status=confirmed&date_from=2026-12-12&date_to=2026-12-12')
+            ->assertOk()
+            ->assertSee('APT-COMBINED-MATCH')
+            ->assertDontSee('APT-COMBINED-WRONG');
+    }
+
+    public function test_appointment_pagination_preserves_active_filters(): void
+    {
+        $user = $this->makeReceptionist();
+
+        for ($index = 1; $index <= 11; $index++) {
+            $patient = $this->makePatient('Paginated Patient '.$index);
+            Appointment::create([
+                'appointment_code' => 'APT-PAGE-'.$index,
+                'patient_id' => $patient->id,
+                'doctor_profile_id' => $this->doctor->id,
+                'appointment_date' => self::DATE,
+                'start_time' => '09:00:00',
+                'end_time' => '09:30:00',
+                'status_option_id' => $this->appointmentStatuses['pending']->id,
+                'booking_channel' => 'receptionist',
+            ]);
+        }
+
+        $response = $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?search=Paginated&status=pending&date_from=2026-12-14&date_to=2026-12-14');
+
+        $response->assertOk()
+            ->assertViewHas('appointments', function ($appointments): bool {
+                $nextUrl = $appointments->nextPageUrl();
+
+                return $nextUrl !== null
+                    && str_contains($nextUrl, 'search=Paginated')
+                    && str_contains($nextUrl, 'status=pending')
+                    && str_contains($nextUrl, 'date_from=2026-12-14')
+                    && str_contains($nextUrl, 'date_to=2026-12-14');
+            });
+    }
+
+    public function test_appointment_empty_results_show_empty_state(): void
+    {
+        $user = $this->makeReceptionist();
+
+        $this->actingAs($user)
+            ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']).'?search=NoSuchAppointment')
+            ->assertOk()
+            ->assertSeeText('No appointments found')
+            ->assertSeeText('Create an appointment or adjust the filters');
     }
 
     private function makeReceptionist(): User

@@ -93,6 +93,21 @@
                 </a>
             @endif
 
+            @if (($activeRole ?? null)?->name === 'Doctor' && Route::has('role.doctor-schedules.index'))
+                <a
+                    href="{{ route('role.doctor-schedules.index', ['roleSlug' => $roleSlugs[$activeRole->id] ?? request()->route('roleSlug')]) }}"
+                    @click="sidebarOpen = false"
+                    @class([
+                        'sidebar-link',
+                        'sidebar-link-active' => request()->routeIs('role.doctor-schedules.*')
+                    ])
+                    :title="sidebarCollapsed ? 'My Schedule' : null"
+                >
+                    <x-icon name="calendar-clock" class="h-[18px] w-[18px] shrink-0" />
+                    <span :class="{ 'lg:hidden': sidebarCollapsed }">My Schedule</span>
+                </a>
+            @endif
+
         </nav>
 
         <!-- Hospital Management -->
@@ -103,6 +118,29 @@
                     : null);
         @endphp
 
+        @if (($activeRole ?? null)?->name === 'Patient')
+            <p class="sidebar-label mt-8" :class="{ 'lg:hidden': sidebarCollapsed }">
+                Patient Services
+            </p>
+
+            <nav class="space-y-1" aria-label="Patient Services">
+                <a
+                    href="{{ route('role.patient-bookings.create', ['roleSlug' => $roleSlugParam]) }}"
+                    @click="sidebarOpen = false"
+                    @class([
+                        'sidebar-link',
+                        'sidebar-link-active' => request()->routeIs('role.patient-bookings.*')
+                    ])
+                    :title="sidebarCollapsed ? 'Book Appointment' : null"
+                >
+                    <x-icon name="calendar-plus" class="h-[18px] w-[18px] shrink-0" />
+                    <span :class="{ 'lg:hidden': sidebarCollapsed }">
+                        Book Appointment
+                    </span>
+                </a>
+            </nav>
+        @endif
+
         @if (
             auth()->user()->can('users.view')            
             || auth()->user()->can('departments.manage')
@@ -110,9 +148,15 @@
             || auth()->user()->can('staff.view')
             || auth()->user()->can('patients.view')
             || auth()->user()->can('appointments.view')
+            || auth()->user()->can('consultations.view')
+            || auth()->user()->can('prescriptions.view')
             || auth()->user()->can('medical-records.view')
             || auth()->user()->can('website-content.manage')
             || auth()->user()->can('reports.view')
+            || auth()->user()->can('medicines.view')
+            || auth()->user()->can('medicines.manage')
+            || auth()->user()->can('medicines.expiry.view')
+            || auth()->user()->can('medicines.expiry.manage')
         )
             <p class="sidebar-label mt-8" :class="{ 'lg:hidden': sidebarCollapsed }">
                 Hospital Management
@@ -178,22 +222,83 @@
                     @if (Route::has('role.patients.index'))
                         <a href="{{ route('role.patients.index', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
                            @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.patients.*')])
-                           :title="sidebarCollapsed ? 'Patient Management' : null">
+                           :title="sidebarCollapsed ? 'Patient Management' : null"
+                        >
                             <x-icon name="contact-round" class="h-[18px] w-[18px] shrink-0" />
                             <span :class="{ 'lg:hidden': sidebarCollapsed }">Patient Management</span>
                         </a>
                     @endif
                 @endcan
 
-                <!-- 8. Appointments -->
+                <!-- 8. Patient Queue -->
+                @if (in_array(($activeRole ?? null)?->name, ['Receptionist', 'Doctor'], true) && auth()->user()->can('visits.view'))
+                    @if (Route::has('role.patient-visits.index'))
+                        <a href="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlugParam]) }}"
+                           @click="sidebarOpen = false"
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.patient-visits.*')])
+                           :title="sidebarCollapsed ? 'Patient Queue' : null">
+                            <x-icon name="list" class="h-[18px] w-[18px] shrink-0" />
+                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Patient Queue</span>
+                        </a>
+                    @endif
+                @endif
+
+                <!-- 9. Appointments -->
                 @can('appointments.view')
-                    <a href="{{ route('role.appointments.index', ['roleSlug' => $roleSlugParam]) }}"
-                       @click="sidebarOpen = false"
-                       @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.appointments.*')])
-                       :title="sidebarCollapsed ? 'Appointments' : null">
-                        <x-icon name="calendar-check" class="h-[18px] w-[18px] shrink-0" />
-                        <span :class="{ 'lg:hidden': sidebarCollapsed }">Appointments</span>
-                    </a>
+                    <div
+                        x-data="{ appointmentsOpen: {{ request()->routeIs('role.appointments.*', 'role.guest-pending-bookings.*') ? 'true' : 'false' }} }"
+                        class="space-y-1"
+                    >
+                        <button
+                            type="button"
+                            @click="appointmentsOpen = !appointmentsOpen"
+                            @class([
+                                'sidebar-link w-full',
+                                'sidebar-link-active' => request()->routeIs('role.appointments.*', 'role.guest-pending-bookings.*')
+                            ])
+                            :title="sidebarCollapsed ? 'Appointments' : null"
+                            :aria-expanded="appointmentsOpen"
+                            aria-controls="appointments-submenu"
+                        >
+                            <x-icon name="calendar-check" class="h-[18px] w-[18px] shrink-0" />
+                            <span class="flex-1 text-left" :class="{ 'lg:hidden': sidebarCollapsed }">Appointments</span>
+                            <x-icon
+                                name="chevron-down"
+                                class="h-4 w-4 shrink-0 transition-transform duration-200"
+                                x-bind:class="{ 'rotate-180': appointmentsOpen }"
+                            />
+                        </button>
+
+                        <div
+                            id="appointments-submenu"
+                            x-show="appointmentsOpen && !sidebarCollapsed"
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 -translate-y-1"
+                            x-transition:enter-end="opacity-100 translate-y-0"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 translate-y-0"
+                            x-transition:leave-end="opacity-0 -translate-y-1"
+                            class="space-y-1"
+                        >
+                            @if (Route::has('role.appointments.index'))
+                                <a href="{{ route('role.appointments.index', ['roleSlug' => $roleSlugParam]) }}"
+                                   @click="sidebarOpen = false"
+                                   @class(['sidebar-link pl-11', 'sidebar-link-active' => request()->routeIs('role.appointments.*')])
+                                   :title="sidebarCollapsed ? 'Appointments' : null">
+                                    <span class="truncate">Appointments</span>
+                                </a>
+                            @endif
+
+                            @if (Route::has('role.guest-pending-bookings.index'))
+                                <a href="{{ route('role.guest-pending-bookings.index', ['roleSlug' => $roleSlugParam]) }}"
+                                   @click="sidebarOpen = false"
+                                   @class(['sidebar-link pl-11', 'sidebar-link-active' => request()->routeIs('role.guest-pending-bookings.*')])
+                                   :title="sidebarCollapsed ? 'Guest Appointments' : null">
+                                    <span class="truncate">Guest Appointments</span>
+                                </a>
+                            @endif
+                        </div>
+                    </div>
                 @endcan
 
                 <!-- 9. Medical Records -->
@@ -225,6 +330,103 @@
                         <span :class="{ 'lg:hidden': sidebarCollapsed }">Reports</span>
                     </a>
                 @endcanany
+
+                <!-- Consultation Records -->
+                @can('consultations.view')
+                    @if (Route::has('role.consultations.index'))
+                        <a href="{{ route('role.consultations.index', ['roleSlug' => $roleSlugParam]) }}"
+                           @click="sidebarOpen = false"
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.consultations.index')])
+                           :title="sidebarCollapsed ? 'Consultation Records' : null"
+                        >
+                            <x-icon name="stethoscope" class="h-[18px] w-[18px] shrink-0" />
+                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Consultation Records</span>
+                        </a>
+                    @endif
+                @endcan
+
+                <!-- Prescription Records -->
+                @can('prescriptions.view')
+                    @if (Route::has('role.prescriptions.index'))
+                        <a href="{{ route('role.prescriptions.index', ['roleSlug' => $roleSlugParam]) }}"
+                           @click="sidebarOpen = false"
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.prescriptions.*')])
+                           :title="sidebarCollapsed ? 'Prescriptions' : null"
+                        >
+                            <x-icon name="file-heart" class="h-[18px] w-[18px] shrink-0" />
+                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Prescriptions</span>
+                        </a>
+                    @endif
+                @endcan
+
+                <!-- Medicine Management -->
+                @if (
+                    auth()->user()->can('medicines.view')
+                    || auth()->user()->can('medicines.manage')
+                    || auth()->user()->can('medicines.expiry.view')
+                    || auth()->user()->can('medicines.expiry.manage')
+                )
+                    <div
+                        x-data="{ medicinesOpen: {{ request()->routeIs('role.medicines.*', 'role.medicine-batches.*') ? 'true' : 'false' }} }"
+                        class="space-y-1"
+                    >
+                        <button
+                            type="button"
+                            @click="medicinesOpen = !medicinesOpen"
+                            @class([
+                                'sidebar-link w-full',
+                                'sidebar-link-active' => request()->routeIs('role.medicines.*', 'role.medicine-batches.*')
+                            ])
+                            :title="sidebarCollapsed ? 'Medicine Management' : null"
+                            :aria-expanded="medicinesOpen"
+                            aria-controls="medicine-management-submenu"
+                        >
+                            <x-icon name="pill" class="h-[18px] w-[18px] shrink-0" />
+                            <span class="flex-1 text-left" :class="{ 'lg:hidden': sidebarCollapsed }">Medicine Management</span>
+                            <x-icon
+                                name="chevron-down"
+                                class="h-4 w-4 shrink-0 transition-transform duration-200"
+                                x-bind:class="{ 'rotate-180': medicinesOpen }"
+                            />
+                        </button>
+
+                        <div
+                            id="medicine-management-submenu"
+                            x-show="medicinesOpen && !sidebarCollapsed"
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 -translate-y-1"
+                            x-transition:enter-end="opacity-100 translate-y-0"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 translate-y-0"
+                            x-transition:leave-end="opacity-0 -translate-y-1"
+                            class="space-y-1"
+                        >
+                            @if (
+                                (auth()->user()->can('medicines.view') || auth()->user()->can('medicines.manage'))
+                                && Route::has('role.medicines.index')
+                            )
+                                <a href="{{ route('role.medicines.index', ['roleSlug' => $roleSlugParam]) }}"
+                                   @click="sidebarOpen = false"
+                                   @class(['sidebar-link pl-11', 'sidebar-link-active' => request()->routeIs('role.medicines.*')])
+                                   :title="sidebarCollapsed ? 'Medicine Catalog' : null">
+                                    <span class="truncate">Medicine Catalog</span>
+                                </a>
+                            @endif
+
+                            @if (
+                                (auth()->user()->can('medicines.expiry.view') || auth()->user()->can('medicines.expiry.manage'))
+                                && Route::has('role.medicine-batches.index')
+                            )
+                                <a href="{{ route('role.medicine-batches.index', ['roleSlug' => $roleSlugParam]) }}"
+                                   @click="sidebarOpen = false"
+                                   @class(['sidebar-link pl-11', 'sidebar-link-active' => request()->routeIs('role.medicine-batches.*')])
+                                   :title="sidebarCollapsed ? 'Medicine Batches' : null">
+                                    <span class="truncate">Medicine Batches</span>
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                @endif
             </nav>
         @endif
 

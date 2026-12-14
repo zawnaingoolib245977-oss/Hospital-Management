@@ -5,7 +5,7 @@
     <!-- Desktop Background - Original Colors -->
     <div
         aria-hidden="true"
-        class="absolute inset-0 -z-30 hidden bg-cover bg-center bg-no-repeat sm:block"
+        class="absolute inset-0 -z-30 hidden bg-cover bg-[center_40%] bg-no-repeat sm:block"        
         style="background-image: url('{{ asset('storage/hero/zenvora-hero-background.png') }}');"
     ></div>
 
@@ -24,7 +24,7 @@
 
             <!-- Main Heading -->
             <h1
-                class="text-[42px] font-extrabold leading-[1.12] tracking-[-0.04em] text-[#07345F] sm:text-[52px] sm:leading-[1.12] lg:text-[60px] xl:text-[68px]"
+                class="text-[42px] font-extrabold leading-[1.12] tracking-[-0.04em] text-[#07345F] sm:text-[52px] sm:leading-[1.12] lg:text-[58px] xl:text-[64px]"
             >
                 Caring for You,
 
@@ -47,7 +47,7 @@
 
                 <!-- Primary Button -->
                 <a
-                    href="{{ route('login') }}"
+                    href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
                     class="group inline-flex min-h-[52px] items-center justify-center gap-3 rounded-xl bg-[#07345F] px-7 py-3 text-sm font-bold text-white shadow-lg shadow-[#07345F]/25 transition-all duration-300 hover:-translate-y-1 hover:bg-[#052B4F] hover:shadow-xl hover:shadow-[#07345F]/30 focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
                 >
                     Book Appointment

@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\LocalRbacSeeder;
+use Database\Seeders\MasterDataCategorySeeder;
+use Database\Seeders\MasterDataItemSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -233,5 +237,55 @@ class LocalRbacSeederTest extends TestCase
                 "Unexpected permissions for {$email}"
             );
         }
+    }
+
+    public function test_visit_status_master_data_is_seeded_idempotently(): void
+    {
+        $this->seed(MasterDataCategorySeeder::class);
+        $this->seed(MasterDataItemSeeder::class);
+
+        $this->seed(MasterDataCategorySeeder::class);
+        $this->seed(MasterDataItemSeeder::class);
+
+        $category = MasterDataCategory::query()
+            ->where('key', 'visit-status')
+            ->firstOrFail();
+
+        $items = MasterDataItem::query()
+            ->where('master_data_category_id', $category->id)
+            ->orderBy('sort_order')
+            ->get(['key', 'value', 'label', 'sort_order', 'is_active']);
+
+        $this->assertSame(1, MasterDataCategory::query()->where('key', 'visit-status')->count());
+        $this->assertSame(4, $items->count());
+        $this->assertSame([
+            'waiting' => 'Waiting',
+            'in_consultation' => 'In Consultation',
+            'completed' => 'Completed',
+            'cancelled' => 'Cancelled',
+        ], $items->pluck('value', 'key')->all());
+        $this->assertTrue($items->every(fn (MasterDataItem $item): bool => $item->is_active));
+    }
+
+    public function test_hospital_admin_is_seeded_with_medicine_permissions_only(): void
+    {
+        $this->seed(LocalRbacSeeder::class);
+
+        $hospitalAdmin = Role::query()
+            ->where('name', 'Hospital Admin')
+            ->where('guard_name', 'web')
+            ->firstOrFail();
+
+        foreach ([
+            'medicines.view',
+            'medicines.manage',
+            'medicines.expiry.view',
+            'medicines.expiry.manage',
+        ] as $permissionName) {
+            $this->assertTrue($hospitalAdmin->hasPermissionTo($permissionName));
+        }
+
+        $this->assertFalse($hospitalAdmin->hasPermissionTo('manage system permissions'));
+        $this->assertFalse($hospitalAdmin->hasPermissionTo('manage permissions'));
     }
 }

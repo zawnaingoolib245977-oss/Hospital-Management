@@ -41,6 +41,23 @@ class UserPolicy
                 && $this->canManageAccessOf($actor, $user));
     }
 
+    public function resetTemporaryPassword(User $actor, User $user): bool
+    {
+        if ($actor->is($user)) {
+            return false;
+        }
+
+        if ($actor->can('manage users')
+            || $actor->hasRole('Hospital Admin')
+            || \App\Support\AdminDashboardAccess::isSuperAdmin($actor)
+        ) {
+            return true;
+        }
+
+        return $actor->can('users.update')
+            && $this->canManageAccessOf($actor, $user);
+    }
+
     private function canManageAccessOf(User $actor, User $user): bool
     {
         return array_diff(

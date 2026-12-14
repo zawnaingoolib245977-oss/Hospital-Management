@@ -3,14 +3,18 @@
 namespace App\Services;
 
 use App\Contracts\AppointmentInterface;
+use App\Contracts\DoctorProfileInterface;
+use App\Contracts\PatientVisitInterface;
+use App\Models\Appointment;
 use App\Models\User;
 use App\Services\Appointment\AppointmentAvailabilityService;
 use App\Services\Appointment\AppointmentService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Auth;
 
 class Appointments extends Common
 {
@@ -19,6 +23,9 @@ class Appointments extends Common
         protected AppointmentAvailabilityService $availability,
         protected AppointmentService $appointmentService,
         protected Patients $patients,
+        protected PatientVisitInterface $patientVisit,
+        protected DoctorProfileInterface $doctorProfiles,
+        protected VisitStatusResolver $visitStatusResolver,
     ) {
         parent::__construct($appointment);
     }
@@ -128,8 +135,7 @@ class Appointments extends Common
                 $patient->getKey(),
             );
 
-            $selectedSlot = collect($availableSlots)->first(fn (array $slot) =>
-                $slot['start_time'] === $data['start_time']
+            $selectedSlot = collect($availableSlots)->first(fn (array $slot) => $slot['start_time'] === $data['start_time']
                 && $slot['end_time'] === $data['end_time']
             );
 
@@ -179,18 +185,69 @@ class Appointments extends Common
         return [
             'appointmentStatuses' => $this->appointment->appointmentStatuses(),
             'search' => trim((string) request()->query('search', '')),
-            'selectedDate' => trim((string) request()->query('date', '')),
+            'selectedDateFrom' => trim((string) request()->query('date_from', '')),
+            'selectedDateTo' => trim((string) request()->query('date_to', '')),
             'selectedStatus' => trim((string) request()->query('status', '')),
+            'doctorWaitingQueue' => request()->routeIs('role.appointments.index')
+                ? $this->doctorWaitingQueue()
+                : null,
         ];
+    }
+
+    private function doctorWaitingQueue(): ?Collection
+    {
+        $user = request()->user();
+
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        $doctor = $this->doctorProfiles->findByUserId((int) $user->getKey());
+
+        if ($doctor === null) {
+            return null;
+        }
+
+        $waitingStatus = $this->visitStatusResolver->resolveWaiting();
+
+        return $this->patientVisit->waitingVisitsForDoctorOnDate(
+            (int) $doctor->getKey(),
+            CarbonImmutable::now($this->hospitalTimezone())->toDateString(),
+            (int) $waitingStatus->getKey(),
+        );
     }
 
     public function allByRole(?string $role = null)
     {
-        return $this->appointment->paginatedAppointments([
+        $filters = [
             'search' => trim((string) request()->query('search', '')),
-            'date' => trim((string) request()->query('date', '')),
             'status' => trim((string) request()->query('status', '')),
-        ]);
+            'date_from' => trim((string) request()->query('date_from', '')),
+            'date_to' => trim((string) request()->query('date_to', '')),
+        ];
+
+        validator($filters, [
+            'search' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'string', 'max:100'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+        ], [
+            'date_from.date_format' => 'The date from value must use the Y-m-d format.',
+            'date_to.date_format' => 'The date to value must use the Y-m-d format.',
+        ])->after(function ($validator) use ($filters): void {
+            if (
+                $filters['date_from'] !== ''
+                && $filters['date_to'] !== ''
+                && $filters['date_from'] > $filters['date_to']
+            ) {
+                $validator->errors()->add(
+                    'date_from',
+                    'The date from value must not be later than the date to value.'
+                );
+            }
+        })->validate();
+
+        return $this->appointment->paginatedAppointments($filters);
     }
 
     private function hospitalTimezone(): string
@@ -198,5 +255,15 @@ class Appointments extends Common
         $timezone = config('hospital.timezone', 'Asia/Yangon');
 
         return is_string($timezone) && $timezone !== '' ? $timezone : 'Asia/Yangon';
+    }
+
+    public function findById(int $id)
+    {
+        return $this->getAppointmentDetails($id);
+    }
+
+    public function getAppointmentDetails(int $id): ?Appointment
+    {
+        return $this->appointment->findAppointmentDetails($id);
     }
 }

@@ -3,6 +3,8 @@
 namespace App\Http\Requests;
 
 use App\Models\Role;
+use App\Models\Staff;
+use App\Models\User;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -34,6 +36,10 @@ class UserManagementRequest extends FormRequest
     {
         if ($this->boolean('roles_present') && ! $this->exists('roles')) {
             $this->merge(['roles' => []]);
+        }
+
+        if ($this->isMethod('post') && $this->filled('email')) {
+            $this->merge(['email' => strtolower(trim((string) $this->input('email')))]);
         }
     }
 
@@ -85,6 +91,8 @@ class UserManagementRequest extends FormRequest
                             ->whereIn('name', self::HOSPITAL_ROLES);
                     }),
                 ],
+
+                'staff_id' => ['nullable', 'integer'],
             ];
         }
 
@@ -103,8 +111,6 @@ class UserManagementRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user),
             ],
-
-            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
 
             'roles_present' => ['sometimes', 'boolean'],
 
@@ -127,6 +133,17 @@ class UserManagementRequest extends FormRequest
             $user = $this->user();
 
             if (! $user) {
+                return;
+            }
+
+            if (! $this->isMethod('post') && (
+                $this->exists('password') || $this->exists('password_confirmation')
+            )) {
+                $validator->errors()->add(
+                    'password',
+                    'Passwords cannot be changed through User Management.'
+                );
+
                 return;
             }
 
@@ -163,7 +180,7 @@ class UserManagementRequest extends FormRequest
             // Hospital Admin cannot assign system-level roles.
             if (! AdminDashboardAccess::isSuperAdmin($user)) {
                 $hasSystemRole = $selectedRoles->contains(
-                    fn (Role $role) => in_array(
+                    fn ($role) => in_array(
                         $role->name,
                         self::SYSTEM_ROLES,
                         true
@@ -180,21 +197,58 @@ class UserManagementRequest extends FormRequest
                 }
             }
 
-            // A user cannot grant permissions they do not possess.
-            $allowedPermissionIds = $user->getAllPermissions()->modelKeys();
+            if (! $this->isMethod('post')) {
+                $targetUser = $this->route('user');
 
-            $hasUnmanageablePermissions = $selectedRoles->contains(
-                fn (Role $role) => array_diff(
-                    $role->permissions->modelKeys(),
-                    $allowedPermissionIds
-                ) !== []
-            );
+                if ($targetUser instanceof User && $targetUser->isPatientAccount()) {
+                    $assignsHospitalRole = $selectedRoles->contains(
+                        fn ($role) => in_array($role->name, self::HOSPITAL_ROLES, true)
+                    );
 
-            if ($hasUnmanageablePermissions) {
-                $validator->errors()->add(
-                    'roles',
-                    'You cannot assign a role that grants permissions you do not have.'
-                );
+                    if ($assignsHospitalRole) {
+                        $validator->errors()->add(
+                            'roles',
+                            'Patient accounts cannot be assigned hospital staff roles.'
+                        );
+
+                        return;
+                    }
+                }
+            }
+
+            if ($this->isMethod('post')) {
+                $role = $selectedRoles->first();
+
+                if ($role && $role->name !== 'Hospital Admin') {
+                    $staffId = (int) $this->input('staff_id');
+
+                    if ($staffId < 1) {
+                        $validator->errors()->add('staff_id', 'Select an unlinked staff record for this role.');
+                    } else {
+                        $staff = Staff::query()
+                            ->whereKey($staffId)
+                            ->whereNull('user_id')
+                            ->where(function ($query) use ($role) {
+                                $query->where('role_id', $role->getKey())
+                                    ->orWhere(function ($legacyQuery) use ($role) {
+                                        if ($role->name === 'Doctor') {
+                                            $legacyQuery->whereNull('role_id')
+                                                ->whereHas('doctorProfile');
+                                        } else {
+                                            $legacyQuery->whereRaw('1 = 0');
+                                        }
+                                    });
+                            })
+                            ->exists();
+
+                        if (! $staff) {
+                            $validator->errors()->add(
+                                'staff_id',
+                                'The selected staff record is invalid, already linked, or does not match the selected role.'
+                            );
+                        }
+                    }
+                }
             }
         });
     }

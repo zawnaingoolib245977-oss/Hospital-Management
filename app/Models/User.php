@@ -6,6 +6,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Passport\HasApiTokens;
@@ -112,6 +113,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(ClientProfile::class);
     }
 
+    public function patientRecord(): HasOne
+    {
+        return $this->hasOne(Patient::class, 'user_id');
+    }
+
+    public function isPatientAccount(): bool
+    {
+        return $this->hasRole('Patient') || $this->patientRecord()->exists();
+    }
+
     public function profileImage()
     {
         return $this->relationLoaded('media')
@@ -121,6 +132,6 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function addresses()
     {
-        return $this->morphMany(\App\Models\Address::class, 'addressable');
+        return $this->morphMany(Address::class, 'addressable');
     }
 }

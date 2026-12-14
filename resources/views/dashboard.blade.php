@@ -1,4 +1,3 @@
-
 @extends('layouts.app')
 
 @section('title', 'Dashboard')
@@ -33,106 +32,384 @@
 
     $appointmentTrend = $appointmentTrend ?? collect();
     $upcomingAppointments = $upcomingAppointments ?? collect();
+    $doctorDashboardSection = $doctorDashboard ?? null;
+    $receptionistDashboardSection = $receptionistDashboard ?? null;
+    $todayWaitingQueue = $todayWaitingQueue ?? collect();
+    $recentConsultations = $recentConsultations ?? collect();
+    $todayAppointmentSummary = $todayAppointmentSummary ?? [
+        'total' => 0,
+        'pending' => 0,
+        'confirmed' => 0,
+        'completed' => 0,
+        'cancelled' => 0,
+        'no_show' => 0,
+    ];
 @endphp
 
-<div class="space-y-7">
+<div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
+    {{-- Organic Curves Background Decoration --}}
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+        {{-- Upper-right curves --}}
+        <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80" viewBox="0 0 520 420" fill="none" preserveAspectRatio="xMidYMid slice">
+            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#DCEBFA"/>
+            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#DDF0EB" opacity="0.85"/>
+            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#EAF3FA"/>
+        </svg>
 
-    {{-- Welcome Header --}}
-    <section class="relative isolate overflow-hidden rounded-2xl bg-[#07345F] px-6 py-7 shadow-lg shadow-[#07345F]/10 sm:px-8 sm:py-8">
-        <div class="pointer-events-none absolute -right-16 -top-28 h-72 w-72 rounded-full border-[35px] border-white/[0.06]"></div>
-        <div class="pointer-events-none absolute -bottom-32 right-40 h-64 w-64 rounded-full bg-[#117D73]/20 blur-3xl"></div>
+        {{-- Lower-left curves --}}
+        <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75" viewBox="0 0 470 350" fill="none" preserveAspectRatio="xMidYMid slice">
+            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E0EDF9"/>
+            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#DDF0EB" opacity="0.85"/>
+        </svg>
+    </div>
 
-        <div class="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-            <div class="max-w-2xl">
-                <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-teal-100">
-                    <span class="h-1.5 w-1.5 rounded-full bg-teal-300"></span>
-                    ZENVORA Healthcare Management
-                </div>
+    <div class="relative z-10 space-y-7">
 
-                <h2 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                    Good {{ now()->hour < 12 ? 'morning' : (now()->hour < 18 ? 'afternoon' : 'evening') }},
-                    {{ $firstName }}!
-                </h2>
 
-                <p class="mt-2 max-w-xl text-sm leading-6 text-blue-100/75 sm:text-base">
-                    {{ $isSuperAdmin
-                        ? 'Welcome to your system administration workspace.'
-                        : 'Here is an overview of your hospital operations and daily activities.' }}
-                </p>
-            </div>
+{{-- Welcome Header --}}
+<section class="relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-[#07345F] to-[#0B496B] px-5 py-4 shadow-md shadow-[#07345F]/10 sm:px-6 sm:py-5">
 
-            <div class="flex shrink-0 flex-col gap-3 sm:items-end">
-                <div class="flex items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-white">
-                    <x-icon name="calendar-days" class="h-5 w-5 text-teal-200" />
-                    <div>
-                        <p class="text-xs text-blue-100/70">Today</p>
-                        <p class="text-sm font-semibold">{{ now()->format('D, M d, Y') }}</p>
-                    </div>
-                </div>
+    {{-- Decorative background --}}
+    <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.06]"></div>
+    <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-[#117D73]/20 blur-3xl"></div>
 
-            </div>
+    <div class="relative flex items-center justify-between gap-4">
+
+        {{-- Greeting --}}
+        <div class="min-w-0">
+            <p class="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-200/90">
+                ZENVORA Healthcare
+            </p>
+
+            <h2 class="text-xl font-bold tracking-tight text-white sm:text-2xl">
+                Good {{ now()->hour < 12 ? 'morning' : (now()->hour < 18 ? 'afternoon' : 'evening') }},
+                {{ $firstName }}!
+            </h2>
         </div>
-    </section>
 
-    {{-- Statistics --}}
-    <section aria-labelledby="overview-heading">
-        <div class="mb-4 flex items-center justify-between">
+        {{-- Date --}}
+        <div class="flex shrink-0 items-center gap-3 rounded-xl border border-white/15 bg-[#07345F] px-4 py-3 text-white shadow-md">
+            <x-icon name="calendar-days" class="h-5 w-5 text-teal-200" />
             <div>
-                <h2 id="overview-heading" class="text-base font-bold tracking-tight text-slate-800">
-                    {{ $isSuperAdmin ? 'System Overview' : 'Hospital Overview' }}
-                </h2>
-                <p class="mt-1 text-xs text-slate-500">
-                    Key statistics and operational indicators
+                <p class="text-xs font-medium text-blue-100/80">Today</p>
+                <p class="text-sm font-semibold text-white">
+                    {{ now()->format('D, M d, Y') }}
+                </p>
+            </div>
+        </div>
+
+    </div>
+</section>
+
+{{-- Statistics --}}
+<section aria-labelledby="overview-heading">
+    <div class="mb-4 flex items-center justify-between">
+        <div>
+            <h2 id="overview-heading" class="text-base font-bold tracking-tight text-slate-800">
+                {{ $isSuperAdmin ? 'System Overview' : ($doctorDashboardSection ? 'Doctor Overview' : ($receptionistDashboardSection ? 'Receptionist Overview' : 'Hospital Overview')) }}
+            </h2>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        @forelse ($stats as $stat)
+            @php
+                $tone = $toneStyles[$stat['tone']] ?? $toneStyles['indigo'];
+            @endphp
+
+
+        <article class="group relative flex min-h-[88px] items-center justify-between gap-3 overflow-hidden rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-sm transition-all duration-200 hover:border-[#117D73]/40 hover:shadow-md">
+
+            {{-- Left accent --}}
+            <div class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full {{ $tone['accent'] }} opacity-80"></div>
+
+            {{-- Statistic information --}}
+            <div class="min-w-0 flex-1 pl-1">
+                <p class="line-clamp-2 text-xs font-medium leading-4 text-slate-500">
+                    {{ $stat['label'] }}
+                </p>
+
+                <p class="mt-1.5 text-2xl font-bold leading-none tracking-tight tabular-nums text-[#07345F]">
+                    {{ number_format($stat['value']) }}
                 </p>
             </div>
 
-            <span class="hidden rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500 sm:inline-flex">
-                Live database figures
+            {{-- Icon --}}
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg {{ $tone['icon'] }} transition-transform duration-200 group-hover:scale-105">
+                <x-icon :name="$stat['icon']" class="h-4 w-4" />
             </span>
-        </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @forelse ($stats as $stat)
-                @php
-                    $tone = $toneStyles[$stat['tone']] ?? $toneStyles['indigo'];
-                @endphp
+        </article>
 
-                <article class="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
-                    <div class="absolute inset-x-0 top-0 h-1 {{ $tone['accent'] }} opacity-80"></div>
+        @empty
+            <div class="col-span-full rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
+                <x-icon name="layout-dashboard" class="mx-auto h-8 w-8 text-slate-300" />
 
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <p class="text-sm font-medium text-slate-500">
-                                {{ $stat['label'] }}
-                            </p>
+                <p class="mt-3 text-sm font-semibold text-slate-700">
+                    No dashboard statistics available
+                </p>
 
-                            <p class="mt-3 text-3xl font-bold tracking-tight text-[#07345F]">
-                                {{ number_format($stat['value']) }}
-                            </p>
+                <p class="mt-1 text-xs text-slate-500">
+                    Your current role does not have access to dashboard statistics.
+                </p>
+            </div>
+        @endforelse
+    </div>
+</section>
 
-                            <p class="mt-2 text-xs text-slate-400">
-                                Current total
-                            </p>
-                        </div>
-
-                        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl {{ $tone['icon'] }} transition duration-200 group-hover:scale-105">
-                            <x-icon :name="$stat['icon']" class="h-5 w-5" />
-                        </span>
-                    </div>
-                </article>
-            @empty
-                <div class="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-                    <x-icon name="layout-dashboard" class="mx-auto h-8 w-8 text-slate-300" />
-                    <p class="mt-3 text-sm font-semibold text-slate-700">
-                        No dashboard statistics available
-                    </p>
-                    <p class="mt-1 text-xs text-slate-500">
-                        Your current role does not have access to dashboard statistics.
-                    </p>
+    @if ($doctorDashboardSection)
+        {{-- Doctor: Today's Appointment Summary --}}
+        <section aria-labelledby="doctor-today-heading">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 id="doctor-today-heading" class="text-base font-bold tracking-tight text-slate-800">Today's Appointments</h2>
+                    <p class="mt-1 text-xs text-slate-500">Summary of appointments assigned to you today</p>
                 </div>
-            @endforelse
-        </div>
-    </section>
+
+                @can('appointments.view')
+                    <a href="{{ route('role.appointments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
+                       class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] hover:text-[#07345F]">
+                        View appointments
+                        <x-icon name="arrow-right" class="h-4 w-4" />
+                    </a>
+                @endcan
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                @foreach ([
+                    ['label' => 'Total', 'value' => $todayAppointmentSummary['total'] ?? 0, 'tone' => 'indigo'],
+                    ['label' => 'Pending', 'value' => $todayAppointmentSummary['pending'] ?? 0, 'tone' => 'amber'],
+                    ['label' => 'Confirmed', 'value' => $todayAppointmentSummary['confirmed'] ?? 0, 'tone' => 'indigo'],
+                    ['label' => 'Completed', 'value' => $todayAppointmentSummary['completed'] ?? 0, 'tone' => 'emerald'],
+                    ['label' => 'Cancelled', 'value' => $todayAppointmentSummary['cancelled'] ?? 0, 'tone' => 'rose'],
+                    ['label' => 'No Show', 'value' => $todayAppointmentSummary['no_show'] ?? 0, 'tone' => 'violet'],
+                ] as $summary)
+                    @php
+                        $summaryTone = $toneStyles[$summary['tone']] ?? $toneStyles['indigo'];
+                    @endphp
+                    <article class="rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
+                        <p class="text-xs font-medium text-slate-500">{{ $summary['label'] }}</p>
+                        <p class="mt-1 text-xl font-bold text-[#07345F]">{{ number_format((int) $summary['value']) }}</p>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+
+        {{-- Doctor: Today's Waiting Queue --}}
+        <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm" aria-labelledby="doctor-waiting-heading">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                        <x-icon name="users-round" class="h-5 w-5" />
+                    </span>
+                    <div>
+                        <h2 id="doctor-waiting-heading" class="text-sm font-bold text-slate-800">Today's Waiting Queue</h2>
+                        <p class="mt-1 text-xs text-slate-500">Patients checked in and waiting for you</p>
+                    </div>
+                </div>
+                <span class="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
+                    {{ $todayWaitingQueue->count() }} waiting
+                </span>
+            </div>
+
+            @if ($todayWaitingQueue->isNotEmpty())
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[52rem] text-left">
+                        <thead class="bg-slate-50/80">
+                            <tr class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                <th class="px-5 py-3.5 sm:px-6">Queue</th>
+                                                                <th class="px-5 py-3.5">Patient</th>
+                                <th class="px-5 py-3.5">Appointment</th>
+                                <th class="px-5 py-3.5">Checked In</th>
+                                <th class="px-5 py-3.5 text-right sm:px-6">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($todayWaitingQueue as $visit)
+                                @php
+                                    $appointment = $visit->appointment;
+                                @endphp
+                                <tr class="transition hover:bg-slate-50/70">
+                                    <td class="px-5 py-4 sm:px-6">
+                                        <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#E9F5F4] text-sm font-bold text-[#117D73]">
+                                            {{ $visit->queue_number }}
+                                        </span>
+                                    </td>
+                                    <td class="px-5 py-4">
+                                        <p class="text-sm font-semibold text-slate-800">{{ $visit->patient?->full_name ?: 'Unknown Patient' }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ $visit->patient?->patient_code ?: '—' }}</p>
+                                    </td>
+                                    <td class="px-5 py-4">
+                                        <p class="font-mono text-xs font-semibold text-slate-700">{{ $appointment?->appointment_code ?: '—' }}</p>
+                                        @if ($appointment)
+                                            <p class="mt-1 text-xs text-slate-500">
+                                                {{ \Illuminate\Support\Carbon::parse($appointment->start_time)->format('g:i A') }}–{{ \Illuminate\Support\Carbon::parse($appointment->end_time)->format('g:i A') }}
+                                            </p>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-4 text-sm text-slate-700">
+                                        {{ $visit->checked_in_at ? $visit->checked_in_at->format('g:i A') : '—' }}
+                                    </td>
+                                    <td class="px-5 py-4 text-right sm:px-6">
+                                        <div class="flex justify-end gap-2">
+                                            @if ($appointment)
+                                                @can('appointments.view')
+                                                    <a href="{{ route('role.appointments.show', ['roleSlug' => request()->route('roleSlug'), 'id' => $appointment->id]) }}"
+                                                       class="icon-button" title="View appointment">
+                                                        <x-icon name="eye" class="h-4 w-4" />
+                                                    </a>
+                                                @endcan
+                                            @endif
+
+                                            @can('start', [\App\Models\Consultation::class, $visit])
+                                                <form method="POST" action="{{ route('role.consultations.start', ['roleSlug' => request()->route('roleSlug'), 'patientVisit' => $visit->id]) }}">
+                                                    @csrf
+                                                    <button type="submit" class="btn-primary px-3 py-1.5 text-xs">Start Consultation</button>
+                                                </form>
+                                            @endcan
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="px-6 py-12 text-center">
+                    <span class="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                        <x-icon name="calendar-check" class="h-5 w-5" />
+                    </span>
+                    <p class="mt-3 text-sm font-semibold text-slate-700">No patients are waiting</p>
+                    <p class="mt-1 text-xs text-slate-500">Your waiting queue is clear for today.</p>
+                </div>
+            @endif
+        </section>
+
+        <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm" aria-labelledby="doctor-schedule-heading">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5">
+                <div>
+                    <h2 id="doctor-schedule-heading" class="text-sm font-bold text-slate-800">My Weekly Schedule</h2>
+                    <p class="mt-1 text-xs text-slate-500">Your active appointment hours and slot lengths</p>
+                </div>
+                <a href="{{ route('role.doctor-schedules.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary">Manage Schedule</a>
+            </div>
+            @if (($weeklySchedules ?? collect())->isNotEmpty())
+                <div class="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($weeklySchedules as $schedule)
+                        <div class="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                            <p class="font-semibold text-slate-800">{{ ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][$schedule->day_of_week] ?? 'Unknown day' }}</p>
+                            <p class="mt-1 text-sm text-slate-600">{{ \Illuminate\Support\Carbon::parse($schedule->start_time)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($schedule->end_time)->format('g:i A') }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ $schedule->slot_duration_minutes }} minute slots</p>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <p class="px-5 py-8 text-sm text-slate-500">No active schedule configured.</p>
+            @endif
+        </section>
+
+        <section class="grid gap-6 xl:grid-cols-2">
+            {{-- Doctor: Upcoming Appointments --}}
+            <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                <div class="flex items-center justify-between border-b border-slate-100 px-5 py-5">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-800">Upcoming Appointments</h2>
+                        <p class="mt-1 text-xs text-slate-500">Your next scheduled appointments</p>
+                    </div>
+                    <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                        <x-icon name="calendar-clock" class="h-5 w-5" />
+                    </span>
+                </div>
+
+                @if ($upcomingAppointments->isNotEmpty())
+                    <div class="divide-y divide-slate-100">
+                        @foreach ($upcomingAppointments as $appointment)
+                            <div class="px-5 py-4 transition hover:bg-slate-50/70">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="truncate text-sm font-semibold text-slate-800">{{ $appointment->patient?->full_name ?: 'Unknown Patient' }}</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ $appointment->appointment_code }}</p>
+                                    </div>
+                                    <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                                        {{ $appointment->statusOption?->label ?: $appointment->statusOption?->value ?: 'Unknown' }}
+                                    </span>
+                                </div>
+                                <div class="mt-3 flex flex-wrap items-center gap-x-4 text-xs text-slate-500">
+                                    <span>{{ \Illuminate\Support\Carbon::parse($appointment->appointment_date)->format('M d, Y') }}</span>
+                                    <span>{{ \Illuminate\Support\Carbon::parse($appointment->start_time)->format('g:i A') }}</span>
+                                </div>
+                                @can('appointments.view')
+                                    <a href="{{ route('role.appointments.show', ['roleSlug' => request()->route('roleSlug'), 'id' => $appointment->id]) }}"
+                                       class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#07345F]">
+                                        View appointment <x-icon name="arrow-right" class="h-3.5 w-3.5" />
+                                    </a>
+                                @endcan
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="px-5 py-12 text-center">
+                        <p class="text-sm font-semibold text-slate-700">No upcoming appointments</p>
+                        <p class="mt-1 text-xs text-slate-500">Your schedule will appear here.</p>
+                    </div>
+                @endif
+            </div>
+
+            {{-- Doctor: Recent Consultations --}}
+            <div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                <div class="flex items-center justify-between border-b border-slate-100 px-5 py-5">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-800">Recent Consultations</h2>
+                        <p class="mt-1 text-xs text-slate-500">Latest consultations for your patients</p>
+                    </div>
+                    @can('consultations.view')
+                        <a href="{{ route('role.consultations.index', ['roleSlug' => request()->route('roleSlug')]) }}"
+                           class="inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#07345F]">
+                            View all <x-icon name="arrow-right" class="h-3.5 w-3.5" />
+                        </a>
+                    @endcan
+                </div>
+
+                @if ($recentConsultations->isNotEmpty())
+                    <div class="divide-y divide-slate-100">
+                        @foreach ($recentConsultations as $consultation)
+                            @php
+                                $consultationVisit = $consultation->patientVisit;
+                                $consultationPatient = $consultationVisit?->patient;
+                            @endphp
+                            <div class="px-5 py-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <p class="truncate text-sm font-semibold text-slate-800">{{ $consultationPatient?->full_name ?: 'Unknown Patient' }}</p>
+                                        <p class="mt-1 font-mono text-xs text-slate-500">{{ $consultation->consultation_code }}</p>
+                                    </div>
+                                    @can('consultations.view')
+                                        <a href="{{ route('role.consultations.show', ['roleSlug' => request()->route('roleSlug'), 'consultation' => $consultation->id]) }}"
+                                           class="icon-button shrink-0" title="View consultation">
+                                            <x-icon name="eye" class="h-4 w-4" />
+                                        </a>
+                                    @endcan
+                                </div>
+                                <p class="mt-3 text-xs text-slate-500">
+                                    {{ $consultation->consulted_at ? $consultation->consulted_at->format('M d, Y g:i A') : '—' }}
+                                </p>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="px-5 py-12 text-center">
+                        <p class="text-sm font-semibold text-slate-700">No consultation records yet</p>
+                        <p class="mt-1 text-xs text-slate-500">Recent consultations will appear here.</p>
+                    </div>
+                @endif
+            </div>
+        </section>
+    @endif
+
+    @if ($receptionistDashboardSection)
+        @include('dashboard.partials.receptionist')
+    @endif
+
 
     {{-- Super Admin: Recent Users --}}
     @if ($isSuperAdmin)
@@ -183,8 +460,7 @@
                                             </span>
                                         </div>
                                     </td>
-
-                                    <td class="px-5 py-4 text-sm text-slate-500">
+                                                                        <td class="px-5 py-4 text-sm text-slate-500">
                                         {{ $recentUser->email }}
                                     </td>
 
@@ -207,7 +483,7 @@
     @endif
 
     {{-- Hospital Dashboard --}}
-    @if (!$isSuperAdmin)
+    @if (!$isSuperAdmin && !$doctorDashboardSection && !$receptionistDashboardSection)
 
         {{-- Appointment Overview --}}
         @if ($appointmentTrend->isNotEmpty())
@@ -404,7 +680,7 @@
                                         <td class="px-5 py-4">
                                             <span class="rounded-lg bg-slate-100 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-600">
                                                 {{ $patient->patient_code }}
-                                            </span>
+                                                                                            </span>
                                         </td>
 
                                         <td class="whitespace-nowrap px-5 py-4 text-right text-xs text-slate-500 sm:px-6">
@@ -570,6 +846,7 @@
         <p class="text-xs text-slate-400">
             Intelligent Healthcare, Better Tomorrow
         </p>
+    </div>
     </div>
 </div>
 @endsection

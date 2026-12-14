@@ -85,6 +85,7 @@ class AppointmentService
         ?User $bookedBy = null,
         ?int $excludeAppointmentId = null,
         ?GuestAppointmentPendingBooking $pendingBooking = null,
+        string $initialStatus = 'pending',
     ): AppointmentCreationResult {
         $this->assertSupportedBookingChannel($bookingChannel);
 
@@ -139,7 +140,8 @@ class AppointmentService
             $reason,
             $bookedBy,
             $excludeAppointmentId,
-            $pendingBooking
+            $pendingBooking,
+            $initialStatus
         ): AppointmentCreationResult {
             $lockedDoctor = $this->lockDoctor($doctor);
 
@@ -190,9 +192,9 @@ class AppointmentService
                 );
             }
 
-            $pendingStatus = $this->statusResolver->resolveStatus('pending');
+            $pendingStatus = $this->statusResolver->resolveStatus($initialStatus);
 
-            $appointment = Appointment::create([
+            $appointmentAttributes = [
                 'appointment_code' => $this->generateAppointmentCode(),
                 'patient_id' => $lockedPatient->getKey(),
                 'doctor_profile_id' => $lockedDoctor->getKey(),
@@ -203,7 +205,14 @@ class AppointmentService
                 'status_option_id' => $pendingStatus->getKey(),
                 'booking_channel' => $bookingChannel,
                 'created_by' => $bookedBy?->getKey(),
-            ]);
+            ];
+
+            if ($initialStatus === 'confirmed') {
+                $appointmentAttributes['confirmed_at'] = now();
+                $appointmentAttributes['confirmed_by'] = $bookedBy?->getKey();
+            }
+
+            $appointment = Appointment::create($appointmentAttributes);
 
             AppointmentStatusHistory::create([
                 'appointment_id' => $appointment->getKey(),
@@ -303,7 +312,21 @@ class AppointmentService
             );
         }
 
-        if ($pendingBooking->expires_at === null || $pendingBooking->expires_at->isPast()) {
+        if ($pendingBooking->review_status !== null
+            && $pendingBooking->review_status !== GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING
+        ) {
+            throw new InvalidArgumentException(
+                'The guest pending booking is no longer awaiting review.'
+            );
+        }
+
+        if ($pendingBooking->review_expires_at !== null) {
+            if ($pendingBooking->review_expires_at->isPast()) {
+                throw new InvalidArgumentException(
+                    'The guest request review window has expired.'
+                );
+            }
+        } elseif ($pendingBooking->expires_at === null || $pendingBooking->expires_at->isPast()) {
             throw new InvalidArgumentException(
                 'The guest pending booking has expired.'
             );

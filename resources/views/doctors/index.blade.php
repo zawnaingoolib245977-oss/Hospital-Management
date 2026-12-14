@@ -29,11 +29,55 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Total Doctors</p><p class="mt-2 text-3xl font-bold text-slate-900">{{ $totalDoctors ?? 0 }}</p></div>
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Active Doctors</p><p class="mt-2 text-3xl font-bold text-emerald-600">{{ $activeDoctors ?? 0 }}</p></div>
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Inactive Doctors</p><p class="mt-2 text-3xl font-bold text-rose-500">{{ $inactiveDoctors ?? 0 }}</p></div>
-        <div class="surface-card p-5"><p class="text-sm font-medium text-slate-500">Departments</p><p class="mt-2 text-3xl font-bold text-amber-600">{{ $departmentCount ?? 0 }}</p></div>
+        {{-- Statistics --}}
+    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Total Doctors</p>
+                    <p class="mt-1.5 text-2xl font-bold text-slate-900">{{ $totalDoctors ?? 0 }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <x-icon name="stethoscope" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Active Doctors</p>
+                    <p class="mt-1.5 text-2xl font-bold text-emerald-600">{{ $activeDoctors ?? 0 }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <x-icon name="check-circle" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Inactive Doctors</p>
+                    <p class="mt-1.5 text-2xl font-bold text-rose-500">{{ $inactiveDoctors ?? 0 }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-500">
+                    <x-icon name="user-round-x" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
+
+        <div class="surface-card p-4">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">Departments</p>
+                    <p class="mt-1.5 text-2xl font-bold text-amber-600">{{ $departmentCount ?? 0 }}</p>
+                </div>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                    <x-icon name="building-2" class="h-5 w-5" />
+                </span>
+            </div>
+        </div>
     </div>
 
     <form method="GET" action="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
@@ -86,7 +130,6 @@
                             <td class="px-5 py-4"><div class="flex justify-end gap-1.5">
                                 <a href="{{ route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="View doctor"><x-icon name="eye" class="h-4 w-4" /></a>
                                 @can('doctors.manage')
-                                    <a href="{{ route('role.doctors.schedules.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Manage schedules"><x-icon name="calendar-clock" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Edit doctor"><x-icon name="pencil" class="h-4 w-4" /></a>
                                     @if ($status === 'active')
                                         <x-crud.confirm-action-button

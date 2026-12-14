@@ -2,25 +2,34 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TwoFactorController;
+use App\Http\Controllers\Web\AddressController;
+use App\Http\Controllers\Web\AddressLocationController;
+use App\Http\Controllers\Web\AppointmentController;
+use App\Http\Controllers\Web\ConsultationController;
 use App\Http\Controllers\Web\DashboardController;
-use App\Http\Controllers\Web\MessageController;
+use App\Http\Controllers\Web\DepartmentController;
+use App\Http\Controllers\Web\DispensingController;
+use App\Http\Controllers\Web\DoctorProfileController;
+use App\Http\Controllers\Web\DoctorScheduleController;
+use App\Http\Controllers\Web\GuestAppointmentController;
+use App\Http\Controllers\Web\GuestStaffReviewController;
 use App\Http\Controllers\Web\MasterDataCategoryController;
 use App\Http\Controllers\Web\MasterDataItemController;
+use App\Http\Controllers\Web\MedicineBatchController;
+use App\Http\Controllers\Web\MedicineController;
+use App\Http\Controllers\Web\MessageController;
+use App\Http\Controllers\Web\PatientBookingController;
+use App\Http\Controllers\Web\PatientController;
+use App\Http\Controllers\Web\PatientVisitController;
 use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PermissionController;
+use App\Http\Controllers\Web\PrescriptionController;
 use App\Http\Controllers\Web\RoleController;
+use App\Http\Controllers\Web\StaffController;
 use App\Http\Controllers\Web\UserController;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Web\AddressController;
-use App\Http\Controllers\Web\AddressLocationController;
-use App\Http\Controllers\Web\DepartmentController;
-use App\Http\Controllers\Web\DoctorProfileController;
-use App\Http\Controllers\Web\DoctorScheduleController;
-use App\Http\Controllers\Web\StaffController;
-use App\Http\Controllers\Web\PatientController;
-use App\Http\Controllers\Web\AppointmentController;
 
 Route::view('/', 'home')->name('home');
 Route::view('/about', 'public.about')->name('about');
@@ -68,7 +77,7 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::post('/disable', [TwoFactorController::class, 'disable'])->name('disable');
             });
 
-                    // Department Management
+        // Department Management
         Route::prefix('departments')
             ->name('departments.')
             ->middleware('can:departments.manage')
@@ -128,9 +137,11 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::delete('/{user}', [UserController::class, 'destroy'])
                     ->middleware('can:users.manage-status')
                     ->name('destroy');
+
+                Route::post('/{user}/reset-temporary-password', [UserController::class, 'resetTemporaryPassword'])
+                    ->name('reset-temporary-password');
             });
 
-        
         Route::prefix('roles')
             ->name('roles.')
             ->group(function () {
@@ -153,7 +164,6 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                     ->name('destroy');
             });
 
-
         Route::prefix('permissions')
             ->name('permissions.')
             ->middleware('can:manage permissions')
@@ -165,7 +175,6 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::put('/{permission}', [PermissionController::class, 'update'])->name('update');
                 Route::delete('/{permission}', [PermissionController::class, 'destroy'])->name('destroy');
             });
-
 
         Route::prefix('doctors')
             ->name('doctors.')
@@ -193,18 +202,39 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                     });
             });
 
+        Route::get('/doctor-schedule-history', [DoctorScheduleController::class, 'history'])
+            ->middleware('can:doctors.manage')
+            ->name('doctor-schedule-history.index');
+
+        Route::prefix('my-schedule')
+            ->name('doctor-schedules.')
+            ->group(function () {
+                Route::get('/', [DoctorScheduleController::class, 'mySchedules'])->name('index');
+                Route::get('/create', [DoctorScheduleController::class, 'myCreateSchedulePage'])->name('create');
+                Route::post('/', [DoctorScheduleController::class, 'mySubmit'])->name('store');
+                Route::get('/{schedule}/edit', [DoctorScheduleController::class, 'myEditSchedulePage'])->name('edit');
+                Route::put('/{schedule}', [DoctorScheduleController::class, 'myUpdateSchedule'])->name('update');
+                Route::patch('/{schedule}/deactivate', [DoctorScheduleController::class, 'myDeactivate'])->name('deactivate');
+                Route::patch('/{schedule}/reactivate', [DoctorScheduleController::class, 'myReactivate'])->name('reactivate');
+                Route::post('/unavailabilities', [DoctorScheduleController::class, 'addMyUnavailability'])->name('unavailabilities.store');
+                Route::patch('/unavailabilities/{unavailability}/deactivate', [DoctorScheduleController::class, 'deactivateMyUnavailability'])->name('unavailabilities.deactivate');
+                Route::post('/{schedule}/breaks', [DoctorScheduleController::class, 'addMyBreak'])->name('breaks.store');
+                Route::delete('/{schedule}/breaks/{breakRecord}', [DoctorScheduleController::class, 'removeMyBreak'])->name('breaks.destroy');
+            });
 
         Route::prefix('staff')
             ->name('staff.')
             ->middleware('can:staff.view')
             ->group(function () {
                 Route::get('/', [StaffController::class, 'index'])->name('index');
+                Route::get('/create', [StaffController::class, 'createPage'])->name('create');
+                Route::post('/', [StaffController::class, 'storeStaff'])->name('store');
+                Route::get('/{staff}/edit', [StaffController::class, 'editStaff'])->name('edit');
+                Route::put('/{staff}', [StaffController::class, 'updateStaff'])->name('update');
+                Route::patch('/{staff}/deactivate', [StaffController::class, 'deactivate'])->name('deactivate');
+                Route::patch('/{staff}/reactivate', [StaffController::class, 'reactivate'])->name('reactivate');
                 Route::get('/{staff}', [StaffController::class, 'show'])->name('show');
-                Route::delete('/{staff}', [StaffController::class, 'destroy'])
-                    ->middleware('can:staff.manage-status')
-                    ->name('destroy');
             });
-
 
         Route::prefix('patients')
             ->name('patients.')
@@ -234,7 +264,7 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                     ->name('update');
             });
 
-            Route::prefix('appointments')
+        Route::prefix('appointments')
             ->name('appointments.')
             ->group(function () {
                 Route::get('/', [AppointmentController::class, 'index'])
@@ -248,9 +278,179 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
                 Route::post('/', [AppointmentController::class, 'store'])
                     ->middleware('can:appointments.create')
                     ->name('store');
+
+                Route::get('/{id}', [AppointmentController::class, 'show'])
+                    ->middleware('can:appointments.view')
+                    ->name('show');
+
+                Route::patch('/{appointment}/confirm', [AppointmentController::class, 'confirm'])
+                    ->middleware('can:appointments.update')
+                    ->name('confirm');
+
+                Route::patch('/{appointment}/cancel', [AppointmentController::class, 'cancel'])
+                    ->middleware('can:appointments.cancel')
+                    ->name('cancel');
+
+                Route::patch('/{appointment}/complete', [AppointmentController::class, 'complete'])
+                    ->middleware('can:appointments.update')
+                    ->name('complete');
+
+                Route::patch('/{appointment}/no-show', [AppointmentController::class, 'noShow'])
+                    ->middleware('can:appointments.update')
+                    ->name('no-show');
+
+                Route::patch('/{appointment}/check-in', [AppointmentController::class, 'checkIn'])
+                    ->middleware('can:visits.create')
+                    ->name('check-in');
+            });
+
+        Route::prefix('patient-visits')
+            ->name('patient-visits.')
+            ->middleware('can:visits.view')
+            ->group(function () {
+                Route::get('/', [PatientVisitController::class, 'index'])->name('index');
+                Route::get('/{patientVisit}', [PatientVisitController::class, 'show'])->name('show');
+            });
+
+        Route::post('/patient-visits/{patientVisit}/consultation', [ConsultationController::class, 'start'])
+            ->middleware('can:consultations.create')
+            ->name('consultations.start');
+
+        Route::get('/consultations', [ConsultationController::class, 'index'])
+            ->middleware('can:consultations.view')
+            ->name('consultations.index');
+
+        Route::get('/consultations/{consultation}', [ConsultationController::class, 'show'])
+            ->middleware('can:consultations.view')
+            ->name('consultations.show');
+
+        Route::patch('/consultations/{consultation}/complete', [ConsultationController::class, 'complete'])
+            ->middleware('can:consultations.update')
+            ->name('consultations.complete');
+
+        Route::get('/consultations/{consultation}/prescriptions/create', [PrescriptionController::class, 'create'])
+            ->middleware('can:prescriptions.create')
+            ->name('prescriptions.create');
+
+        Route::post('/consultations/{consultation}/prescriptions', [PrescriptionController::class, 'store'])
+            ->middleware('can:prescriptions.create')
+            ->name('prescriptions.store');
+
+        Route::get('/prescriptions', [PrescriptionController::class, 'index'])
+            ->middleware('can:prescriptions.view')
+            ->name('prescriptions.index');
+
+        Route::get('/prescriptions/{prescription}', [PrescriptionController::class, 'show'])
+            ->middleware('can:prescriptions.view')
+            ->name('prescriptions.show');
+
+        Route::get('/dispensings', [DispensingController::class, 'index'])
+            ->middleware('can:dispensings.view')
+            ->name('dispensings.index');
+
+        Route::post('/prescriptions/{prescription}/dispensings', [DispensingController::class, 'store'])
+            ->middleware('can:prescriptions.dispense')
+            ->name('dispensings.store');
+
+        Route::get('/dispensings/{dispensing}', [DispensingController::class, 'show'])
+            ->middleware('can:dispensings.view')
+            ->name('dispensings.show');
+
+        Route::prefix('patient-bookings')
+            ->name('patient-bookings.')
+            ->middleware('verified')
+            ->group(function () {
+                Route::get('/', [PatientBookingController::class, 'create'])
+                    ->name('create');
+
+                Route::post('/', [PatientBookingController::class, 'storeBooking'])
+                    ->name('store');
+            });
+
+        Route::prefix('guest-pending-bookings')
+            ->name('guest-pending-bookings.')
+            ->group(function () {
+                Route::get('/', [GuestStaffReviewController::class, 'queue'])
+                    ->middleware('can:appointments.view')
+                    ->name('index');
+
+                Route::get('/{pending}', [GuestStaffReviewController::class, 'detail'])
+                    ->middleware('can:appointments.view')
+                    ->name('show');
+
+                Route::post('/{pending}/confirm', [GuestStaffReviewController::class, 'confirm'])
+                    ->middleware('can:appointments.update')
+                    ->name('confirm');
+
+                Route::post('/{pending}/reject', [GuestStaffReviewController::class, 'reject'])
+                    ->middleware('can:appointments.update')
+                    ->name('reject');
+            });
+
+        Route::prefix('medicines')
+            ->name('medicines.')
+            ->group(function () {
+                Route::get('/', [MedicineController::class, 'index'])
+                    ->middleware('can:medicines.view')
+                    ->name('index');
+
+                Route::get('/create', [MedicineController::class, 'createPage'])
+                    ->middleware('can:medicines.manage')
+                    ->name('create');
+
+                Route::post('/', [MedicineController::class, 'store'])
+                    ->middleware('can:medicines.manage')
+                    ->name('store');
+
+                Route::get('/{medicine}', [MedicineController::class, 'show'])
+                    ->middleware('can:medicines.view')
+                    ->name('show');
+
+                Route::get('/{medicine}/edit', [MedicineController::class, 'editPage'])
+                    ->middleware('can:medicines.manage')
+                    ->name('edit');
+
+                Route::put('/{medicine}', [MedicineController::class, 'update'])
+                    ->middleware('can:medicines.manage')
+                    ->name('update');
+
+                Route::patch('/{medicine}/deactivate', [MedicineController::class, 'deactivate'])
+                    ->middleware('can:medicines.manage')
+                    ->name('deactivate');
+
+                Route::patch('/{medicine}/reactivate', [MedicineController::class, 'reactivate'])
+                    ->middleware('can:medicines.manage')
+                    ->name('reactivate');
+            });
+
+        Route::prefix('medicine-batches')
+            ->name('medicine-batches.')
+            ->group(function () {
+                Route::get('/', [MedicineBatchController::class, 'index'])
+                    ->middleware('can:medicines.expiry.view')
+                    ->name('index');
+
+                Route::get('/create', [MedicineBatchController::class, 'createPage'])
+                    ->middleware('can:medicines.expiry.manage')
+                    ->name('create');
+
+                Route::post('/', [MedicineBatchController::class, 'store'])
+                    ->middleware('can:medicines.expiry.manage')
+                    ->name('store');
+
+                Route::get('/{batch}', [MedicineBatchController::class, 'show'])
+                    ->middleware('can:medicines.expiry.view')
+                    ->name('show');
+
+                Route::get('/{batch}/edit', [MedicineBatchController::class, 'editPage'])
+                    ->middleware('can:medicines.expiry.manage')
+                    ->name('edit');
+
+                Route::put('/{batch}', [MedicineBatchController::class, 'update'])
+                    ->middleware('can:medicines.expiry.manage')
+                    ->name('update');
             });
     });
-
 
 // Dynamic Master Data CRUD.
 // Permission is assigned to roles through the existing RBAC system.
@@ -294,11 +494,11 @@ Route::middleware(['auth', 'share.active.role'])->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-    foreach ([
-        'users' => 'manage users',
-        'roles' => 'roles.view',
-        'permissions' => 'manage permissions',
-    ] as $resource => $permission) {
+foreach ([
+    'users' => 'manage users',
+    'roles' => 'roles.view',
+    'permissions' => 'manage permissions',
+] as $resource => $permission) {
 
     Route::any("/{$resource}/{path?}", function (Request $request, ?string $path = null) use ($resource) {
         $role = AdminDashboardAccess::activeRole($request->user());
@@ -329,7 +529,6 @@ Route::prefix('messages')
         Route::delete('/{message}/{key}', [MessageController::class, 'destroy'])->name('destroy');
     });
 
-
 Route::middleware('auth')->group(function () {
     Route::get('/payment/select', [PaymentController::class, 'showPaymentForm'])->name('payment.select');
     Route::post('/payment/process', [PaymentController::class, 'processPayment'])->name('payment.process');
@@ -357,3 +556,48 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
+Route::middleware('guest')->prefix('guest-appointments')->name('guest.appointments.')->group(function () {
+    Route::get('/', [GuestAppointmentController::class, 'create'])
+        ->name('create');
+
+    Route::post('/pending', [GuestAppointmentController::class, 'storePending'])
+        ->middleware('throttle:6,1')
+        ->name('pending.store');
+
+    Route::post('/otp/send', [GuestAppointmentController::class, 'send'])
+        ->middleware('throttle:3,1')
+        ->name('otp.send');
+
+    Route::post('/otp/resend', [GuestAppointmentController::class, 'resend'])
+        ->middleware('throttle:3,1')
+        ->name('otp.resend');
+
+    Route::post('/otp/verify', [GuestAppointmentController::class, 'verify'])
+        ->middleware('throttle:12,1')
+        ->name('otp.verify');
+
+    Route::post('/otp/invalidate', [GuestAppointmentController::class, 'invalidate'])
+        ->middleware('throttle:6,1')
+        ->name('otp.invalidate');
+
+    Route::post('/complete', [GuestAppointmentController::class, 'complete'])
+        ->middleware('throttle:12,1')
+        ->name('complete');
+
+    Route::post('/identity/evaluate', [GuestAppointmentController::class, 'evaluateIdentity'])
+        ->middleware('throttle:12,1')
+        ->name('identity.evaluate');
+
+    Route::post('/identity/verify', [GuestAppointmentController::class, 'verifyIdentity'])
+        ->middleware('throttle:12,1')
+        ->name('identity.verify');
+
+    Route::post('/booking/submit', [GuestAppointmentController::class, 'submit'])
+        ->middleware('throttle:6,1')
+        ->name('booking.submit');
+});
+
+Route::get('/guest-appointments/login-resume/{pendingId}/{nonce}', [GuestAppointmentController::class, 'resumeLogin'])
+    ->middleware(['auth', 'signed'])
+    ->name('guest.appointments.login.resume');

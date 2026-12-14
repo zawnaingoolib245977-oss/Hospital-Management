@@ -14,7 +14,7 @@
 
     @php
         $name = $staff->user?->name ?: $staff->employee_code;
-        $position = $staff->user?->roles->first()?->name ?: 'Staff Member';
+        $position = $staff->position;
     @endphp
 
     <div class="surface-card p-6">

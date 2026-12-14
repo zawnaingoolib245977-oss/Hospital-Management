@@ -93,7 +93,7 @@
                     <div class="my-5 h-px bg-[#E9F0EF]"></div>
 
                     <!-- Appointment Link -->
-                    <a href="{{ route('login') }}"
+                    <a href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
                        class="group/link flex items-center justify-between gap-3 text-sm font-bold text-[#07345F] transition-colors duration-300 hover:text-[#117D73]">
 
                         <span>Book Appointment</span>

@@ -4,7 +4,7 @@
             <table class="w-full min-w-[48rem] text-left">
                 <thead>
                     <tr class="table-heading border-b border-slate-100">
-                        @foreach (['name' => 'User', 'roles_count' => 'Role', 'email_verified_at' => 'Email status', 'created_at' => 'Joined'] as $field => $label)
+                        @foreach (['name' => 'User', 'roles_count' => 'Role', 'is_active' => 'Account Status', 'created_at' => 'Joined'] as $field => $label)
                             @php($currentSort = $filters['sort'] ?? 'created_at')
                             @php($currentDirection = $filters['direction'] ?? 'desc')
                             <th scope="col" class="px-5 py-3.5 font-medium sm:px-6" aria-sort="{{ $currentSort === $field ? ($currentDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}">
@@ -42,10 +42,10 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5">
-                                @if ($user->email_verified_at)
-                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Verified</span>
+                                @if ($user->is_active)
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Active</span>
                                 @else
-                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700"><span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span> Pending</span>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600"><span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span> Inactive</span>
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-5 py-3.5 text-sm text-slate-500">{{ $user->created_at?->format('M j, Y') }}</td>

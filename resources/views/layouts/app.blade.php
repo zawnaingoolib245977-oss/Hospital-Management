@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="icon" type="image/png" href="{{ asset('rbac-logo.png') }}?v=1">
+<link rel="icon" type="image/x-icon" href="{{ asset('image/image/favicon.ico') }}?v=1">
 </head>
 
 <body class="min-h-screen bg-[#F7F9FA] font-sans text-[#24313A] antialiased">

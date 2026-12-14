@@ -5,13 +5,22 @@ namespace App\Http\Controllers\Web;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\DoctorDashboard;
+use App\Services\ReceptionistDashboard;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class DashboardController
 {
+    public function __construct(
+        private readonly DoctorDashboard $doctorDashboard,
+        private readonly ReceptionistDashboard $receptionistDashboard,
+    ) {
+    }
+
     public function __invoke(): View|RedirectResponse
     {
         $user = request()->user();
@@ -20,6 +29,16 @@ class DashboardController
         // Keep the existing role-based dashboard redirect.
         if (request()->routeIs('dashboard')) {
             return redirect()->to(AdminDashboardAccess::dashboardUrlFor($user));
+        }
+
+        // Doctors only ever see their own workload, never the hospital-wide overview.
+        if ($this->isDoctorRole($activeRole)) {
+            return $this->renderDoctorDashboard($user, $activeRole);
+        }
+
+        // Receptionists get a dedicated front-desk operational dashboard.
+        if ($this->isReceptionistRole($activeRole)) {
+            return $this->renderReceptionistDashboard($user, $activeRole);
         }
 
         $isSuperAdmin = AdminDashboardAccess::isSuperAdmin($user);
@@ -325,5 +344,142 @@ class DashboardController
             'appointmentTrend' => $appointmentTrend,
             'upcomingAppointments' => $upcomingAppointments,
         ]);
+    }
+
+    private function isDoctorRole(mixed $activeRole): bool
+    {
+        return $activeRole instanceof Role
+            && Str::lower((string) $activeRole->name) === 'doctor';
+    }
+
+    private function isReceptionistRole(mixed $activeRole): bool
+    {
+        return $activeRole instanceof Role
+            && Str::lower((string) $activeRole->name) === 'receptionist';
+    }
+
+    private function renderReceptionistDashboard(User $user, Role $activeRole): View
+    {
+        $receptionistData = $this->receptionistDashboard->getDashboardData($user);
+        $permissions = $receptionistData['permissions'] ?? [];
+        $appointmentSummary = $receptionistData['todayAppointmentSummary'] ?? [];
+
+        $stats = [];
+
+        if ($permissions['appointments_view'] ?? false) {
+            $stats[] = [
+                'label' => "Today's Appointments",
+                'value' => (int) ($appointmentSummary['total'] ?? 0),
+                'icon' => 'calendar-check',
+                'tone' => 'indigo',
+            ];
+
+            $stats[] = [
+                'label' => 'Awaiting Check-In',
+                'value' => (int) ($receptionistData['awaitingCheckInCount'] ?? 0),
+                'icon' => 'clock-3',
+                'tone' => 'amber',
+            ];
+
+            $stats[] = [
+                'label' => 'Checked In',
+                'value' => (int) ($receptionistData['checkedInCount'] ?? 0),
+                'icon' => 'check-circle',
+                'tone' => 'emerald',
+            ];
+
+            $stats[] = [
+                'label' => 'Pending Guest Bookings',
+                'value' => (int) ($receptionistData['pendingGuestBookingCount'] ?? 0),
+                'icon' => 'mail',
+                'tone' => 'rose',
+            ];
+        }
+
+        if ($permissions['visits_view'] ?? false) {
+            $stats[] = [
+                'label' => 'Waiting Patients',
+                'value' => (int) ($receptionistData['waitingCount'] ?? 0),
+                'icon' => 'users-round',
+                'tone' => 'amber',
+            ];
+
+            $stats[] = [
+                'label' => 'In Consultation',
+                'value' => (int) ($receptionistData['inConsultationCount'] ?? 0),
+                'icon' => 'stethoscope',
+                'tone' => 'indigo',
+            ];
+        }
+
+        if ($permissions['patients_view'] ?? false) {
+            $stats[] = [
+                'label' => 'Total Patients',
+                'value' => (int) ($receptionistData['totalPatients'] ?? 0),
+                'icon' => 'contact-round',
+                'tone' => 'emerald',
+            ];
+        }
+
+        return view('dashboard', array_merge($receptionistData, [
+            'receptionistDashboard' => $receptionistData,
+            'stats' => $stats,
+            'activeRole' => $activeRole,
+            'isSuperAdmin' => false,
+            'canManageUsers' => false,
+            'canViewPatients' => (bool) ($permissions['patients_view'] ?? false),
+            'canViewAppointments' => (bool) ($permissions['appointments_view'] ?? false),
+            'canViewPharmacy' => false,
+            'recentUsers' => collect(),
+            'expiringMedicines' => collect(),
+        ]));
+    }
+
+    private function renderDoctorDashboard(User $user, Role $activeRole): View
+    {
+        // The service resolves the doctor profile from the authenticated user
+        // only; no doctor identifier is ever read from the request.
+        $doctorData = $this->doctorDashboard->getDashboardData($user);
+        $appointmentSummary = $doctorData['todayAppointmentSummary'] ?? [];
+
+        return view('dashboard', array_merge($doctorData, [
+            'doctorDashboard' => $doctorData,
+            'stats' => [
+                [
+                    'label' => 'Waiting Patients',
+                    'value' => (int) ($doctorData['waitingCount'] ?? 0),
+                    'icon' => 'users-round',
+                    'tone' => 'amber',
+                ],
+                [
+                    'label' => 'In Consultation',
+                    'value' => (int) ($doctorData['inConsultationCount'] ?? 0),
+                    'icon' => 'stethoscope',
+                    'tone' => 'indigo',
+                ],
+                [
+                    'label' => 'Completed Today',
+                    'value' => (int) ($doctorData['completedTodayCount'] ?? 0),
+                    'icon' => 'calendar-check',
+                    'tone' => 'emerald',
+                ],
+                [
+                    'label' => "Today's Appointments",
+                    'value' => (int) ($appointmentSummary['total'] ?? 0),
+                    'icon' => 'calendar-days',
+                    'tone' => 'violet',
+                ],
+            ],
+            'activeRole' => $activeRole,
+            'isSuperAdmin' => false,
+            'canManageUsers' => false,
+            'canViewPatients' => false,
+            'canViewAppointments' => false,
+            'canViewPharmacy' => false,
+            'recentUsers' => collect(),
+            'recentPatients' => collect(),
+            'expiringMedicines' => collect(),
+            'appointmentTrend' => collect(),
+        ]));
     }
 }

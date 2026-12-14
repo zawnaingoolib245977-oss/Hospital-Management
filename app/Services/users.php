@@ -3,15 +3,28 @@
 namespace App\Services;
 
 use App\Models\Role;
+use App\Models\Staff;
 use App\Models\User;
 use App\Repositories\UserRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use App\Notifications\StaffWelcomeVerifyEmail;
 
 class users extends common
 {
+    private const HOSPITAL_ROLE_NAMES = [
+        'Hospital Admin',
+        'Doctor',
+        'Nurse',
+        'Receptionist',
+        'Accountant',
+        'Pharmacist',
+    ];
+
     protected UserRepository $userRepository;
 
     public function __construct(UserRepository $userRepository)
@@ -26,7 +39,13 @@ class users extends common
         $user = User::find($userId);
         $role = Role::find($roleId);
 
-        if ($user && $role) {
+        if ($user && $role && strcasecmp($role->name, 'Patient') !== 0) {
+            if ($user->isPatientAccount() && in_array($role->name, self::HOSPITAL_ROLE_NAMES, true)) {
+                throw ValidationException::withMessages([
+                    'roles' => 'Patient accounts cannot be assigned hospital staff roles.',
+                ]);
+            }
+
             $user->assignRole($role);
         }
 
@@ -41,7 +60,7 @@ class users extends common
     public function paginateForAdministration(array $filters): LengthAwarePaginator
     {
         $query = $this->userRepository->query()
-            ->select(['id', 'first_name', 'middle_name', 'last_name', 'email', 'email_verified_at', 'created_at'])
+            ->select(['id', 'first_name', 'middle_name', 'last_name', 'email', 'email_verified_at', 'is_active', 'created_at'])
             ->with([
                 'roles' => fn ($roles) => $roles
                     ->select(['roles.id', 'roles.name', 'roles.guard_name'])
@@ -65,10 +84,16 @@ class users extends common
             $query->whereHas('roles', fn (Builder $query) => $query->where('roles.id', $filters['role']));
         }
 
-        if (($filters['verified'] ?? null) === 'verified') {
-            $query->whereNotNull('email_verified_at');
-        } elseif (($filters['verified'] ?? null) === 'unverified') {
-            $query->whereNull('email_verified_at');
+        if (array_key_exists('status', $filters) && in_array((string) $filters['status'], ['0', '1'], true)) {
+            $query->where('is_active', (bool) (int) $filters['status']);
+        }
+
+        if (! empty($filters['email_status'])) {
+            if ($filters['email_status'] === 'verified') {
+                $query->whereNotNull('email_verified_at');
+            } elseif ($filters['email_status'] === 'pending') {
+                $query->whereNull('email_verified_at');
+            }
         }
 
         $sort = $filters['sort'] ?? 'created_at';
@@ -76,7 +101,7 @@ class users extends common
 
         if ($sort === 'name') {
             $query->orderBy('last_name', $direction)->orderBy('first_name', $direction);
-        } elseif (in_array($sort, ['email', 'email_verified_at', 'created_at', 'roles_count'], true)) {
+        } elseif (in_array($sort, ['email', 'is_active', 'created_at', 'roles_count'], true)) {
             $query->orderBy($sort, $direction);
         } else {
             $query->latest();
@@ -98,12 +123,59 @@ class users extends common
             $user = $this->userRepository->create([
                 'name' => $data['full_name'],
                 'email' => $data['email'],
-                'password' => $temporaryPassword,
+                'password' => Hash::make($temporaryPassword),
                 'is_active' => true,
                 'must_change_password' => true,
             ]);
 
-            $user->syncRoles([$data['role_id']]);
+            $role = Role::query()
+                ->whereKey($data['role_id'])
+                ->where('guard_name', 'web')
+                ->first();
+
+            if (! $role || ! in_array($role->name, self::HOSPITAL_ROLE_NAMES, true)) {
+                throw ValidationException::withMessages([
+                    'role_id' => 'Only hospital staff roles can be assigned through User Management.',
+                ]);
+            }
+
+            if ($role->name !== 'Hospital Admin') {
+                $staff = Staff::query()
+                    ->whereKey((int) ($data['staff_id'] ?? 0))
+                    ->whereNull('user_id')
+                    ->where(function ($query) use ($role) {
+                        $query->where('role_id', $role->getKey())
+                            ->orWhere(function ($legacyQuery) use ($role) {
+                                if ($role->name === 'Doctor') {
+                                    $legacyQuery->whereNull('role_id')
+                                        ->whereHas('doctorProfile');
+                                } else {
+                                    $legacyQuery->whereRaw('1 = 0');
+                                }
+                            });
+                    })
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $staff) {
+                    throw ValidationException::withMessages([
+                        'staff_id' => 'The selected staff record is invalid, already linked, or does not match the selected role.',
+                    ]);
+                }
+            }
+
+            $user->syncRoles([$role->getKey()]);
+
+            if ($role->name !== 'Hospital Admin') {
+                $staff->update([
+                    'user_id' => $user->getKey(),
+                    'role_id' => $role->getKey(),
+                ]);
+            }
+
+            DB::afterCommit(function () use ($user, $temporaryPassword): void {
+                $user->notify(new StaffWelcomeVerifyEmail($temporaryPassword));
+            });
 
             return [
                 'user' => $user->load('roles'),
@@ -115,15 +187,47 @@ class users extends common
     public function updateForAdministration(User $user, array $data): User
     {
         return DB::transaction(function () use ($user, $data): User {
-            $roles = $data['roles'] ?? [];
-            unset($data['roles'], $data['roles_present']);
+            $roles = collect($data['roles'] ?? [])
+                ->map(fn ($id) => (int) $id)
+                ->filter()
+                ->unique()
+                ->values();
+            unset($data['roles'], $data['roles_present'], $data['password'], $data['password_confirmation']);
 
-            if (blank($data['password'] ?? null)) {
-                unset($data['password']);
+            $submittedRoles = Role::query()
+                ->where('guard_name', 'web')
+                ->whereIn('id', $roles)
+                ->get();
+
+            if ($user->isPatientAccount()) {
+                $assignsHospitalRole = $submittedRoles->contains(
+                    fn ($role) => in_array($role->name, self::HOSPITAL_ROLE_NAMES, true)
+                );
+
+                if ($assignsHospitalRole) {
+                    throw ValidationException::withMessages([
+                        'roles' => 'Patient accounts cannot be assigned hospital staff roles.',
+                    ]);
+                }
+
+                $patientRoleIds = $user->roles()
+                    ->whereRaw('LOWER(roles.name) = ?', ['patient'])
+                    ->pluck('roles.id')
+                    ->map(fn ($id) => (int) $id);
+
+                $user->update($data);
+                $user->syncRoles($patientRoleIds->unique()->all());
+
+                return $user->refresh()->load('roles');
             }
 
+            $allowedRoleIds = $submittedRoles
+                ->filter(fn ($role) => in_array($role->name, self::HOSPITAL_ROLE_NAMES, true))
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id);
+
             $user->update($data);
-            $user->syncRoles($roles);
+            $user->syncRoles($allowedRoleIds->unique()->all());
 
             return $user->refresh()->load('roles');
         });
@@ -132,5 +236,20 @@ class users extends common
     public function deleteForAdministration(User $user): void
     {
         $user->delete();
+    }
+
+    public function resetTemporaryPassword(User $user): array
+    {
+        $temporaryPassword = Str::random(16);
+
+        $user->forceFill([
+            'password' => Hash::make($temporaryPassword),
+            'must_change_password' => true,
+        ])->save();
+
+        return [
+            'user' => $user->refresh(),
+            'temporary_password' => $temporaryPassword,
+        ];
     }
 }
