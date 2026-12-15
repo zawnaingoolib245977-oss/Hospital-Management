@@ -43,6 +43,17 @@ class ConsultationWorkflowService
         'doctor_notes',
     ];
 
+    private const VITAL_FIELDS = [
+        'temperature',
+        'pulse_rate',
+        'respiratory_rate',
+        'systolic_bp',
+        'diastolic_bp',
+        'weight',
+        'height',
+        'oxygen_saturation',
+    ];
+
     public function __construct(
         private ConsultationInterface $consultations,
         private ConsultationDiagnosisInterface $consultationDiagnoses,
@@ -101,7 +112,9 @@ class ConsultationWorkflowService
                 );
             }
 
-            if ($this->consultations->findByPatientVisitId($patientVisitId) !== null) {
+            $consultation = $this->consultations->findByPatientVisitId($patientVisitId);
+
+            if ($consultation !== null && $consultation->consulted_at !== null) {
                 return ConsultationResult::failed(
                     'consultation_already_exists',
                     'A consultation already exists for this patient visit.'
@@ -115,14 +128,32 @@ class ConsultationWorkflowService
                 );
             }
 
-            /** @var Consultation $consultation */
-            $consultation = $this->consultations->create([
-                'consultation_code' => $this->generateConsultationCode(),
-                'patient_visit_id' => $visit->getKey(),
-                'doctor_profile_id' => $doctorProfile->getKey(),
-                'consulted_at' => now(),
-                'created_by' => $doctor->getKey(),
-            ]);
+            if ($consultation !== null) {
+                if (
+                    $consultation->consulted_at !== null
+                    || (int) $consultation->doctor_profile_id !== (int) $doctorProfile->getKey()
+                ) {
+                    return ConsultationResult::failed(
+                        'consultation_already_exists',
+                        'A consultation already exists for this patient visit.'
+                    );
+                }
+
+                $this->consultations->update($consultation->getKey(), [
+                    'consulted_at' => now(),
+                    'updated_by' => $doctor->getKey(),
+                ]);
+                $consultation->refresh();
+            } else {
+                /** @var Consultation $consultation */
+                $consultation = $this->consultations->create([
+                    'consultation_code' => $this->generateConsultationCode(),
+                    'patient_visit_id' => $visit->getKey(),
+                    'doctor_profile_id' => $doctorProfile->getKey(),
+                    'consulted_at' => now(),
+                    'created_by' => $doctor->getKey(),
+                ]);
+            }
 
             $updatedVisit = $this->patientVisits->updateVisitStatus(
                 $visit,
@@ -210,6 +241,17 @@ class ConsultationWorkflowService
 
             $attributes = $this->permittedClinicalFields($clinicalData);
             $attributes['updated_by'] = $doctor->getKey();
+
+            if (array_intersect(self::VITAL_FIELDS, array_keys($clinicalData)) !== []) {
+                $values = array_merge($consultation->only(self::VITAL_FIELDS), $attributes);
+                $weight = (float) ($values['weight'] ?? 0);
+                $heightCm = (float) ($values['height'] ?? 0);
+                $attributes['bmi'] = $weight > 0 && $heightCm > 0
+                    ? round($weight / (($heightCm / 100) ** 2), 2)
+                    : null;
+                $attributes['vitals_recorded_by'] = $doctor->getKey();
+                $attributes['vitals_recorded_at'] = now();
+            }
 
             $this->consultations->update($consultation->getKey(), $attributes);
 

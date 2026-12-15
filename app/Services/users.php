@@ -125,7 +125,7 @@ class users extends common
                 'email' => $data['email'],
                 'password' => Hash::make($temporaryPassword),
                 'is_active' => true,
-                'must_change_password' => true,
+                'must_change_password' => false,
             ]);
 
             $role = Role::query()
@@ -138,6 +138,10 @@ class users extends common
                     'role_id' => 'Only hospital staff roles can be assigned through User Management.',
                 ]);
             }
+
+            $user->forceFill([
+                'must_change_password' => User::roleRequiresTemporaryPasswordChange($role->name),
+            ])->save();
 
             if ($role->name !== 'Hospital Admin') {
                 $staff = Staff::query()
@@ -244,7 +248,7 @@ class users extends common
 
         $user->forceFill([
             'password' => Hash::make($temporaryPassword),
-            'must_change_password' => true,
+            'must_change_password' => $user->temporaryPasswordChangeAppliesToAccount(),
         ])->save();
 
         return [

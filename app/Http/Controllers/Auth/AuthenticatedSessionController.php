@@ -43,20 +43,18 @@ class AuthenticatedSessionController extends Controller
                 ->with('status', 'Please verify your email address before continuing.');
         }
 
-        if ($user->must_change_password) {
-            $request->authenticate();
-            $request->session()->regenerate();
-
-            return redirect()
-                ->route('profile.edit')
-                ->with('warning', 'Please change your temporary password before continuing.');
-        }
-
         if ($user->two_factor_enabled) {
             $request->session()->regenerate();
             $request->session()->put('2fa:web:user:id', $user->getKey());
 
             return redirect()->route('twofactor.verify');
+        }
+
+        if ($user->requiresTemporaryPasswordChange()) {
+            $request->authenticate();
+            $request->session()->regenerate();
+
+            return redirect()->route('password.change.form');
         }
 
         $request->authenticate();

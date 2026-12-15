@@ -3,7 +3,6 @@
 namespace App\Services\Appointment;
 
 use App\Models\DoctorProfile;
-use App\Models\DoctorSchedule;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DateTimeImmutable;
@@ -74,14 +73,7 @@ class AppointmentAvailabilityService
     ): array {
         $timezone = $this->hospitalTimezone();
         $date = $appointmentDate->format('Y-m-d');
-        $dayOfWeek = CarbonImmutable::parse($date, $timezone)->dayOfWeek;
-
-        $schedules = DoctorSchedule::query()
-            ->where('doctor_profile_id', $doctor->getKey())
-            ->where('day_of_week', $dayOfWeek)
-            ->where('is_active', true)
-            ->with('breaks')
-            ->get();
+        $schedules = $this->availabilityService->schedulesForDate($doctor, $appointmentDate);
 
         $slots = [];
         $today = CarbonImmutable::now($timezone)->toDateString();

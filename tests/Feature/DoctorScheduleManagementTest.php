@@ -7,6 +7,7 @@ use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
 use App\Models\DoctorScheduleBreak;
 use App\Models\DoctorScheduleHistory;
+use App\Models\DoctorScheduleOverride;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
@@ -122,6 +123,49 @@ class DoctorScheduleManagementTest extends TestCase
             'slot_duration_minutes' => 30,
             'is_active' => 1,
         ]);
+    }
+
+    public function test_doctor_can_create_multiple_weekday_schedules_with_independent_hours_and_history(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-multiple-weekdays');
+
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.store', ['roleSlug' => 'doctor']), [
+                'multi_weekday_form' => 1,
+                'schedules' => [
+                    ['day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '12:00', 'slot_duration_minutes' => 30],
+                    ['day_of_week' => 3, 'start_time' => '13:00', 'end_time' => '17:00', 'slot_duration_minutes' => 20],
+                ],
+            ])
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('doctor_schedules', ['doctor_profile_id' => $this->doctor->id, 'day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '12:00']);
+        $this->assertDatabaseHas('doctor_schedules', ['doctor_profile_id' => $this->doctor->id, 'day_of_week' => 3, 'start_time' => '13:00', 'end_time' => '17:00']);
+        $this->assertSame(2, DoctorScheduleHistory::query()->where('record_type', 'schedule')->where('action', 'created')->where('changed_by_user_id', $doctorUser->id)->count());
+    }
+
+    public function test_updating_or_deactivating_one_weekday_keeps_other_weekday_schedule(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-weekday-isolation');
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.store', ['roleSlug' => 'doctor']), [
+            'multi_weekday_form' => 1,
+            'schedules' => [
+                ['day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '12:00', 'slot_duration_minutes' => 30],
+                ['day_of_week' => 3, 'start_time' => '13:00', 'end_time' => '17:00', 'slot_duration_minutes' => 30],
+            ],
+        ])->assertSessionHasNoErrors();
+        $monday = DoctorSchedule::query()->where('doctor_profile_id', $this->doctor->id)->where('day_of_week', 1)->firstOrFail();
+        $wednesday = DoctorSchedule::query()->where('doctor_profile_id', $this->doctor->id)->where('day_of_week', 3)->firstOrFail();
+
+        $this->actingAs($doctorUser)->put(route('role.doctor-schedules.update', ['roleSlug' => 'doctor', 'schedule' => $monday->id]), $this->schedulePayload([
+            'day_of_week' => 1, 'start_time' => '10:00', 'end_time' => '12:00',
+        ]))->assertSessionHasNoErrors();
+        $this->actingAs($doctorUser)->patch(route('role.doctor-schedules.deactivate', ['roleSlug' => 'doctor', 'schedule' => $monday->id]));
+
+        $this->assertFalse($monday->refresh()->is_active);
+        $this->assertTrue($wednesday->refresh()->is_active);
+        $this->assertSame('13:00', substr((string) $wednesday->start_time, 0, 5));
     }
 
     public function test_hospital_admin_can_edit_schedule(): void
@@ -340,6 +384,83 @@ class DoctorScheduleManagementTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_doctor_can_create_independent_date_overrides_and_admin_sees_them_and_history(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-override-doctor');
+        $dates = [Carbon::now()->addDays(10)->toDateString(), Carbon::now()->addDays(12)->toDateString()];
+
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), [
+                'dates' => $dates,
+                'start_time' => '13:00',
+                'end_time' => '15:00',
+                'slot_duration_minutes' => 30,
+            ])
+            ->assertRedirect(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, DoctorScheduleOverride::query()->where('doctor_profile_id', $this->doctor->id)->count());
+        $this->assertSame(2, DoctorScheduleHistory::query()->where('record_type', 'schedule_override')->where('action', 'created')->where('changed_by_user_id', $doctorUser->id)->count());
+        $overrides = DoctorScheduleOverride::query()->where('doctor_profile_id', $this->doctor->id)->orderBy('date')->get();
+        $this->actingAs($doctorUser)
+            ->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertOk()->assertSee('Date-Specific Schedule')->assertSee(Carbon::parse($dates[0])->format('M d, Y'));
+        $this->actingAs($doctorUser)
+            ->put(route('role.doctor-schedules.overrides.update', ['roleSlug' => 'doctor', 'override' => $overrides[0]->id]), [
+                'start_time' => '14:00', 'end_time' => '16:00', 'slot_duration_minutes' => 30,
+            ])->assertSessionHasNoErrors();
+        $this->actingAs($doctorUser)
+            ->delete(route('role.doctor-schedules.overrides.destroy', ['roleSlug' => 'doctor', 'override' => $overrides[1]->id]))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('doctor_schedule_histories', ['record_type' => 'schedule_override', 'action' => 'updated', 'changed_by_user_id' => $doctorUser->id]);
+        $this->assertDatabaseHas('doctor_schedule_histories', ['record_type' => 'schedule_override', 'action' => 'deleted', 'changed_by_user_id' => $doctorUser->id]);
+        $admin = $this->makeHospitalAdmin();
+        $this->actingAs($admin)
+            ->get($this->scheduleRoute('role.doctors.schedules.index'))
+            ->assertOk()->assertSee(Carbon::parse($dates[0])->format('M d, Y'))->assertSee('2:00 PM');
+        $this->actingAs($admin)
+            ->get(route('role.doctor-schedule-history.index', ['roleSlug' => 'hospital-admin', 'record_type' => 'schedule_override']))
+            ->assertOk()->assertSee('Date-Specific Schedule')->assertSee($doctorUser->name)->assertSee('Created')->assertSee('Updated')->assertSee('Deleted');
+    }
+
+    public function test_duplicate_date_override_is_rejected_and_doctors_cannot_modify_another_doctors_override(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-override-owner');
+        $otherDoctor = $this->makeOtherDoctor('Other Override Doctor', 'EMP-OVERRIDE-OTHER', 'LIC-OVERRIDE-OTHER');
+        $date = Carbon::now()->addDays(10)->toDateString();
+        $otherOverride = DoctorScheduleOverride::create([
+            'doctor_profile_id' => $otherDoctor->id,
+            'date' => $date,
+            'start_time' => '09:00:00',
+            'end_time' => '10:00:00',
+            'slot_duration_minutes' => 30,
+        ]);
+
+        $payload = ['dates' => [$date], 'start_time' => '13:00', 'end_time' => '14:00', 'slot_duration_minutes' => 30];
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), $payload)->assertSessionHasNoErrors();
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), $payload)->assertSessionHasErrors('dates');
+        $this->actingAs($doctorUser)->put(route('role.doctor-schedules.overrides.update', ['roleSlug' => 'doctor', 'override' => $otherOverride->id]), [
+            'start_time' => '10:00', 'end_time' => '11:00', 'slot_duration_minutes' => 30,
+        ])->assertNotFound();
+    }
+
+    public function test_date_override_cannot_make_confirmed_appointment_unavailable(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-override-conflict');
+        $this->makeConfirmedAppointment($this->doctor, 1, '09:00:00', '09:30:00');
+        $appointment = \App\Models\Appointment::query()->where('doctor_profile_id', $this->doctor->id)->firstOrFail();
+        $this->actingAs($doctorUser)
+            ->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), [
+                'dates' => [$appointment->appointment_date->toDateString()],
+                'start_time' => '10:00',
+                'end_time' => '12:00',
+                'slot_duration_minutes' => 30,
+            ])
+            ->assertSessionHasErrors('start_time');
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status_option_id' => $this->confirmedStatus->id, 'start_time' => '09:00:00']);
+        $this->assertDatabaseMissing('doctor_schedule_overrides', ['doctor_profile_id' => $this->doctor->id, 'date' => $appointment->appointment_date->toDateString()]);
+    }
+
     public function test_schedule_change_is_blocked_when_it_would_break_confirmed_appointment(): void
     {
         $admin = $this->makeHospitalAdmin();
@@ -465,18 +586,10 @@ class DoctorScheduleManagementTest extends TestCase
         $this->assertStringContainsString('11:00 AM to 11:30 AM', implode(' ', session('errors')->get('break_start_time')));
     }
 
-    public function test_removing_a_break_preserves_an_overlapping_recurring_break_on_another_active_schedule(): void
+    public function test_removing_a_break_preserves_another_overlapping_break_on_the_schedule(): void
     {
         $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-doctor-restore');
         $schedule = $this->makeSchedule(1, '09:00:00', '12:00:00');
-        $overlappingSchedule = DoctorSchedule::create([
-            'doctor_profile_id' => $this->doctor->id,
-            'day_of_week' => 1,
-            'start_time' => '09:00:00',
-            'end_time' => '12:00:00',
-            'slot_duration_minutes' => 30,
-            'is_active' => true,
-        ]);
         $firstBlock = DoctorScheduleBreak::create([
             'doctor_schedule_id' => $schedule->id,
             'break_start_time' => '10:00:00',
@@ -484,7 +597,7 @@ class DoctorScheduleManagementTest extends TestCase
             'label' => 'First block',
         ]);
         $remainingBlock = DoctorScheduleBreak::create([
-            'doctor_schedule_id' => $overlappingSchedule->id,
+            'doctor_schedule_id' => $schedule->id,
             'break_start_time' => '10:00:00',
             'break_end_time' => '10:30:00',
             'label' => 'Remaining block',

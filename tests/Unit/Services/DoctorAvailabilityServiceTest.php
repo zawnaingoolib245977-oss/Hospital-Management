@@ -5,6 +5,7 @@ namespace Tests\Unit\Services;
 use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleOverride;
 use App\Models\DoctorScheduleBreak;
 use App\Models\DoctorUnavailability;
 use App\Models\HospitalHoliday;
@@ -402,6 +403,19 @@ class DoctorAvailabilityServiceTest extends TestCase
         $this->assertResultAvailable($this->check($doctor, '09:00', '09:30'));
     }
 
+    public function test_weekday_breaks_are_scoped_to_their_own_schedule(): void
+    {
+        $doctor = $this->makeDoctor();
+        $monday = $this->makeSchedule($doctor, 1, '09:00:00', '10:00:00');
+        $tuesday = $this->makeSchedule($doctor, 2, '13:00:00', '14:00:00');
+        $this->makeBreak($monday, '09:30:00', '10:00:00');
+        $this->makeBreak($tuesday, '13:30:00', '14:00:00');
+
+        $this->assertResultUnavailable($this->check($doctor, '09:30', '10:00', self::MONDAY), 'break');
+        $this->assertResultUnavailable($this->check($doctor, '13:30', '14:00', self::TUESDAY), 'break');
+        $this->assertResultUnavailable($this->check($doctor, '09:00', '09:30', self::TUESDAY), 'outside_schedule');
+    }
+
     // -----------------------------------------------------------------
     // Doctor unavailability
     // -----------------------------------------------------------------
@@ -416,6 +430,56 @@ class DoctorAvailabilityServiceTest extends TestCase
             $this->check($doctor),
             'unavailability'
         );
+    }
+
+    public function test_date_override_takes_priority_only_on_its_date(): void
+    {
+        $doctor = $this->makeDoctor();
+        $this->makeSchedule($doctor, 1, '09:00:00', '10:00:00');
+        $this->makeSchedule($doctor, 2, '09:00:00', '10:00:00');
+        DoctorScheduleOverride::create([
+            'doctor_profile_id' => $doctor->id,
+            'date' => self::MONDAY,
+            'start_time' => '13:00:00',
+            'end_time' => '14:00:00',
+            'slot_duration_minutes' => 30,
+        ]);
+
+        $this->assertResultAvailable($this->check($doctor, '13:00', '13:30'));
+        $this->assertResultUnavailable($this->check($doctor), 'outside_schedule');
+        $this->assertResultAvailable($this->check($doctor, '09:00', '09:30', self::TUESDAY));
+    }
+
+    public function test_recurring_break_still_blocks_a_matching_date_override_slot(): void
+    {
+        $doctor = $this->makeDoctor();
+        $schedule = $this->makeSchedule($doctor, 1, '13:00:00', '14:00:00');
+        $this->makeBreak($schedule, '13:30:00', '14:00:00');
+        DoctorScheduleOverride::create([
+            'doctor_profile_id' => $doctor->id,
+            'date' => self::MONDAY,
+            'start_time' => '13:00:00',
+            'end_time' => '14:00:00',
+            'slot_duration_minutes' => 30,
+        ]);
+
+        $this->assertResultAvailable($this->check($doctor, '13:00', '13:30'));
+        $this->assertResultUnavailable($this->check($doctor, '13:30', '14:00'), 'break');
+    }
+
+    public function test_leave_remains_effective_during_a_date_override(): void
+    {
+        $doctor = $this->makeDoctor();
+        DoctorScheduleOverride::create([
+            'doctor_profile_id' => $doctor->id,
+            'date' => self::MONDAY,
+            'start_time' => '13:00:00',
+            'end_time' => '14:00:00',
+            'slot_duration_minutes' => 30,
+        ]);
+        $this->makeUnavailability($doctor, self::MONDAY.' 13:00:00', self::MONDAY.' 14:00:00');
+
+        $this->assertResultUnavailable($this->check($doctor, '13:00', '13:30'), 'unavailability');
     }
 
     public function test_inactive_unavailability_is_ignored(): void

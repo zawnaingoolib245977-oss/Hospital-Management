@@ -33,6 +33,11 @@ class UserPolicy
                 && $this->canManageAccessOf($actor, $user));
     }
 
+    public function updateOwnProfile(User $actor, User $user): bool
+    {
+        return $actor->is($user);
+    }
+
     public function delete(User $actor, User $user): bool
     {
         return $actor->is($user)

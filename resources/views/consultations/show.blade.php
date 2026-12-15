@@ -94,7 +94,12 @@
         </section>
 
         <section class="surface-card p-6 lg:col-span-2">
-            <h2 class="text-base font-bold text-slate-900">Clinical Information</h2>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold text-slate-900">Clinical Information</h2>
+                @can('viewVitals', $visit)
+                    <a href="{{ route('role.patient-visits.vitals.show', ['roleSlug' => request()->route('roleSlug'), 'patientVisit' => $visit->id]) }}" class="btn-secondary">View Vital Signs</a>
+                @endcan
+            </div>
 
             @if ($canComplete)
                 <form method="POST" action="{{ route('role.consultations.complete', ['roleSlug' => request()->route('roleSlug'), 'consultation' => $consultation->id]) }}" class="mt-5 space-y-5">
@@ -258,6 +263,7 @@
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Blood Pressure</dt><dd class="mt-1 text-slate-800">{{ $consultation->systolic_bp !== null && $consultation->diastolic_bp !== null ? $consultation->systolic_bp.'/'.$consultation->diastolic_bp : '—' }}</dd></div>
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Weight</dt><dd class="mt-1 text-slate-800">{{ $consultation->weight !== null ? number_format((float) $consultation->weight, 2) : '—' }}</dd></div>
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Height</dt><dd class="mt-1 text-slate-800">{{ $consultation->height !== null ? number_format((float) $consultation->height, 2) : '—' }}</dd></div>
+                    <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">BMI</dt><dd class="mt-1 text-slate-800">{{ $consultation->calculated_bmi !== null ? number_format($consultation->calculated_bmi, 2) : '—' }}</dd></div>
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Oxygen Saturation</dt><dd class="mt-1 text-slate-800">{{ $consultation->oxygen_saturation !== null ? number_format((float) $consultation->oxygen_saturation, 2).'%' : '—' }}</dd></div>
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Assessment</dt><dd class="mt-1 text-slate-800">{{ $consultation->assessment ?: '—' }}</dd></div>
                     <div><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Treatment Plan</dt><dd class="mt-1 text-slate-800">{{ $consultation->treatment_plan ?: '—' }}</dd></div>

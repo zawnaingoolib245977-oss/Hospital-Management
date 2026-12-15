@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
+use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\OAuthController;
 use App\Http\Controllers\Auth\PasswordController;
@@ -23,21 +24,21 @@ use App\Http\Controllers\Auth\WebRegistrationOtpController;
 
 Route::middleware('guest')->group(function () {
 
-    // 🔑 Register / Login
+    // ðŸ”‘ Register / Login
     Route::get('register', [RegisteredUserController::class, 'showRegistrationForm'])->name('register');
     Route::post('register', [RegisteredUserController::class, 'storeWeb']);
 
     Route::get('login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
 
-    // 🔐 Forgot Password
+    // ðŸ” Forgot Password
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
     Route::post('forgot-password', [PasswordResetLinkController::class, 'storeWeb'])->name('password.email');
 
     Route::get('reset-password/{token?}', [NewPasswordController::class, 'create'])->name('password.reset');
     Route::post('reset-password', [NewPasswordController::class, 'storeWeb'])->name('password.store');
 
-    // 🔑 Social Login
+    // ðŸ”‘ Social Login
     Route::get('auth/google', [OAuthController::class, 'redirectToGoogle'])->name('google');
     Route::get('auth/google/callback', [OAuthController::class, 'handleGoogleCallback'])->name('google.callback');
 
@@ -66,9 +67,9 @@ Route::middleware('guest')->group(function () {
 |--------------------------------------------------------------------------
 | Routes that only logged-in users can access
 */
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'password.changed'])->group(function () {
 
-    // 🔐 Email verification
+    // ðŸ” Email verification
     Route::get('verify-email', EmailVerificationPromptController::class)->name('verification.notice');
     Route::get('verify-email/{id}/{hash}', VerifyEmailController::class)
         ->middleware(['signed', 'throttle:6,1'])
@@ -77,16 +78,20 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:6,1')
         ->name('verification.send');
 
-    // 🔑 Confirm password
+    // ðŸ”‘ Confirm password
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])->name('password.confirm');
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+
+    // First-login temporary password change
+    Route::get('change-password', [ForcePasswordChangeController::class, 'edit'])->name('password.change.form');
+    Route::put('change-password', [ForcePasswordChangeController::class, 'update'])->name('password.change.update');
 
     Route::post('two-factor/enable', [TwoFactorController::class, 'enable'])->name('twofactor.enable');
     Route::post('two-factor/disable', [TwoFactorController::class, 'disable'])->name('twofactor.disable');
     Route::get('two-factor/setup', [TwoFactorController::class, 'setup'])->name('twofactor.setup');
 
-    // 🔓 Logout
+    // ðŸ”“ Logout
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });
 
@@ -96,3 +101,5 @@ Route::middleware('guest')->group(function () {
         ->middleware('throttle:6,1')
         ->name('twofactor.verify.post');
 });
+
+

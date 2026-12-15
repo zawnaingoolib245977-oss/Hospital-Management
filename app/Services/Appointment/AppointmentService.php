@@ -29,7 +29,7 @@ use RuntimeException;
  *   inactive guest hold) throws InvalidArgumentException.
  * - Business rejections are returned as an AppointmentCreationResult with a
  *   stable reason code: doctor_missing, patient_missing, doctor_unavailable,
- *   doctor_conflict, patient_conflict or guest_hold_conflict.
+ *   doctor_conflict or patient_conflict.
  * - Database/system exceptions are allowed to propagate after the transaction
  *   has rolled back. Callers must not expose raw database errors publicly.
  *

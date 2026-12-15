@@ -47,26 +47,22 @@
     }
 }">
 
-        <div class="mx-auto flex min-h-[76px] max-w-[1600px] items-center justify-between gap-5 px-5 sm:px-8 lg:px-12">
+        <div class="mx-auto flex min-h-[60px] max-w-[1600px] items-center justify-between gap-5 px-5 sm:px-8 lg:px-12">
 
             {{-- Logo --}}
             <a href="{{ route('home') }}" class="flex shrink-0 items-center gap-3">
-                <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#A9E0E3]">
+                <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-[#A9E0E3]">
                     <x-icon name="heart-pulse" class="h-7 w-7" />
                 </span>
                 <span>
-                    <span class="block text-xl font-extrabold tracking-wide text-white">ZENVORA</span>
-                    <span class="hidden text-[10px] font-medium tracking-wider text-teal-100 sm:block">
-                        INTELLIGENT HEALTHCARE
-                    </span>
+                    <span class="block text-lg font-extrabold tracking-wide text-white">ZENVORA</span>
                 </span>
             </a>
 
             {{-- Desktop Navigation --}}
             
 {{-- Desktop Navigation --}}
-<nav class="hidden items-center gap-6 lg:flex">
-
+<nav class="hidden items-center gap-5 lg:flex">
     <a href="{{ route('home') }}#home"
        @click="activeSection = 'home'"
        :class="activeSection === 'home' ? 'text-[#A9E0E3]' : 'text-white/90'"
@@ -151,7 +147,7 @@
                         Sign In
                     </a>
                     <a href="{{ route('register') }}"
-                       class="rounded-lg bg-[#117D73] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#0D6B63]">
+                       class="rounded-lg bg-[#117D73] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md transition hover:bg-[#0D6B63]">
                         Register
                     </a>
                 @else

@@ -27,6 +27,7 @@ use App\Http\Controllers\Web\PrescriptionController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\StaffController;
 use App\Http\Controllers\Web\UserController;
+use App\Http\Controllers\Web\VitalSignsController;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -35,7 +36,7 @@ Route::view('/', 'home')->name('home');
 Route::view('/about', 'public.about')->name('about');
 
 Route::get('/dashboard', DashboardController::class)
-    ->middleware(['auth', 'verified', 'can:access-admin-dashboard'])
+    ->middleware(['auth', 'verified', 'can:access-admin-dashboard', 'password.changed'])
     ->name('dashboard');
 
 Route::post('/active-role', function (Request $request) {
@@ -52,9 +53,9 @@ Route::post('/active-role', function (Request $request) {
     return redirect()->route('role.dashboard', [
         'roleSlug' => AdminDashboardAccess::slugFor($role),
     ]);
-})->middleware('auth')->name('active-role.update');
+})->middleware(['auth', 'password.changed'])->name('active-role.update');
 
-Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
+Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'password.changed'])
     ->prefix('{roleSlug}')
     ->where(['roleSlug' => '[A-Za-z0-9][A-Za-z0-9-]*'])
     ->name('role.')
@@ -210,6 +211,9 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
             ->name('doctor-schedules.')
             ->group(function () {
                 Route::get('/', [DoctorScheduleController::class, 'mySchedules'])->name('index');
+                Route::post('/overrides', [DoctorScheduleController::class, 'addMyOverrides'])->name('overrides.store');
+                Route::put('/overrides/{override}', [DoctorScheduleController::class, 'updateMyOverride'])->name('overrides.update');
+                Route::delete('/overrides/{override}', [DoctorScheduleController::class, 'deleteMyOverride'])->name('overrides.destroy');
                 Route::get('/create', [DoctorScheduleController::class, 'myCreateSchedulePage'])->name('create');
                 Route::post('/', [DoctorScheduleController::class, 'mySubmit'])->name('store');
                 Route::get('/{schedule}/edit', [DoctorScheduleController::class, 'myEditSchedulePage'])->name('edit');
@@ -310,6 +314,11 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
             ->group(function () {
                 Route::get('/', [PatientVisitController::class, 'index'])->name('index');
                 Route::get('/{patientVisit}', [PatientVisitController::class, 'show'])->name('show');
+                Route::get('/{patientVisit}/vitals', [VitalSignsController::class, 'form'])
+                    ->middleware('can:consultations.vitals.view')
+                    ->name('vitals.show');
+                Route::put('/{patientVisit}/vitals', [VitalSignsController::class, 'save'])
+                    ->name('vitals.update');
             });
 
         Route::post('/patient-visits/{patientVisit}/consultation', [ConsultationController::class, 'start'])
@@ -456,7 +465,7 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role'])
 // Permission is assigned to roles through the existing RBAC system.
 // Keep these routes outside the {roleSlug} group because the generic
 // parent controller reads the first route parameter as the resource ID.
-Route::middleware(['auth', 'share.active.role', 'can:manage master data'])->group(function () {
+Route::middleware(['auth', 'share.active.role', 'password.changed', 'can:manage master data'])->group(function () {
     Route::prefix('master-data-categories')
         ->name('master-data-categories.')
         ->group(function () {
@@ -483,10 +492,10 @@ Route::middleware(['auth', 'share.active.role', 'can:manage master data'])->grou
 });
 
 Route::get('/profile/image/{user}', [ProfileController::class, 'image'])
-    ->middleware('auth')
+    ->middleware(['auth', 'password.changed'])
     ->name('profile.image');
 
-Route::middleware(['auth', 'share.active.role'])->group(function () {
+Route::middleware(['auth', 'share.active.role', 'password.changed'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/image', [ProfileController::class, 'updateImage'])->name('profile.image.update');
@@ -513,7 +522,7 @@ foreach ([
         return redirect()->to($query ? "{$target}?{$query}" : $target, 307);
     })
         ->where('path', '.*')
-        ->middleware(['auth', 'share.active.role', "can:{$permission}"])
+        ->middleware(['auth', 'share.active.role', 'password.changed', "can:{$permission}"])
         ->name("legacy.{$resource}");
 }
 
@@ -601,3 +610,4 @@ Route::middleware('guest')->prefix('guest-appointments')->name('guest.appointmen
 Route::get('/guest-appointments/login-resume/{pendingId}/{nonce}', [GuestAppointmentController::class, 'resumeLogin'])
     ->middleware(['auth', 'signed'])
     ->name('guest.appointments.login.resume');
+

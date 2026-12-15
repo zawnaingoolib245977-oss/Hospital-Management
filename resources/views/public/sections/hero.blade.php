@@ -1,6 +1,6 @@
 <section
     id="home"
-    class="relative isolate scroll-mt-[77px] flex min-h-[620px] w-full items-center overflow-hidden bg-[#F0F7FA] sm:min-h-[660px] lg:min-h-[calc(100svh-76px)]"
+    class="relative isolate scroll-mt-[60px] flex min-h-[calc(100svh_-_60px)] w-full items-center overflow-hidden bg-[#F0F7FA]"
 >
     <!-- Desktop Background - Original Colors -->
     <div
@@ -18,42 +18,49 @@
 
     <!-- Main Content -->
     <div
-        class="relative mx-auto w-full max-w-[1600px] px-5 py-16 sm:px-8 sm:py-20 lg:px-12 lg:py-16"
+        class="relative mx-auto w-full max-w-7xl px-5 py-10 sm:px-8 sm:py-12 lg:px-12 lg:py-10"
     >
-        <div class="max-w-2xl">
+        <div class="max-w-xl">
 
-            <!-- Main Heading -->
-            <h1
-                class="text-[42px] font-extrabold leading-[1.12] tracking-[-0.04em] text-[#07345F] sm:text-[52px] sm:leading-[1.12] lg:text-[58px] xl:text-[64px]"
+            <!-- Eyebrow Tag -->
+            <span
+                class="inline-flex items-center gap-2 rounded-full border border-[#117D73]/25 bg-white/80 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#117D73] backdrop-blur-sm"
             >
-                Caring for You,
+                <span class="h-1.5 w-1.5 rounded-full bg-[#117D73]"></span>
+                Intelligent Healthcare
+            </span>
 
-                <span class="mt-2 block text-[#117D73]">
-                    Every Step of the Way.
+            <!-- Main Heading (Reduced Size) -->
+            <h1
+                class="mt-3 text-[34px] font-extrabold leading-[1.14] tracking-[-0.03em] text-[#07345F] sm:text-[42px] lg:text-[46px] xl:text-[48px]"
+            >
+                Smarter Healthcare,
+                <span class="mt-1 block text-[#117D73]">
+                    Built Around You.
                 </span>
             </h1>
 
-            <!-- Description -->
+            <!-- Description (Tighter & Scannable) -->
             <p
-                class="mt-6 max-w-xl text-[15px] leading-[1.9] text-[#111924] sm:text-lg sm:leading-8"
+                class="mt-4 max-w-lg text-[14px] leading-[1.65] text-[#1E3A4C] sm:text-[15.5px] sm:leading-[1.7]"
             >
-                Your health deserves thoughtful care and attention.
-                Experience compassionate healthcare delivered by dedicated
-                medical professionals who put your well-being first.
+                Book verified specialists in minutes, manage your care online,
+                and get attentive medical support from doctors who put your
+                well-being first.
             </p>
 
             <!-- Action Buttons -->
-            <div class="mt-6 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:gap-4">
+            <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:gap-3.5">
 
                 <!-- Primary Button -->
                 <a
                     href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
-                    class="group inline-flex min-h-[52px] items-center justify-center gap-3 rounded-xl bg-[#07345F] px-7 py-3 text-sm font-bold text-white shadow-lg shadow-[#07345F]/25 transition-all duration-300 hover:-translate-y-1 hover:bg-[#052B4F] hover:shadow-xl hover:shadow-[#07345F]/30 focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
+                    class="group inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-xl bg-[#07345F] px-6 py-2.5 text-[13.5px] font-bold text-white shadow-lg shadow-[#07345F]/20 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#052B4F] hover:shadow-xl hover:shadow-[#07345F]/25 focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
                 >
                     Book Appointment
 
                     <svg
-                        class="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1"
+                        class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
@@ -70,12 +77,12 @@
                 <!-- Secondary Button -->
                 <a
                     href="#services"
-                    class="group inline-flex min-h-[52px] items-center justify-center gap-3 rounded-xl border border-[#07345F]/25 bg-white/90 px-7 py-3 text-sm font-bold text-[#07345F] shadow-md shadow-[#07345F]/5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#117D73] hover:bg-[#F0F7FA] hover:text-[#0B625B] hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-[#117D73]/20"
+                    class="group inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-xl border border-[#07345F]/20 bg-white/90 px-6 py-2.5 text-[13.5px] font-bold text-[#07345F] shadow-sm backdrop-blur-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-[#117D73] hover:bg-[#F0F7FA] hover:text-[#0B625B] focus:outline-none focus:ring-4 focus:ring-[#117D73]/20"
                 >
-                    Explore Our Services
+                    Explore Services
 
                     <svg
-                        class="h-5 w-5 transition-transform duration-300 group-hover:translate-x-1"
+                        class="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
@@ -84,95 +91,10 @@
                             stroke-linecap="round"
                             stroke-linejoin="round"
                             stroke-width="2"
-                            d="M9 5l7 7-7 7"
+                            d="M17 8l4 4m0 0l-4 4m4-4H3"
                         />
                     </svg>
                 </a>
-
-            </div>
-
-            <!-- Trust Information Cards -->
-            <div
-                class="mt-7 grid max-w-xl grid-cols-1 gap-3 sm:mt-8 sm:grid-cols-2"
-            >
-
-                <!-- Patient First Card -->
-                <div
-                    class="group flex min-h-[52px] items-center gap-3 rounded-xl border border-[#D5E5E8] bg-white px-3 py-2.5 shadow-md shadow-[#07345F]/10 transition-all duration-300 hover:-translate-y-1 hover:border-[#117D73]/40 hover:shadow-lg"
-                >
-                    <div
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#117D73] text-white shadow-sm transition-transform duration-300 group-hover:scale-105"
-                    >
-                        <svg
-                            class="h-5 w-5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                                d="M12 21s8-4 8-11V5l-8-3-8 3v5c0 7 8 11 8 11z"
-                            />
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                                d="m9 12 2 2 4-4"
-                            />
-                        </svg>
-                    </div>
-
-                    <div>
-                        <p class="text-[12px] font-extrabold text-[#07345F]">
-                            Patient First
-                        </p>
-
-                        <p class="mt-0.5 text-[10px] leading-4 text-[#475569]">
-                            Care that puts you first
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Expert Doctors Card -->
-                <div
-                    class="group flex min-h-[52px] items-center gap-3 rounded-xl border border-[#D5E5E8] bg-white px-3 py-2.5 shadow-md shadow-[#07345F]/10 transition-all duration-300 hover:-translate-y-1 hover:border-[#117D73]/40 hover:shadow-lg"
-                >
-                    <div
-                        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#07345F] text-white shadow-sm transition-transform duration-300 group-hover:scale-105"
-                    >
-                        <svg
-                            class="h-5 w-5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                                d="M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"
-                            />
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                                d="M19 10a7 7 0 1 0-14 0c0 5 7 11 7 11s7-6 7-11z"
-                            />
-                        </svg>
-                    </div>
-
-                    <div>
-                        <p class="text-[12px] font-extrabold text-[#07345F]">
-                            Expert Doctors
-                        </p>
-
-                        <p class="mt-0.5 text-[10px] leading-4 text-[#475569]">
-                            Dedicated medical care
-                        </p>
-                    </div>
-                </div>
 
             </div>
 

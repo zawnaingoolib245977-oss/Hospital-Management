@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleOverride;
 use App\Models\DoctorScheduleBreak;
 use App\Models\DoctorUnavailability;
 use App\Models\GuestAppointmentPendingBooking;
@@ -169,6 +170,46 @@ class AppointmentAvailabilityServiceTest extends TestCase
         ], $slots);
     }
 
+    public function test_available_slots_use_override_on_selected_date_and_weekly_schedule_elsewhere(): void
+    {
+        $doctor = $this->makeDoctor();
+        $this->makeSchedule($doctor, 1, '09:00:00', '10:00:00', 30);
+        $this->makeSchedule($doctor, 2, '09:00:00', '10:00:00', 30);
+        DoctorScheduleOverride::create([
+            'doctor_profile_id' => $doctor->id,
+            'date' => self::MONDAY,
+            'start_time' => '13:00:00',
+            'end_time' => '14:00:00',
+            'slot_duration_minutes' => 30,
+        ]);
+
+        $this->assertSame([
+            ['start_time' => '13:00:00', 'end_time' => '13:30:00'],
+            ['start_time' => '13:30:00', 'end_time' => '14:00:00'],
+        ], $this->service->availableSlots($doctor, CarbonImmutable::parse(self::MONDAY)));
+        $this->assertSame([
+            ['start_time' => '09:00:00', 'end_time' => '09:30:00'],
+            ['start_time' => '09:30:00', 'end_time' => '10:00:00'],
+        ], $this->service->availableSlots($doctor, CarbonImmutable::parse(self::TUESDAY)));
+    }
+
+    public function test_multiple_weekdays_generate_independent_slots_and_unselected_days_remain_closed(): void
+    {
+        $doctor = $this->makeDoctor();
+        $this->makeSchedule($doctor, 1, '09:00:00', '10:00:00', 30);
+        $this->makeSchedule($doctor, 2, '13:00:00', '14:00:00', 30);
+
+        $this->assertSame([
+            ['start_time' => '09:00:00', 'end_time' => '09:30:00'],
+            ['start_time' => '09:30:00', 'end_time' => '10:00:00'],
+        ], $this->service->availableSlots($doctor, CarbonImmutable::parse(self::MONDAY)));
+        $this->assertSame([
+            ['start_time' => '13:00:00', 'end_time' => '13:30:00'],
+            ['start_time' => '13:30:00', 'end_time' => '14:00:00'],
+        ], $this->service->availableSlots($doctor, CarbonImmutable::parse(self::TUESDAY)));
+        $this->assertSame([], $this->service->availableSlots($doctor, CarbonImmutable::parse('2026-01-11')));
+    }
+
     public function test_slots_respect_doctor_unavailability(): void
     {
         $doctor = $this->makeDoctor();
@@ -248,7 +289,7 @@ class AppointmentAvailabilityServiceTest extends TestCase
         ));
     }
 
-    public function test_active_guest_hold_blocks_but_inactive_holds_do_not(): void
+    public function test_guest_pending_holds_do_not_block_available_slots(): void
     {
         $doctor = $this->makeDoctor();
         $this->makeSchedule($doctor, 1, '09:00:00', '10:00:00', 30);
@@ -256,6 +297,7 @@ class AppointmentAvailabilityServiceTest extends TestCase
         $this->makeGuestHold($doctor, '09:00:00', '09:30:00', CarbonImmutable::now()->addHour());
 
         $this->assertSame([
+            ['start_time' => '09:00:00', 'end_time' => '09:30:00'],
             ['start_time' => '09:30:00', 'end_time' => '10:00:00'],
         ], $this->service->availableSlots($doctor, CarbonImmutable::parse(self::MONDAY)));
 

@@ -184,6 +184,10 @@ class TwoFactorController extends Controller
             $request->session()->regenerate();
         }
 
+        if ($user->requiresTemporaryPasswordChange()) {
+            return redirect()->route('password.change.form');
+        }
+
         if ($resume = $this->guestAppointmentResumeUrl($request)) {
             return redirect()->to($resume);
         }

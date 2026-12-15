@@ -208,6 +208,14 @@ class PatientQueues extends Common
                     'doctorProfileId' => null,
                 ];
             }
+
+            if ($activeRoleName === 'nurse') {
+                return [
+                    'allowed' => $actor->hasRole('Nurse'),
+                    'doctorScoped' => false,
+                    'doctorProfileId' => null,
+                ];
+            }
         }
 
         if ($actor->hasRole('Receptionist') && ! $actor->hasRole('Doctor')) {

@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DoctorDashboard;
+use App\Services\PatientQueues;
 use App\Services\ReceptionistDashboard;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Contracts\View\View;
@@ -18,6 +19,7 @@ class DashboardController
     public function __construct(
         private readonly DoctorDashboard $doctorDashboard,
         private readonly ReceptionistDashboard $receptionistDashboard,
+        private readonly PatientQueues $patientQueues,
     ) {
     }
 
@@ -39,6 +41,10 @@ class DashboardController
         // Receptionists get a dedicated front-desk operational dashboard.
         if ($this->isReceptionistRole($activeRole)) {
             return $this->renderReceptionistDashboard($user, $activeRole);
+        }
+
+        if ($this->isNurseRole($activeRole)) {
+            return $this->renderNurseDashboard($user, $activeRole);
         }
 
         $isSuperAdmin = AdminDashboardAccess::isSuperAdmin($user);
@@ -356,6 +362,29 @@ class DashboardController
     {
         return $activeRole instanceof Role
             && Str::lower((string) $activeRole->name) === 'receptionist';
+    }
+
+    private function isNurseRole(mixed $activeRole): bool
+    {
+        return $activeRole instanceof Role
+            && Str::lower((string) $activeRole->name) === 'nurse';
+    }
+
+    private function renderNurseDashboard(User $user, Role $activeRole): View
+    {
+        $queueData = $this->patientQueues->getIndexData($user);
+        $todayDate = $queueData['todayDate'];
+        $todayQueue = $this->patientQueues->getPaginatedQueue(
+            ['visit_date' => $todayDate],
+            $user,
+        );
+
+        return view('dashboard.nurse', [
+            'activeRole' => $activeRole,
+            'todayDate' => $todayDate,
+            'todayQueue' => $todayQueue,
+            'queueSummary' => $queueData['queueSummary'],
+        ]);
     }
 
     private function renderReceptionistDashboard(User $user, Role $activeRole): View

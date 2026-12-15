@@ -69,6 +69,10 @@
                                 <td class="px-5 py-4 text-sm">{{ $visit->statusOption?->label ?: $visit->statusOption?->value ?: '—' }}</td>
                                 <td class="px-5 py-4 text-sm">{{ $visit->checked_in_at?->format('g:i A') ?: '—' }}</td>
                                 <td class="px-5 py-4 text-right">
+                                    <div class="inline-flex flex-wrap justify-end gap-2">
+                                    @can('viewVitals', $visit)
+                                        <a href="{{ route('role.patient-visits.vitals.show', ['roleSlug' => $roleSlug, 'patientVisit' => $visit->id]) }}" class="btn-secondary whitespace-nowrap">Vital Signs</a>
+                                    @endcan
                                     @if ($isDoctorScoped && $visit->statusOption?->key === 'waiting')
                                         @can('start', [\App\Models\Consultation::class, $visit])
                                             <form method="POST" action="{{ route('role.consultations.start', ['roleSlug' => $roleSlug, 'patientVisit' => $visit->id]) }}">
@@ -77,6 +81,7 @@
                                             </form>
                                         @endcan
                                     @endif
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach

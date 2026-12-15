@@ -144,5 +144,70 @@
             @endif
         </section>
     @endif
+
+    <section class="surface-card space-y-5 p-5">
+        <div>
+            <h3 class="font-semibold text-slate-900">Date-Specific Schedule</h3>
+            <p class="mt-1 text-sm text-slate-500">Temporary working hours apply only to selected dates. Other dates continue using the weekly schedule.</p>
+        </div>
+        @if ($errors->any())
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ $errors->first() }}</div>
+        @endif
+        @if ($selfService)
+            <form method="POST" action="{{ route('role.doctor-schedules.overrides.store', ['roleSlug' => request()->route('roleSlug')]) }}" class="space-y-3">
+                @csrf
+                <div id="override-dates" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <label class="text-sm text-slate-600">Date<input type="date" name="dates[]" class="input-control mt-1" min="{{ now()->toDateString() }}" required></label>
+                </div>
+                <button type="button" id="add-override-date" class="text-sm font-semibold text-[#117D73]">+ Add another date</button>
+                <div class="grid gap-3 sm:grid-cols-3">
+                    <label class="text-sm text-slate-600">Start Time<input type="time" name="start_time" class="input-control mt-1" required></label>
+                    <label class="text-sm text-slate-600">End Time<input type="time" name="end_time" class="input-control mt-1" required></label>
+                    <label class="text-sm text-slate-600">Slot Duration (minutes)<input type="number" name="slot_duration_minutes" min="1" class="input-control mt-1" required></label>
+                </div>
+                <button type="submit" class="btn-primary">Save Date-Specific Schedule</button>
+            </form>
+        @endif
+        @if ($overrides->isNotEmpty())
+            <div class="divide-y divide-slate-100">
+                @foreach ($overrides as $override)
+                    <div class="flex flex-wrap items-center justify-between gap-4 py-3">
+                        @if ($selfService)
+                            <form method="POST" action="{{ route('role.doctor-schedules.overrides.update', ['roleSlug' => request()->route('roleSlug'), 'override' => $override->id]) }}" class="grid flex-1 gap-2 sm:grid-cols-4">
+                                @csrf @method('PUT')
+                                <span class="self-center text-sm font-semibold text-slate-800">{{ $override->date->format('M d, Y') }}</span>
+                                <label class="text-xs text-slate-500">Start<input type="time" name="start_time" value="{{ \Illuminate\Support\Carbon::parse($override->start_time)->format('H:i') }}" class="input-control mt-1" required></label>
+                                <label class="text-xs text-slate-500">End<input type="time" name="end_time" value="{{ \Illuminate\Support\Carbon::parse($override->end_time)->format('H:i') }}" class="input-control mt-1" required></label>
+                                <label class="text-xs text-slate-500">Slot minutes<input type="number" name="slot_duration_minutes" value="{{ $override->slot_duration_minutes }}" min="1" class="input-control mt-1" required></label>
+                                <div class="flex items-center gap-3 sm:col-span-4">
+                                    <span class="text-sm text-slate-600">{{ \Illuminate\Support\Carbon::parse($override->start_time)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($override->end_time)->format('g:i A') }}</span>
+                                    <button class="text-sm font-semibold text-[#117D73]">Update</button>
+                                </div>
+                            </form>
+                            <form method="POST" action="{{ route('role.doctor-schedules.overrides.destroy', ['roleSlug' => request()->route('roleSlug'), 'override' => $override->id]) }}">@csrf @method('DELETE')<button class="text-sm font-semibold text-rose-700">Remove</button></form>
+                        @else
+                            <div class="text-sm text-slate-700"><strong>{{ $override->date->format('M d, Y') }}</strong> · {{ \Illuminate\Support\Carbon::parse($override->start_time)->format('g:i A') }} – {{ \Illuminate\Support\Carbon::parse($override->end_time)->format('g:i A') }} · {{ $override->slot_duration_minutes }} minute slots</div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <p class="text-sm text-slate-500">No date-specific schedules configured.</p>
+        @endif
+    </section>
 </div>
+@if ($selfService)
+    <script>
+        document.getElementById('add-override-date')?.addEventListener('click', () => {
+            const label = document.createElement('label');
+            label.className = 'text-sm text-slate-600';
+            label.textContent = 'Date';
+            const input = document.createElement('input');
+            input.type = 'date'; input.name = 'dates[]'; input.required = true;
+            input.min = '{{ now()->toDateString() }}'; input.className = 'input-control mt-1';
+            label.appendChild(input);
+            document.getElementById('override-dates').appendChild(label);
+        });
+    </script>
+@endif
 @endsection

@@ -4,7 +4,6 @@ namespace App\Services\Appointment;
 
 use App\Models\Appointment;
 use App\Models\DoctorProfile;
-use App\Models\GuestAppointmentPendingBooking;
 use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonInterface;
 use DateTimeImmutable;
@@ -93,19 +92,6 @@ class AppointmentSlotConflictChecker
             );
         }
 
-        if ($this->hasActiveGuestHold(
-            $doctor,
-            $date,
-            $startSeconds,
-            $endSeconds,
-            $excludeGuestPendingBookingId
-        )) {
-            return AppointmentSlotConflictResult::conflict(
-                'guest_hold_conflict',
-                'An active guest booking hold overlaps the requested time.'
-            );
-        }
-
         return AppointmentSlotConflictResult::clear();
     }
 
@@ -178,40 +164,6 @@ class AppointmentSlotConflictChecker
                 $excludeAppointmentId !== null,
                 fn (Builder $query) => $query->where('id', '!=', $excludeAppointmentId)
             );
-    }
-
-    /**
-     * A guest hold blocks only while it is genuinely active and unconsumed:
-     * - not expired (`expires_at` in the future),
-     * - not consumed (`consumed_at` is null),
-     * - not already linked to an appointment (`appointment_id` is null).
-     *
-     * The schema has no cancelled/invalidated flag, so no such state is
-     * considered here.
-     *
-     * The current guest pending booking may be excluded so that a guest
-     * booking does not conflict with its own, not-yet-consumed hold.
-     */
-    private function hasActiveGuestHold(
-        DoctorProfile $doctor,
-        string $date,
-        int $startSeconds,
-        int $endSeconds,
-        ?int $excludeGuestPendingBookingId
-    ): bool {
-        $holds = GuestAppointmentPendingBooking::query()
-            ->where('doctor_profile_id', $doctor->getKey())
-            ->whereDate('appointment_date', $date)
-            ->whereNull('consumed_at')
-            ->whereNull('appointment_id')
-            ->where('expires_at', '>', now())
-            ->when(
-                $excludeGuestPendingBookingId !== null,
-                fn (Builder $query) => $query->where('id', '!=', $excludeGuestPendingBookingId)
-            )
-            ->get(['id', 'start_time', 'end_time']);
-
-        return $this->anyOverlaps($holds, $startSeconds, $endSeconds);
     }
 
     /**

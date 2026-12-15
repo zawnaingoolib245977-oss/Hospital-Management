@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\AdminDashboardAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -45,6 +46,38 @@ class ProfileTest extends TestCase
         $this->assertSame('Test User', $user->name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
+    }
+
+    public function test_hospital_admin_and_staff_can_update_their_own_profile_information(): void
+    {
+        foreach ([
+            'Hospital Admin',
+            'Doctor',
+            'Nurse',
+            'Receptionist',
+            'Accountant',
+            'Pharmacist',
+        ] as $index => $roleName) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            $user = User::factory()->create([
+                'email' => "profile-{$index}@example.test",
+            ]);
+            $user->assignRole($role);
+
+            $this->actingAs($user)
+                ->patch(route('role.profile.update', [
+                    'roleSlug' => AdminDashboardAccess::slugFor($role),
+                ]), [
+                    'name' => "Updated {$roleName}",
+                    'email' => $user->email,
+                ])
+                ->assertRedirect(route('role.profile', [
+                    'roleSlug' => AdminDashboardAccess::slugFor($role),
+                ]))
+                ->assertSessionHasNoErrors();
+
+            $this->assertSame("Updated {$roleName}", $user->fresh()->name);
+        }
     }
 
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void

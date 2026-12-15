@@ -30,7 +30,7 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
         'doctorProfile.staff.department:id,name',
         'statusOption:id,key,value,label,is_active',
         'appointment:id,appointment_code,appointment_date,start_time,end_time,status_option_id',
-        'consultation:id,consultation_code,patient_visit_id,consulted_at',
+        'consultation:id,consultation_code,patient_visit_id,consulted_at,vitals_recorded_at',
     ];
 
     private const QUEUE_DETAIL_RELATIONS = [

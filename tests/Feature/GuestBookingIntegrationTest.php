@@ -307,6 +307,28 @@ class GuestBookingIntegrationTest extends TestCase
         ]);
     }
 
+    public function test_unverified_guest_pending_request_does_not_hide_slot_after_page_refresh(): void
+    {
+        [$pendingId] = $this->submitGuestBooking('refresh.guest@example.test', '0910000088');
+        $pending = \App\Models\GuestAppointmentPendingBooking::query()->findOrFail($pendingId);
+
+        $this->assertNull($pending->otp_verified_at);
+        $this->assertNull($pending->appointment_id);
+        $this->assertDatabaseCount('appointments', 0);
+
+        $this->get(route('guest.appointments.create').'?'.http_build_query([
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+        ]))
+            ->assertOk()
+            ->assertViewHas('availableSlots', function ($slots): bool {
+                return collect($slots)->contains(fn (array $slot): bool =>
+                    $slot['start_time'] === '09:00:00' && $slot['end_time'] === '09:30:00'
+                );
+            });
+    }
+
     public function test_guest_booking_rejects_a_slot_blocked_in_doctor_schedule(): void
     {
         $schedule = DoctorSchedule::query()->where('doctor_profile_id', $this->doctor->id)->firstOrFail();

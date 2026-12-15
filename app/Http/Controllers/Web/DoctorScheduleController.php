@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DoctorSchedulesRequest;
+use App\Http\Requests\DoctorScheduleOverrideRequest;
 use App\Http\Requests\DoctorScheduleBreakRequest;
 use App\Http\Requests\DoctorUnavailabilityRequest;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleOverride;
 use App\Models\DoctorScheduleBreak;
 use App\Models\DoctorUnavailability;
 use App\Services\DoctorSchedules;
@@ -28,6 +30,7 @@ class DoctorScheduleController extends Controller
         return view('doctor-schedules.index', [
             'doctor' => $doctor->load(['staff.user', 'staff.department']),
             'schedules' => $this->schedules->forDoctor($doctor),
+            'overrides' => $this->schedules->overridesForDoctor($doctor),
             'selfService' => false,
             'unavailabilities' => collect(),
         ]);
@@ -37,7 +40,7 @@ class DoctorScheduleController extends Controller
     {
         $filters = $request->validate([
             'doctor_profile_id' => ['nullable', 'integer', 'exists:doctor_profiles,id'],
-            'record_type' => ['nullable', 'in:schedule,break,unavailability'],
+            'record_type' => ['nullable', 'in:schedule,break,unavailability,schedule_override'],
             'action' => ['nullable', 'in:created,updated,deleted'],
         ]);
 
@@ -66,6 +69,13 @@ class DoctorScheduleController extends Controller
         $this->authorizeScheduleAccess($doctor);
 
         $data = $request->validated();
+        if (array_key_exists('schedules', $data)) {
+            $this->schedules->createManyForDoctor((int) $doctor->getKey(), $data['schedules']);
+
+            return redirect()
+                ->route('role.doctors.schedules.index', ['roleSlug' => $roleSlug, 'doctor' => $doctor->getKey()])
+                ->with('success', 'Weekly schedules created.');
+        }
         $data['doctor_profile_id'] = $doctor->getKey();
 
         $this->schedules->create($data);
@@ -148,9 +158,45 @@ class DoctorScheduleController extends Controller
         return view('doctor-schedules.index', [
             'doctor' => $doctor->load(['staff.user', 'staff.department']),
             'schedules' => $this->schedules->forDoctor($doctor),
+            'overrides' => $this->schedules->overridesForDoctor($doctor),
             'selfService' => true,
             'unavailabilities' => $doctor->unavailabilities()->where('is_active', true)->orderBy('start_datetime')->get(),
         ]);
+    }
+
+    public function addMyOverrides(DoctorScheduleOverrideRequest $request, string $roleSlug): RedirectResponse
+    {
+        $data = $request->validated();
+        $this->schedules->createOverrides($this->currentDoctor(), $data['dates'], [
+            'start_time' => $data['start_time'],
+            'end_time' => $data['end_time'],
+            'slot_duration_minutes' => $data['slot_duration_minutes'],
+        ]);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedules were saved.');
+    }
+
+    public function updateMyOverride(Request $request, string $roleSlug, DoctorScheduleOverride $override): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $override->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $data = $request->validate([
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'slot_duration_minutes' => ['required', 'integer', 'min:1'],
+        ]);
+        $this->schedules->updateOverride($doctor, $override, $data);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule updated.');
+    }
+
+    public function deleteMyOverride(string $roleSlug, DoctorScheduleOverride $override): RedirectResponse
+    {
+        $doctor = $this->currentDoctor();
+        abort_unless((int) $override->doctor_profile_id === (int) $doctor->getKey(), 404);
+        $this->schedules->deleteOverride($doctor, $override);
+
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule removed.');
     }
 
     public function myCreateSchedulePage(string $roleSlug): View
@@ -165,6 +211,11 @@ class DoctorScheduleController extends Controller
     {
         $doctor = $this->currentDoctor();
         $data = $request->validated();
+        if (array_key_exists('schedules', $data)) {
+            $this->schedules->createManyForDoctor((int) $doctor->getKey(), $data['schedules']);
+
+            return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Your weekly schedules were created.');
+        }
         $data['doctor_profile_id'] = $doctor->getKey();
         $this->schedules->create($data);
 

@@ -255,6 +255,8 @@ class LocalRbacSeeder extends Seeder
                 'consultations.create',
                 'consultations.update',
                 'consultations.vitals.view',
+                'consultations.vitals.create',
+                'consultations.vitals.update',
                 'prescriptions.view',
                 'prescriptions.create',
                 'prescriptions.update',

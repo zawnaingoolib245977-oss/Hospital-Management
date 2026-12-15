@@ -185,13 +185,13 @@ class AppointmentSlotConflictCheckerTest extends TestCase
     // Guest pending holds
     // -----------------------------------------------------------------
 
-    public function test_active_guest_pending_hold_blocks(): void
+    public function test_active_guest_pending_hold_does_not_block(): void
     {
         $doctor = $this->makeDoctor();
 
         $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addMinutes(10));
 
-        $this->assertConflict($this->check($doctor, null), 'guest_hold_conflict');
+        $this->assertClear($this->check($doctor, null));
     }
 
     public function test_excluded_guest_pending_hold_does_not_block(): void
@@ -199,10 +199,9 @@ class AppointmentSlotConflictCheckerTest extends TestCase
         $doctor = $this->makeDoctor();
         $hold = $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addMinutes(10));
 
-        // Without exclusion the active hold blocks the slot.
-        $this->assertConflict($this->check($doctor, null), 'guest_hold_conflict');
-
-        // Excluding the current hold lets the same slot pass.
+        // Pending guest requests never reserve a slot, whether explicitly
+        // excluded or not.
+        $this->assertClear($this->check($doctor, null));
         $this->assertClear(
             $this->check(
                 $doctor,

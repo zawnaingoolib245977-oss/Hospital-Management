@@ -93,6 +93,13 @@ class UserTemporaryPasswordTest extends TestCase
         $this->assertTrue(Hash::check('Old-Temporary-Password', $this->target->fresh()->password));
     }
 
+    public function test_resetting_hospital_admin_password_does_not_require_a_forced_change(): void
+    {
+        app(\App\Services\users::class)->resetTemporaryPassword($this->hospitalAdmin);
+
+        $this->assertFalse($this->hospitalAdmin->fresh()->must_change_password);
+    }
+
     public function test_user_details_displays_reset_action_and_one_time_password_panel(): void
     {
         $this->actingAs($this->hospitalAdmin)

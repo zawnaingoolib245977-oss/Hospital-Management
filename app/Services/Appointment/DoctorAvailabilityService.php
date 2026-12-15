@@ -4,6 +4,7 @@ namespace App\Services\Appointment;
 
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
+use App\Models\DoctorScheduleOverride;
 use App\Models\DoctorUnavailability;
 use App\Models\HospitalHoliday;
 use Carbon\CarbonImmutable;
@@ -62,22 +63,29 @@ class DoctorAvailabilityService
 
         $dayOfWeek = CarbonImmutable::parse($date, $timezone)->dayOfWeek;
 
-        $schedules = DoctorSchedule::query()
+        $override = DoctorScheduleOverride::query()
             ->where('doctor_profile_id', $doctor->getKey())
-            ->where('day_of_week', $dayOfWeek)
-            ->where('is_active', true)
-            ->with('breaks')
-            ->get();
+            ->whereDate('date', $date)
+            ->first();
+        $weeklySchedules = $this->weeklySchedules($doctor, $dayOfWeek);
+        $schedules = $override === null
+            ? $weeklySchedules
+            : $this->overrideAsSchedule($override);
 
         if ($schedules->isEmpty()) {
             return $this->unavailable('no_schedule');
         }
 
-        if ($this->hasOverlappingActiveBreak($schedules, $startSeconds, $endSeconds)) {
-            return $this->unavailable('break');
-        }
-
         $scheduleFailure = $this->evaluateSchedules($schedules, $startSeconds, $endSeconds);
+
+        // Recurring breaks remain restrictions on their associated weekly slots,
+        // even when the date's working hours are overridden.
+        if ($scheduleFailure === null && $override !== null) {
+            $weeklyFailure = $this->evaluateSchedules($weeklySchedules, $startSeconds, $endSeconds);
+            if ($weeklyFailure === 'break') {
+                $scheduleFailure = 'break';
+            }
+        }
 
         if ($scheduleFailure !== null) {
             return $this->unavailable($scheduleFailure);
@@ -103,31 +111,47 @@ class DoctorAvailabilityService
         return DoctorAvailabilityResult::available();
     }
 
-    /**
-     * A recurring break is a doctor-level restriction for that weekday. It
-     * continues to block an interval even if another overlapping active
-     * schedule could otherwise provide the same slot.
-     *
-     * @param  Collection<int, DoctorSchedule>  $schedules
-     */
-    private function hasOverlappingActiveBreak(Collection $schedules, int $startSeconds, int $endSeconds): bool
+    /** @return Collection<int, DoctorSchedule> */
+    public function schedulesForDate(DoctorProfile $doctor, CarbonInterface $date): Collection
     {
-        foreach ($schedules as $schedule) {
-            foreach ($schedule->breaks as $break) {
-                try {
-                    $breakStart = $this->parseTimeToSeconds((string) $break->break_start_time, 'break start');
-                    $breakEnd = $this->parseTimeToSeconds((string) $break->break_end_time, 'break end');
-                } catch (InvalidArgumentException) {
-                    continue;
-                }
+        $dateString = $date->format('Y-m-d');
+        $override = DoctorScheduleOverride::query()
+            ->where('doctor_profile_id', $doctor->getKey())
+            ->whereDate('date', $dateString)
+            ->first();
 
-                if ($breakEnd > $breakStart && $startSeconds < $breakEnd && $endSeconds > $breakStart) {
-                    return true;
-                }
-            }
+        if ($override !== null) {
+            return $this->overrideAsSchedule($override);
         }
 
-        return false;
+        return $this->weeklySchedules(
+            $doctor,
+            CarbonImmutable::parse($dateString, $this->hospitalTimezone())->dayOfWeek,
+        );
+    }
+
+    private function weeklySchedules(DoctorProfile $doctor, int $dayOfWeek): Collection
+    {
+        return DoctorSchedule::query()
+            ->where('doctor_profile_id', $doctor->getKey())
+            ->where('day_of_week', $dayOfWeek)
+            ->where('is_active', true)
+            ->with('breaks')
+            ->get();
+    }
+
+    /** @return Collection<int, DoctorSchedule> */
+    private function overrideAsSchedule(DoctorScheduleOverride $override): Collection
+    {
+        $schedule = new DoctorSchedule([
+            'start_time' => $override->start_time,
+            'end_time' => $override->end_time,
+            'slot_duration_minutes' => $override->slot_duration_minutes,
+            'is_active' => true,
+        ]);
+        $schedule->setRelation('breaks', new Collection);
+
+        return new Collection([$schedule]);
     }
 
     private function checkEligibility(DoctorProfile $doctor): ?string

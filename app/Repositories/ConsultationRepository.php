@@ -15,6 +15,7 @@ class ConsultationRepository extends BaseRepository implements ConsultationInter
         'doctorProfile.staff.department',
         'creator',
         'updater',
+        'vitalsRecorder',
         'prescription',
     ];
 

@@ -1,6 +1,6 @@
 <section
     id="about"
-    class="relative isolate scroll-mt-[77px] overflow-hidden bg-[#d7f1e9] py-8 sm:py-10 lg:py-12">
+    class="relative isolate scroll-mt-[60px] overflow-hidden bg-[#F0F7FA] py-8 sm:py-10 lg:py-12">
 
     <!-- PREMIUM BACKGROUND DECORATIONS -->
     <div
@@ -99,7 +99,7 @@
                 </div>
 
                 <!-- Heading -->
-                <h2 class="max-w-xl text-3xl font-extrabold leading-[1.2] tracking-tight text-[#07345F] sm:text-4xl lg:text-[46px]">
+                <h2 class="max-w-xl text-3xl font-extrabold leading-[1.2] tracking-tight text-[#07345F] sm:text-4xl lg:text-[40px]">
                     Dedicated to Your Health,
                     <span class="block text-[#117D73]">
                         Committed to Your Future.
@@ -107,14 +107,14 @@
                 </h2>
 
                 <!-- Description -->
-                <p class="mt-6 text-base leading-8 text-slate-600">
+               <p class="mt-4 text-[14px] leading-[1.65] text-slate-600 sm:text-[15px] sm:leading-[1.7]">
                     At ZENVORA, we believe that better healthcare begins with
                     understanding people. Our goal is to provide a welcoming
                     healthcare experience where patients receive attentive
                     support throughout their care journey.
                 </p>
 
-                <p class="mt-4 text-base leading-8 text-slate-600">
+                <p class="mt-4 text-[14px] leading-[1.65] text-slate-600 sm:text-[15.5px] sm:leading-[1.7]">
                     Through coordinated healthcare services, dedicated
                     professionals, and an integrated approach to hospital
                     management, we aim to make healthcare more accessible,

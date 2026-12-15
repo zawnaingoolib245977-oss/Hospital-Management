@@ -24,7 +24,10 @@ class Consultation extends BaseModel
         'diastolic_bp',
         'weight',
         'height',
+        'bmi',
         'oxygen_saturation',
+        'vitals_recorded_by',
+        'vitals_recorded_at',
         'assessment',
         'treatment_plan',
         'doctor_notes',
@@ -41,7 +44,9 @@ class Consultation extends BaseModel
         'diastolic_bp' => 'integer',
         'weight' => 'decimal:2',
         'height' => 'decimal:2',
+        'bmi' => 'decimal:2',
         'oxygen_saturation' => 'decimal:2',
+        'vitals_recorded_at' => 'datetime',
     ];
 
     public function patientVisit(): BelongsTo
@@ -59,6 +64,23 @@ class Consultation extends BaseModel
     public function updater(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+    public function vitalsRecorder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'vitals_recorded_by');
+    }
+    public function getCalculatedBmiAttribute(): ?float
+    {
+        if ($this->bmi !== null) {
+            return (float) $this->bmi;
+        }
+
+        $weight = (float) $this->weight;
+        $heightCm = (float) $this->height;
+
+        return $weight > 0 && $heightCm > 0
+            ? round($weight / (($heightCm / 100) ** 2), 2)
+            : null;
     }
     public function diagnoses(): HasMany
     {

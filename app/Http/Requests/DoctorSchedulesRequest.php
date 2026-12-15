@@ -25,6 +25,16 @@ class DoctorSchedulesRequest extends FormRequest
 
     public function rules(): array
     {
+        if ($this->has('multi_weekday_form')) {
+            return [
+                'schedules' => ['required', 'array', 'min:1'],
+                'schedules.*.day_of_week' => ['required', 'integer', 'between:0,6', 'distinct'],
+                'schedules.*.start_time' => ['required', 'date_format:H:i'],
+                'schedules.*.end_time' => ['required', 'date_format:H:i'],
+                'schedules.*.slot_duration_minutes' => ['required', 'integer', 'min:1'],
+            ];
+        }
+
         return [
             'day_of_week' => ['required', 'integer', 'between:0,6'],
             'start_time' => ['required', 'date_format:H:i'],
@@ -37,6 +47,19 @@ class DoctorSchedulesRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
+            if ($this->has('multi_weekday_form')) {
+                foreach ((array) $this->input('schedules', []) as $index => $schedule) {
+                    $start = (string) ($schedule['start_time'] ?? '');
+                    $end = (string) ($schedule['end_time'] ?? '');
+                    if ($start !== '' && $end !== '' && $this->isValidTime($start) && $this->isValidTime($end)
+                        && strtotime($end) <= strtotime($start)) {
+                        $validator->errors()->add("schedules.{$index}.end_time", 'The end time must be later than the start time.');
+                    }
+                }
+
+                return;
+            }
+
             $start = (string) $this->input('start_time', '');
             $end = (string) $this->input('end_time', '');
 

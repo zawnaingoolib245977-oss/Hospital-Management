@@ -25,6 +25,12 @@
             'reason' => 'Reason',
             'is_active' => 'Status',
         ],
+        'schedule_override' => [
+            'date' => 'Date',
+            'start_time' => 'Start Time',
+            'end_time' => 'End Time',
+            'slot_duration_minutes' => 'Slot Duration',
+        ],
     ];
     $formatHistoryValue = static function (string $field, mixed $value): string {
         if ($value === null || $value === '') {
@@ -51,7 +57,7 @@
             }
         }
 
-        if ($field === 'date') {
+        if ($field === 'date' || $field === 'appointment_date') {
             try {
                 return \Illuminate\Support\Carbon::parse($value)->format('M d, Y');
             } catch (\Throwable) {
@@ -90,7 +96,7 @@
             }
         }
 
-        if ($field === 'date' || str_ends_with($field, '_datetime')) {
+        if ($field === 'date' || $field === 'appointment_date' || str_ends_with($field, '_datetime')) {
             try {
                 return \Illuminate\Support\Carbon::parse($value)->toDateTimeString();
             } catch (\Throwable) {
@@ -122,7 +128,7 @@
         </select>
         <select name="record_type" class="input-control" aria-label="Filter by record type">
             <option value="">All record types</option>
-            @foreach (['schedule' => 'Schedule', 'break' => 'Break', 'unavailability' => 'Unavailability'] as $key => $label)
+            @foreach (['schedule' => 'Schedule', 'schedule_override' => 'Date-Specific Schedule', 'break' => 'Break', 'unavailability' => 'Unavailability'] as $key => $label)
                 <option value="{{ $key }}" @selected($filters['record_type'] === $key)>{{ $label }}</option>
             @endforeach
         </select>
@@ -185,6 +191,7 @@
                                     'schedule' => 'Schedule',
                                     'break' => 'Break',
                                     'unavailability' => 'Unavailability',
+                                    'schedule_override' => 'Date-Specific Schedule',
                                     default => \Illuminate\Support\Str::headline($entry->record_type),
                                 };
                                 $actionLabel = match ($entry->action) {

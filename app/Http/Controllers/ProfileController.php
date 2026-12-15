@@ -90,7 +90,7 @@ class ProfileController extends Controller
             return $redirect;
         }
 
-        $this->authorize('update', $request->user());
+        $this->authorize('updateOwnProfile', $request->user());
 
         $request->user()->fill($request->validated());
 

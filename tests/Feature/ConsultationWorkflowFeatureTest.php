@@ -227,6 +227,170 @@ class ConsultationWorkflowFeatureTest extends TestCase
         $this->assertSame($this->completedVisitStatus->id, (int) $visit->status_option_id);
     }
 
+    public function test_nurse_records_vitals_before_doctor_starts_and_both_roles_lose_edit_access_after_completion(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+        $visit->update(['visit_date' => now()->toDateString()]);
+
+        $nurse = User::factory()->create();
+        $nurseRole = Role::create(['name' => 'Nurse', 'guard_name' => 'web']);
+        foreach ([
+            'dashboard.view',
+            'visits.view',
+            'consultations.vitals.view',
+            'consultations.vitals.create',
+            'consultations.vitals.update',
+        ] as $permissionName) {
+            $nurseRole->givePermissionTo(Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]));
+        }
+        $nurse->assignRole($nurseRole);
+
+        $doctorRole = Role::create(['name' => 'Doctor', 'guard_name' => 'web']);
+        foreach ([
+            'dashboard.view',
+            'visits.view',
+            'consultations.view',
+            'consultations.create',
+            'consultations.update',
+            'consultations.vitals.view',
+            'consultations.vitals.create',
+            'consultations.vitals.update',
+        ] as $permissionName) {
+            $doctorRole->givePermissionTo(Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]));
+        }
+        $this->doctorUser->assignRole($doctorRole);
+
+        $this->actingAs($nurse)
+            ->get(route('role.dashboard', ['roleSlug' => 'nurse']))
+            ->assertOk()
+            ->assertSeeText('Today’s Patient Queue')
+            ->assertSeeText($this->patient->full_name)
+            ->assertSee(route('role.patient-visits.vitals.show', [
+                'roleSlug' => 'nurse',
+                'patientVisit' => $visit->id,
+            ]));
+
+        $vitalsUrl = route('role.patient-visits.vitals.show', [
+            'roleSlug' => 'nurse',
+            'patientVisit' => $visit->id,
+        ]);
+        $this->actingAs($nurse)
+            ->get($vitalsUrl)
+            ->assertOk()
+            ->assertSeeText('Vital Signs')
+            ->assertDontSeeText('Diagnosis Name')
+            ->assertDontSeeText('Complete Consultation');
+
+        $this->actingAs($nurse)
+            ->put($vitalsUrl, [
+                'systolic_bp' => 120,
+                'diastolic_bp' => 80,
+                'pulse_rate' => 72,
+                'temperature' => 37.2,
+                'respiratory_rate' => 16,
+                'oxygen_saturation' => 98,
+                'weight' => 68,
+                'height' => 170,
+            ])
+            ->assertRedirect($vitalsUrl)
+            ->assertSessionHas('success');
+
+        $consultation = Consultation::query()->where('patient_visit_id', $visit->id)->firstOrFail();
+        $this->assertSame(1, Consultation::query()->where('patient_visit_id', $visit->id)->count());
+        $this->assertNull($consultation->consulted_at);
+        $this->assertSame('23.53', (string) $consultation->bmi);
+        $this->assertSame($nurse->id, (int) $consultation->vitals_recorded_by);
+        $this->assertNotNull($consultation->vitals_recorded_at);
+        $this->assertSame($this->waitingStatus->id, (int) $visit->fresh()->status_option_id);
+
+        $doctorVitalsUrl = route('role.patient-visits.vitals.update', [
+            'roleSlug' => 'doctor',
+            'patientVisit' => $visit->id,
+        ]);
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->put($doctorVitalsUrl, ['pulse_rate' => 74])
+            ->assertRedirect(route('role.patient-visits.vitals.show', [
+                'roleSlug' => 'doctor',
+                'patientVisit' => $visit->id,
+            ]));
+        $this->assertSame($this->waitingStatus->id, (int) $visit->fresh()->status_option_id);
+        $this->assertSame($this->doctorUser->id, (int) $consultation->fresh()->vitals_recorded_by);
+
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->post(route('role.consultations.start', [
+                'roleSlug' => 'doctor',
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $consultation->refresh();
+        $this->assertNotNull($consultation->consulted_at);
+        $this->assertSame(1, Consultation::query()->where('patient_visit_id', $visit->id)->count());
+        $this->assertSame($this->inConsultationStatus->id, (int) $visit->fresh()->status_option_id);
+
+        $this->actingAs($nurse)
+            ->withSession(['active_role_id' => $nurseRole->id])
+            ->get(route('role.consultations.show', [
+                'roleSlug' => 'nurse',
+                'consultation' => $consultation->id,
+            ]))
+            ->assertForbidden();
+
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->put($doctorVitalsUrl, ['pulse_rate' => 75])
+            ->assertRedirect();
+        $this->assertSame($this->inConsultationStatus->id, (int) $visit->fresh()->status_option_id);
+
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->patch(route('role.consultations.complete', [
+                'roleSlug' => 'doctor',
+                'consultation' => $consultation->id,
+            ]), ['assessment' => 'Reviewed'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->actingAs($nurse)
+            ->withSession(['active_role_id' => $nurseRole->id])
+            ->get($vitalsUrl)
+            ->assertOk()
+            ->assertSeeText('BMI (kg/m²)')
+            ->assertDontSee('Save Vital Signs');
+
+        $this->actingAs($nurse)
+            ->withSession(['active_role_id' => $nurseRole->id])
+            ->put($vitalsUrl, ['pulse_rate' => 90])
+            ->assertForbidden();
+
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->get(route('role.patient-visits.vitals.show', [
+                'roleSlug' => 'doctor',
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertOk()
+            ->assertDontSee('Save Vital Signs');
+
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->put($doctorVitalsUrl, ['pulse_rate' => 90])
+            ->assertForbidden();
+
+        $this->assertSame(1, Consultation::query()->where('patient_visit_id', $visit->id)->count());
+        $this->assertSame(75, (int) $consultation->fresh()->pulse_rate);
+    }
+
     public function test_another_doctor_cannot_access_or_modify_consultation(): void
     {
         $appointment = $this->makeAppointment($this->doctor);

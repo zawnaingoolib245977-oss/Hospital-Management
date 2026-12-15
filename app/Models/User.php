@@ -17,6 +17,10 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
+    private const TEMPORARY_PASSWORD_ROLES = [
+        'Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist',
+    ];
+
     protected string $guard_name = 'web';
 
     /**
@@ -101,6 +105,22 @@ class User extends Authenticatable implements MustVerifyEmail
     public function organizationId(): ?int
     {
         return $this->clientProfile?->organization_id;
+    }
+
+    public static function roleRequiresTemporaryPasswordChange(string $roleName): bool
+    {
+        return in_array($roleName, self::TEMPORARY_PASSWORD_ROLES, true);
+    }
+
+    public function temporaryPasswordChangeAppliesToAccount(): bool
+    {
+        return ! $this->hasRole('Hospital Admin')
+            && $this->hasAnyRole(self::TEMPORARY_PASSWORD_ROLES);
+    }
+
+    public function requiresTemporaryPasswordChange(): bool
+    {
+        return (bool) $this->must_change_password && $this->temporaryPasswordChangeAppliesToAccount();
     }
 
     public function media()

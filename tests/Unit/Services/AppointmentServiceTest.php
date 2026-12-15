@@ -235,7 +235,7 @@ class AppointmentServiceTest extends TestCase
         $this->assertDatabaseCount('appointments', 1);
     }
 
-    public function test_guest_hold_conflict_prevents_creation(): void
+    public function test_guest_pending_request_does_not_prevent_appointment_creation(): void
     {
         $this->makeGuestHold(
             $this->doctor,
@@ -246,9 +246,9 @@ class AppointmentServiceTest extends TestCase
 
         $result = $this->createAppointment();
 
-        $this->assertFalse($result->created);
-        $this->assertSame('guest_hold_conflict', $result->reasonCode);
-        $this->assertDatabaseCount('appointments', 0);
+        $this->assertTrue($result->created);
+        $this->assertNull($result->reasonCode);
+        $this->assertDatabaseCount('appointments', 1);
     }
 
     public function test_patient_row_is_required_and_validated(): void
@@ -299,7 +299,7 @@ class AppointmentServiceTest extends TestCase
     // Guest pending hold integration
     // -----------------------------------------------------------------
 
-    public function test_guest_hold_does_not_conflict_with_its_own_booking_when_excluded(): void
+    public function test_guest_pending_booking_is_linked_when_its_appointment_is_created(): void
     {
         $hold = $this->makeGuestHold(
             $this->doctor,
@@ -323,7 +323,7 @@ class AppointmentServiceTest extends TestCase
         $this->assertNotNull($hold->consumed_at);
     }
 
-    public function test_excluding_one_guest_hold_still_detects_another_active_hold(): void
+    public function test_real_appointment_conflict_blocks_another_guest_pending_request(): void
     {
         $ownHold = $this->makeGuestHold(
             $this->doctor,
@@ -332,7 +332,7 @@ class AppointmentServiceTest extends TestCase
             CarbonImmutable::now('Asia/Yangon')->addMinutes(10)
         );
 
-        $this->makeGuestHold(
+        $remainingHold = $this->makeGuestHold(
             $this->doctor,
             '10:00:00',
             '10:30:00',
@@ -344,9 +344,18 @@ class AppointmentServiceTest extends TestCase
             pendingBooking: $ownHold
         );
 
-        $this->assertFalse($result->created);
-        $this->assertSame('guest_hold_conflict', $result->reasonCode);
-        $this->assertDatabaseCount('appointments', 0);
+        $this->assertTrue($result->created);
+        $this->assertDatabaseCount('appointments', 1);
+        $this->assertDatabaseHas('guest_appointment_pending_bookings', [
+            'id' => $remainingHold->id,
+            'appointment_id' => null,
+            'consumed_at' => null,
+        ]);
+
+        $secondResult = $this->createAppointment(patient: $this->makePatient());
+        $this->assertFalse($secondResult->created);
+        $this->assertSame('doctor_conflict', $secondResult->reasonCode);
+        $this->assertDatabaseCount('appointments', 1);
     }
 
     public function test_pending_booking_for_another_slot_is_rejected(): void

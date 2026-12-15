@@ -15,24 +15,18 @@ class VerifyEmailController extends Controller
      */
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
+        $destination = $request->user()->requiresTemporaryPasswordChange()
+            ? route('password.change.form')
+            : AdminDashboardAccess::dashboardUrlFor($request->user());
+
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->to(
-                url()->query(AdminDashboardAccess::dashboardUrlFor($request->user()), ['verified' => 1])
-            );
+            return redirect()->to(url()->query($destination, ['verified' => 1]));
         }
 
         if ($request->user()->markEmailAsVerified()) {
             event(new Verified($request->user()));
         }
 
-        if ($request->user()->must_change_password) {
-            return redirect()
-                ->route('profile.edit')
-                ->with('warning', 'Please change your temporary password before continuing.');
-        }
-
-        return redirect()->to(
-            url()->query(AdminDashboardAccess::dashboardUrlFor($request->user()), ['verified' => 1])
-        );
+        return redirect()->to(url()->query($destination, ['verified' => 1]));
     }
 }
