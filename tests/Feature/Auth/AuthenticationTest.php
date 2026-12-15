@@ -53,7 +53,7 @@ class AuthenticationTest extends TestCase
             ->assertSee(route('guest.appointments.create'), false);
     }
 
-    public function test_patients_are_redirected_to_public_home_after_login_and_see_my_dashboard(): void
+    public function test_patients_are_redirected_to_public_home_and_use_profile_booking(): void
     {
         $patientRole = Role::create(['name' => 'Patient', 'guard_name' => 'web']);
         $user = User::factory()->create();
@@ -66,15 +66,11 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
 
-        $patientDashboardUrl = AdminDashboardAccess::patientDashboardUrlFor($user);
-        $this->assertNotNull($patientDashboardUrl);
-
         $patientBookingUrl = AdminDashboardAccess::publicAppointmentBookingUrlFor($user);
+        $this->assertSame(route('profile.edit', ['tab' => 'booking']), $patientBookingUrl);
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('My Dashboard')
-            ->assertSee($patientDashboardUrl, false)
             ->assertSee($patientBookingUrl, false)
             ->assertDontSee(route('guest.appointments.create'), false);
     }

@@ -14,13 +14,15 @@
         }());
     </script>
 
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 <link rel="icon" type="image/x-icon" href="{{ asset('image/image/favicon.ico') }}?v=1">
+@stack('styles')
 </head>
 
-<body class="min-h-screen bg-[#F7F9FA] font-sans text-[#24313A] antialiased">
+<body class="min-h-screen bg-white font-sans text-[#0e0e0e] antialiased">
 
     <div
         x-data="{ sidebarOpen: false, sidebarCollapsed: false, userMenuOpen: false }"
@@ -28,7 +30,7 @@
         @keydown.escape.window="sidebarOpen = false; userMenuOpen = false"
         class="min-h-screen"
     >
-        <a href="#main-content" class="sr-only z-50 rounded-md bg-white px-3 py-2 text-sm font-medium text-[#117D73] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:ring-2 focus:ring-[#117D73]">
+        <a href="#main-content" class="sr-only z-50 rounded-full bg-white px-3 py-2 text-sm font-medium text-[#0e0e0e] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:ring-2 focus:ring-[#0e0e0e]">
             Skip to content
         </a>
 
@@ -37,7 +39,7 @@
         <div class="min-h-screen transition-[padding] duration-200 lg:pl-[250px]" :class="{ 'lg:pl-[5.5rem]': sidebarCollapsed }">
 
             <!-- Topbar -->
-            <header class="sticky top-0 z-30 border-b border-[#E9EEF0] bg-white/95 backdrop-blur">
+            <header class="sticky top-0 z-30 border-b border-neutral-200 bg-white/90 backdrop-blur-md">
                 <div class="flex h-[76px] items-center gap-4 px-4 sm:px-6 lg:px-8">
 
                     <button
@@ -53,30 +55,30 @@
                     <div class="min-w-0 flex-1">
                         <nav aria-label="Breadcrumb" class="hidden text-xs font-medium text-slate-500 sm:block">
                             @if ($activeRole ?? false)
-                                <a href="{{ route('role.dashboard', ['roleSlug' => $roleSlugs[$activeRole->id]]) }}" class="hover:text-[#117D73]">
+                                <a href="{{ route('role.dashboard', ['roleSlug' => $roleSlugs[$activeRole->id]]) }}" class="hover:text-[#0e0e0e]">
                                     {{ \Illuminate\Support\Str::headline($activeRole->name) }}
                                 </a>
                             @elseif (auth()->user()->can('access-admin-dashboard'))
-                                <a href="{{ route('dashboard') }}" class="hover:text-[#117D73]">Admin workspace</a>
+                                <a href="{{ route('dashboard') }}" class="hover:text-[#0e0e0e]">Admin workspace</a>
                             @else
-                                <a href="{{ route('home') }}" class="hover:text-[#117D73]">Home</a>
+                                <a href="{{ route('home') }}" class="hover:text-[#0e0e0e]">Home</a>
                             @endif
 
                             <span class="mx-1.5 text-slate-300">/</span>
-                            <span class="text-[#07345F]">@yield('title', 'Dashboard')</span>
+                            <span class="text-[#0e0e0e]">@yield('title', 'Dashboard')</span>
                         </nav>
 
                         <div class="flex items-center gap-3">
                             @hasSection('title')
-                                <h1 class="truncate text-base font-bold tracking-tight text-[#07345F] sm:text-lg">
+                                <h1 class="truncate text-base font-medium tracking-tight text-[#0e0e0e] sm:text-lg">
                                     @yield('title')
                                 </h1>
                             @elseif(isset($header))
-                                <div class="truncate text-base font-bold tracking-tight text-[#07345F] sm:text-lg">
+                                <div class="truncate text-base font-medium tracking-tight text-[#0e0e0e] sm:text-lg">
                                     {{ $header }}
                                 </div>
                             @else
-                                <h1 class="truncate text-base font-bold tracking-tight text-[#07345F] sm:text-lg">Dashboard</h1>
+                                <h1 class="truncate text-base font-medium tracking-tight text-[#0e0e0e] sm:text-lg">Dashboard</h1>
                             @endif
 
                             @hasSection('description')
@@ -106,17 +108,17 @@
                             @click.outside="userMenuOpen = false"
                             :aria-expanded="userMenuOpen"
                             aria-label="Open profile menu"
-                            class="flex items-center gap-2 rounded-xl p-1.5 text-left transition hover:bg-[#F0F8F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#117D73]"
+                            class="flex items-center gap-2 rounded-full border border-neutral-200 p-1.5 pr-3 text-left transition hover:border-neutral-300 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e0e0e]"
                         >
                             @if (auth()->user()->profileImage())
                                 <img src="{{ route('profile.image', ['user' => auth()->user()]) }}" alt="" class="h-9 w-9 rounded-full object-cover ring-2 ring-[#E5F5F3]">
                             @else
-                                <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5F5F3] text-sm font-bold text-[#117D73]">
+                                <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#E5F5F3] text-sm font-bold text-[#0e0e0e]">
                                     {{ strtoupper(substr(auth()->user()->name ?: auth()->user()->email, 0, 1)) }}
                                 </span>
                             @endif
 
-                            <span class="hidden max-w-36 truncate text-sm font-semibold text-[#24313A] sm:block">
+                            <span class="hidden max-w-36 truncate text-sm font-medium text-[#0e0e0e] sm:block">
                                 {{ auth()->user()->name }}
                             </span>
 
@@ -127,10 +129,10 @@
                             x-cloak
                             x-show="userMenuOpen"
                             x-transition.origin.top.right
-                            class="absolute right-0 mt-2 w-56 rounded-xl border border-[#E9EEF0] bg-white p-1.5 shadow-xl shadow-slate-900/10"
+                            class="absolute right-0 mt-2 w-56 rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-xl shadow-black/10"
                         >
                             <div class="border-b border-slate-100 px-3 py-3">
-                                <p class="truncate text-sm font-semibold text-[#07345F]">{{ auth()->user()->name }}</p>
+                                <p class="truncate text-sm font-semibold text-[#0e0e0e]">{{ auth()->user()->name }}</p>
                                 <p class="truncate text-xs text-slate-500">{{ auth()->user()->email }}</p>
                             </div>
 

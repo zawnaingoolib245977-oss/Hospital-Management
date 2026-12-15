@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Http\Requests\PatientBookingRequest;
 use App\Models\User;
 use App\Models\Address;
 use App\Models\Country;
@@ -11,8 +12,11 @@ use App\Models\District;
 use App\Models\State;
 use App\Models\Township;
 use App\Support\AdminDashboardAccess;
+use App\Services\Appointment\PatientAccountService;
+use App\Services\Appointment\PatientBookingService;
 use App\Traits\HasMedia;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -30,7 +34,10 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request): View|RedirectResponse
+    public function edit(
+        Request $request,
+        PatientAccountService $patientAccounts,
+    ): View|RedirectResponse
     {
         $this->authorize('view', $request->user());
 
@@ -57,6 +64,17 @@ class ProfileController extends Controller
         $stateId = old('state_id', $address->state_id);
         $districtId = old('district_id', $address->district_id);
         $townshipId = old('township_id', $address->township_id);
+        $resolution = $patientAccounts->resolveForBooking($user);
+        $patient = $resolution->resolved ? $resolution->patient : null;
+        $upcomingAppointments = $patient
+            ? $patient->appointments()
+                ->with(['doctorProfile.staff.user', 'statusOption'])
+                ->whereDate('appointment_date', '>=', now()->toDateString())
+                ->orderBy('appointment_date')
+                ->orderBy('start_time')
+                ->limit(3)
+                ->get()
+            : collect();
 
         return view('profile.edit', [
             'user' => $user,
@@ -78,13 +96,60 @@ class ProfileController extends Controller
             ],
             'address' => $address,
             'roleDashboard' => $request->routeIs('role.profile'),
+            'canPatientBook' => $patient !== null,
+            'patient' => $patient,
+            'patientTotalCount' => $patient ? $patient->appointments()->count() : 0,
+            'patientUpcomingCount' => $patient
+                ? $patient->appointments()->whereDate('appointment_date', '>=', now()->toDateString())->count()
+                : 0,
+            'patientUpcomingAppointments' => $upcomingAppointments,
         ]);
+    }
+
+    public function bookingOptions(
+        Request $request,
+        PatientBookingService $patientBookings,
+        PatientAccountService $patientAccounts,
+    ): JsonResponse {
+        $resolution = $patientAccounts->resolveForBooking($request->user());
+
+        abort_unless($resolution->resolved && $resolution->patient !== null, 403, $resolution->message);
+
+        $data = $patientBookings->bookingPageData($resolution->patient, $request->query());
+
+        return response()->json([
+            'departments' => $data['departments']->map(fn ($department) => [
+                'id' => (int) $department->getKey(),
+                'name' => (string) $department->name,
+            ])->values(),
+            'doctors' => $data['doctors']->map(fn ($doctor) => [
+                'id' => (int) $doctor->getKey(),
+                'name' => (string) ($doctor->staff?->name ?: ($doctor->staff?->full_name ?: 'Doctor #'.$doctor->getKey())),
+            ])->values(),
+            'dates' => $data['availableDates']->values(),
+            'slots' => $data['availableSlots']->map(fn (array $slot) => [
+                'start' => (string) $slot['start_time'],
+                'end' => (string) $slot['end_time'],
+            ])->values(),
+        ]);
+    }
+
+    public function storeBooking(
+        PatientBookingRequest $request,
+        PatientBookingService $patientBookings,
+    ): JsonResponse {
+        $appointment = $patientBookings->book($request->user(), $request->validated());
+
+        return response()->json([
+            'message' => "Your appointment {$appointment->appointment_code} has been booked successfully.",
+            'appointment_code' => $appointment->appointment_code,
+        ], 201);
     }
 
     /**
      * Update the user's profile information.
      */
-    public function update(ProfileUpdateRequest $request, ?string $roleSlug = null): RedirectResponse
+    public function update(ProfileUpdateRequest $request, ?string $roleSlug = null): RedirectResponse|JsonResponse
     {
         if ($redirect = $this->legacyProfileRedirect($request)) {
             return $redirect;
@@ -99,6 +164,14 @@ class ProfileController extends Controller
         }
 
         $request->user()->save();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Profile updated successfully.',
+                'name' => $request->user()->name,
+                'email' => $request->user()->email,
+            ]);
+        }
 
         return Redirect::to($this->profileUrl($roleSlug))->with('status', 'profile-updated');
     }
@@ -187,6 +260,10 @@ class ProfileController extends Controller
     private function legacyProfileRedirect(Request $request): ?RedirectResponse
     {
         if (! $request->routeIs('profile.*')) {
+            return null;
+        }
+
+        if (AdminDashboardAccess::isPatient($request->user())) {
             return null;
         }
 

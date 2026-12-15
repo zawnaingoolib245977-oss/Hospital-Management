@@ -3,18 +3,29 @@
 @section('title', 'Dashboard')
 @section('description', 'ZENVORA hospital operations overview.')
 
+@push('styles')
+<style>
+    .admin-hero-gradient {
+        background:
+            radial-gradient(60% 55% at 12% 30%, rgba(120,170,175,.55) 0%, transparent 65%),
+            radial-gradient(50% 50% at 90% 85%, rgba(205,160,160,.55) 0%, transparent 70%),
+            linear-gradient(135deg, #cdbfb9 0%, #d9b9b4 55%, #c9a9a7 100%);
+    }
+</style>
+@endpush
+
 @section('content')
 @php
     $firstName = explode(' ', auth()->user()->name)[0];
 
     $toneStyles = [
         'indigo' => [
-            'icon' => 'bg-indigo-50 text-indigo-600',
-            'accent' => 'bg-indigo-500',
+            'icon' => 'bg-[#E5F5F3] text-[#0e0e0e]',
+            'accent' => 'bg-[#0e0e0e]',
         ],
         'emerald' => [
-            'icon' => 'bg-emerald-50 text-emerald-600',
-            'accent' => 'bg-emerald-500',
+            'icon' => 'bg-[#E5F5F3] text-[#117D73]',
+            'accent' => 'bg-[#117D73]',
         ],
         'amber' => [
             'icon' => 'bg-amber-50 text-amber-600',
@@ -46,20 +57,20 @@
     ];
 @endphp
 
-<div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
+<div class="relative isolate overflow-hidden rounded-3xl border border-neutral-200 bg-[#F7FAFA] p-4 shadow-sm sm:p-6">
     {{-- Organic Curves Background Decoration --}}
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         {{-- Upper-right curves --}}
         <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80" viewBox="0 0 520 420" fill="none" preserveAspectRatio="xMidYMid slice">
-            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#DCEBFA"/>
-            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#DDF0EB" opacity="0.85"/>
-            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#EAF3FA"/>
+            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#E5F5F3"/>
+            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#D9B9B4" opacity="0.85"/>
+            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#CDBFB9"/>
         </svg>
 
         {{-- Lower-left curves --}}
         <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75" viewBox="0 0 470 350" fill="none" preserveAspectRatio="xMidYMid slice">
-            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E0EDF9"/>
-            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#DDF0EB" opacity="0.85"/>
+            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E5F5F3"/>
+            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#D9B9B4" opacity="0.85"/>
         </svg>
     </div>
 
@@ -67,32 +78,32 @@
 
 
 {{-- Welcome Header --}}
-<section class="relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-[#07345F] to-[#0B496B] px-5 py-4 shadow-md shadow-[#07345F]/10 sm:px-6 sm:py-5">
+<section class="admin-hero-gradient relative isolate overflow-hidden rounded-3xl px-5 py-5 shadow-md shadow-black/10 sm:px-6 sm:py-6">
 
     {{-- Decorative background --}}
-    <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.06]"></div>
-    <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-[#117D73]/20 blur-3xl"></div>
+    <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.18]"></div>
+    <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/20 blur-3xl"></div>
 
     <div class="relative flex items-center justify-between gap-4">
 
         {{-- Greeting --}}
         <div class="min-w-0">
-            <p class="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-200/90">
+            <p class="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0e0e0e]/60">
                 ZENVORA Healthcare
             </p>
 
-            <h2 class="text-xl font-bold tracking-tight text-white sm:text-2xl">
+            <h2 class="text-xl font-medium tracking-tight text-[#0e0e0e] sm:text-2xl">
                 Good {{ now()->hour < 12 ? 'morning' : (now()->hour < 18 ? 'afternoon' : 'evening') }},
                 {{ $firstName }}!
             </h2>
         </div>
 
         {{-- Date --}}
-        <div class="flex shrink-0 items-center gap-3 rounded-xl border border-white/15 bg-[#07345F] px-4 py-3 text-white shadow-md">
-            <x-icon name="calendar-days" class="h-5 w-5 text-teal-200" />
+        <div class="flex shrink-0 items-center gap-3 rounded-2xl border border-white/60 bg-white/70 px-4 py-3 text-[#0e0e0e] shadow-md backdrop-blur">
+            <x-icon name="calendar-days" class="h-5 w-5 text-[#0e0e0e]/60" />
             <div>
-                <p class="text-xs font-medium text-blue-100/80">Today</p>
-                <p class="text-sm font-semibold text-white">
+                <p class="text-xs font-medium text-[#0e0e0e]/60">Today</p>
+                <p class="text-sm font-medium text-[#0e0e0e]">
                     {{ now()->format('D, M d, Y') }}
                 </p>
             </div>
@@ -118,7 +129,7 @@
             @endphp
 
 
-        <article class="group relative flex min-h-[88px] items-center justify-between gap-3 overflow-hidden rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 shadow-sm transition-all duration-200 hover:border-[#117D73]/40 hover:shadow-md">
+        <article class="group relative flex min-h-[88px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-neutral-200 bg-white px-4 py-3 shadow-sm transition-all duration-200 hover:border-neutral-400 hover:shadow-md">
 
             {{-- Left accent --}}
             <div class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full {{ $tone['accent'] }} opacity-80"></div>
@@ -129,7 +140,7 @@
                     {{ $stat['label'] }}
                 </p>
 
-                <p class="mt-1.5 text-2xl font-bold leading-none tracking-tight tabular-nums text-[#07345F]">
+                <p class="mt-1.5 text-2xl font-medium leading-none tracking-tight tabular-nums text-[#0e0e0e]">
                     {{ number_format($stat['value']) }}
                 </p>
             </div>
@@ -168,7 +179,7 @@
 
                 @can('appointments.view')
                     <a href="{{ route('role.appointments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
-                       class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] hover:text-[#07345F]">
+                       class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] hover:text-[#0e0e0e]">
                         View appointments
                         <x-icon name="arrow-right" class="h-4 w-4" />
                     </a>
@@ -189,7 +200,7 @@
                     @endphp
                     <article class="rounded-xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm">
                         <p class="text-xs font-medium text-slate-500">{{ $summary['label'] }}</p>
-                        <p class="mt-1 text-xl font-bold text-[#07345F]">{{ number_format((int) $summary['value']) }}</p>
+                        <p class="mt-1 text-xl font-medium text-[#0e0e0e]">{{ number_format((int) $summary['value']) }}</p>
                     </article>
                 @endforeach
             </div>
@@ -340,7 +351,7 @@
                                 </div>
                                 @can('appointments.view')
                                     <a href="{{ route('role.appointments.show', ['roleSlug' => request()->route('roleSlug'), 'id' => $appointment->id]) }}"
-                                       class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#07345F]">
+                                       class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#0e0e0e]">
                                         View appointment <x-icon name="arrow-right" class="h-3.5 w-3.5" />
                                     </a>
                                 @endcan
@@ -364,7 +375,7 @@
                     </div>
                     @can('consultations.view')
                         <a href="{{ route('role.consultations.index', ['roleSlug' => request()->route('roleSlug')]) }}"
-                           class="inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#07345F]">
+                           class="inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#0e0e0e]">
                             View all <x-icon name="arrow-right" class="h-3.5 w-3.5" />
                         </a>
                     @endcan
@@ -428,7 +439,7 @@
 
                 @can('viewAny', \App\Models\User::class)
                     <a href="{{ route('role.users.index') }}"
-                       class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] transition hover:text-[#07345F]">
+                       class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] transition hover:text-[#0e0e0e]">
                         View all users
                         <x-icon name="arrow-right" class="h-4 w-4" />
                     </a>

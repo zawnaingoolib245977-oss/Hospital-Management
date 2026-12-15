@@ -4,392 +4,192 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-
     <title>@yield('title', 'ZENVORA') | {{ config('app.name', 'ZENVORA') }}</title>
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="icon" href="{{ asset('favicon.ico') }}" type="image/x-icon">
-
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+    <style>
+        #siteNav {
+            transition: transform .5s cubic-bezier(.2,.7,.2,1), background .3s, box-shadow .3s;
+        }
+        #siteNav.scrolled .nav-pill {
+            background: rgba(255,255,255,.9);
+            box-shadow: 0 10px 30px -15px rgba(0,0,0,.35);
+        }
+        #siteNav.hide {
+            transform: translateY(-130%);
+        }
+    </style>
+
+    @stack('styles')
 </head>
+<body class="synora-landing min-h-screen bg-white font-sans text-[#0e0e0e] antialiased" x-data="{ mobileOpen: false }">
 
-<body class="min-h-screen bg-white font-sans text-slate-800 antialiased">
+<header id="siteNav" class="fixed top-0 inset-x-0 z-50 px-4 md:px-8 pt-4">
+    <div @class([
+        'nav-pill max-w-[1400px] mx-auto flex items-center justify-between rounded-full backdrop-blur-md border pl-5 pr-2 py-2',
+        'bg-white/70 border-white/60' => ! request()->routeIs('profile.edit'),
+        'profile-nav-pill bg-white/70 border-white/60' => request()->routeIs('profile.edit'),
+    ])>
+        <a href="{{ route('home') }}" class="text-lg font-medium tracking-tight uppercase">ZENVORA</a>
 
-    {{-- Navigation --}}
-    <header class="sticky top-0 z-50 border-b border-white/10 bg-[#07345F] shadow-lg"
-            x-data="{
-    mobileOpen: false,
-    profileOpen: false,
-    activeSection: window.location.hash.replace('#', '') || 'home',
+        <nav class="hidden lg:flex items-center gap-8 text-[13px]">
+            <a href="{{ route('home') }}#home" class="nav-link-landing">Home</a>
+            <a href="{{ route('home') }}#departments" class="nav-link-landing">Departments</a>
+            <a href="{{ route('home') }}#doctors" class="nav-link-landing">Doctors</a>
+            <a href="{{ route('home') }}#services" class="nav-link-landing">Services</a>
+            <a href="{{ route('home') }}#about" class="nav-link-landing">About</a>
+            <a href="{{ route('home') }}#contact" class="nav-link-landing">Contact</a>
+        </nav>
 
-    init() {
-        const updateActiveSection = () => {
-            const sections = ['home', 'about', 'departments', 'doctors', 'services', 'contact'];
-            const offset = 120;
-            let current = 'home';
+        <div class="flex items-center gap-2">
+            @guest
+                <a href="{{ route('login') }}" class="nav-link-landing hidden md:inline-block text-[13px] mr-3">Login</a>
+                <a href="{{ route('register') }}" class="hidden md:inline-block text-[13px] font-medium rounded-full border border-neutral-300 px-4 py-2.5 mr-1 hover:bg-[#0e0e0e] hover:text-white transition">Register</a>
+            @else
+                <div class="relative hidden md:block" x-data="{ profileOpen: false }" x-on:click.outside="profileOpen = false">
+                    <button
+                        type="button"
+                        x-on:click="profileOpen = !profileOpen"
+                        :aria-expanded="profileOpen"
+                        aria-label="Open profile menu"
+                        class="flex items-center gap-2 rounded-full border border-neutral-200 bg-white/80 py-1 pl-1 pr-3 text-left transition hover:border-neutral-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e0e0e]"
+                    >
+                        @if (auth()->user()->profileImage())
+                            <img src="{{ route('profile.image', ['user' => auth()->user()]) }}" alt="" class="h-8 w-8 rounded-full object-cover ring-2 ring-[#E5F5F3]">
+                        @else
+                            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-[#E5F5F3] text-[12px] font-bold text-[#0e0e0e]">{{ strtoupper(substr(auth()->user()->name ?: auth()->user()->email, 0, 1)) }}</span>
+                        @endif
+                        <span id="navProfileName" class="max-w-[110px] truncate text-[13px] font-medium">{{ auth()->user()->name }}</span>
+                        <svg class="h-3.5 w-3.5 text-neutral-500 transition" :class="{ 'rotate-180': profileOpen }" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
 
-            sections.forEach((id) => {
-                const section = document.getElementById(id);
-
-                if (section && section.getBoundingClientRect().top <= offset) {
-                    current = id;
-                }
-            });
-
-            this.activeSection = current;
-        };
-
-        window.addEventListener('scroll', updateActiveSection, { passive: true });
-        window.addEventListener('resize', updateActiveSection);
-
-        this.$nextTick(() => {
-            updateActiveSection();
-        });
-    }
-}">
-
-        <div class="mx-auto flex min-h-[60px] max-w-[1600px] items-center justify-between gap-5 px-5 sm:px-8 lg:px-12">
-
-            {{-- Logo --}}
-            <a href="{{ route('home') }}" class="flex shrink-0 items-center gap-3">
-                <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-[#A9E0E3]">
-                    <x-icon name="heart-pulse" class="h-7 w-7" />
-                </span>
-                <span>
-                    <span class="block text-lg font-extrabold tracking-wide text-white">ZENVORA</span>
-                </span>
-            </a>
-
-            {{-- Desktop Navigation --}}
-            
-{{-- Desktop Navigation --}}
-<nav class="hidden items-center gap-5 lg:flex">
-    <a href="{{ route('home') }}#home"
-       @click="activeSection = 'home'"
-       :class="activeSection === 'home' ? 'text-[#A9E0E3]' : 'text-white/90'"
-       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
-        Home
-        <span
-            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
-            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
-            :style="{ transform: activeSection === 'home' ? 'scaleX(1)' : 'scaleX(0)' }">
-        </span>
-    </a>
-
-    <a href="{{ route('home') }}#about"
-       @click="activeSection = 'about'"
-       :class="activeSection === 'about' ? 'text-[#A9E0E3]' : 'text-white/90'"
-       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
-        About Us
-        <span
-            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
-            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
-            :style="{ transform: activeSection === 'about' ? 'scaleX(1)' : 'scaleX(0)' }">
-        </span>
-    </a>
-
-    <a href="{{ route('home') }}#departments"
-       @click="activeSection = 'departments'"
-       :class="activeSection === 'departments' ? 'text-[#A9E0E3]' : 'text-white/90'"
-       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
-        Departments
-        <span
-            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
-            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
-            :style="{ transform: activeSection === 'departments' ? 'scaleX(1)' : 'scaleX(0)' }">
-        </span>
-    </a>
-
-    <a href="{{ route('home') }}#doctors"
-       @click="activeSection = 'doctors'"
-       :class="activeSection === 'doctors' ? 'text-[#A9E0E3]' : 'text-white/90'"
-       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
-        Doctors
-        <span
-            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
-            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
-            :style="{ transform: activeSection === 'doctors' ? 'scaleX(1)' : 'scaleX(0)' }">
-        </span>
-    </a>
-
-    <a href="{{ route('home') }}#services"
-       @click="activeSection = 'services'"
-       :class="activeSection === 'services' ? 'text-[#A9E0E3]' : 'text-white/90'"
-       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
-        Services
-        <span
-            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
-            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
-            :style="{ transform: activeSection === 'services' ? 'scaleX(1)' : 'scaleX(0)' }">
-        </span>
-    </a>
-
-    <a href="{{ route('home') }}#contact"
-       @click="activeSection = 'contact'"
-       :class="activeSection === 'contact' ? 'text-[#A9E0E3]' : 'text-white/90'"
-       class="group relative py-2 text-sm font-semibold transition-colors duration-200 hover:text-[#A9E0E3]">
-        Contact
-        <span
-            class="absolute bottom-0 left-0 z-10 block w-full rounded-full transition-transform duration-300"
-            style="height: 2px; min-height: 2px; background-color: #A9E0E3; transform-origin: left center;"
-            :style="{ transform: activeSection === 'contact' ? 'scaleX(1)' : 'scaleX(0)' }">
-        </span>
-    </a>
-
-</nav>
-
-
-            {{-- Desktop Actions --}}
-            <div class="hidden items-center gap-3 lg:flex">
-
-                @guest
-                    <a href="{{ route('login') }}"
-                       class="rounded-lg px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10">
-                        Sign In
-                    </a>
-                    <a href="{{ route('register') }}"
-                       class="rounded-lg bg-[#117D73] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md transition hover:bg-[#0D6B63]">
-                        Register
-                    </a>
-                @else
-                    <div class="relative">
-                        <button type="button"
-                                @click="profileOpen = !profileOpen"
-                                class="flex items-center gap-2 rounded-lg px-3 py-2 text-white transition hover:bg-white/10">
-                            <span class="flex h-9 w-9 items-center justify-center rounded-full bg-[#A9E0E3] text-sm font-bold text-[#07345F]">
-                                {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
-                            </span>
-                            <span class="max-w-[120px] truncate text-sm font-semibold">{{ auth()->user()->name }}</span>
-                            <x-icon name="chevron-down" class="h-4 w-4" />
-                        </button>
-
-                        <div x-cloak x-show="profileOpen" @click.outside="profileOpen = false"
-                             class="absolute right-0 mt-3 w-56 rounded-xl border border-slate-100 bg-white p-2 shadow-xl">
-
-                            <a href="{{ route('profile.edit') }}"
-                               class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-                                <x-icon name="user-round" class="h-4 w-4" />
-                                My Profile
-                            </a>
-
-                            @if ($patientDashboardUrl = \App\Support\AdminDashboardAccess::patientDashboardUrlFor(auth()->user()))
-                                <a href="{{ $patientDashboardUrl }}"
-                                   class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-                                    <x-icon name="layout-dashboard" class="h-4 w-4" />
-                                    My Dashboard
-                                </a>
-                            @endif
-
-                            @if (!$patientDashboardUrl && auth()->user()->can('access-admin-dashboard'))
-    <a href="{{ route('dashboard') }}"
-       class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-        <x-icon name="layout-dashboard" class="h-4 w-4" />
-        Admin Workspace
-    </a>
-@endif
-
-                            <div class="my-2 border-t border-slate-100"></div>
-
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <button type="submit"
-                                        class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-red-600 hover:bg-red-50">
-                                    <x-icon name="log-out" class="h-4 w-4" />
-                                    Sign Out
-                                </button>
-                            </form>
+                    <div
+                        x-cloak
+                        x-show="profileOpen"
+                        x-transition.origin.top.right
+                        class="absolute right-0 mt-2 w-60 rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl shadow-black/10"
+                    >
+                        <div class="border-b border-neutral-100 px-3 py-3">
+                            <p class="truncate text-[13px] font-semibold text-[#0e0e0e]">{{ auth()->user()->name }}</p>
+                            <p class="truncate text-[12px] text-neutral-500">{{ auth()->user()->email }}</p>
                         </div>
+
+                        <a href="{{ route('profile.edit') }}" x-on:click="profileOpen = false" class="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] text-neutral-700 hover:bg-neutral-100">
+                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+                            My Profile
+                        </a>
+
+                        <form method="POST" action="{{ route('logout') }}" class="mt-1 border-t border-neutral-100 pt-1">
+                            @csrf
+                            <button type="submit" x-on:click="profileOpen = false" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-[13px] text-neutral-700 hover:bg-neutral-100">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M21 12h-6"/></svg>
+                                Sign out
+                            </button>
+                        </form>
                     </div>
-                @endguest
-            </div>
-
-            {{-- Mobile Menu Button --}}
-            
-{{-- Mobile Menu Button --}}
-<button
-    type="button"
-    @click="mobileOpen = !mobileOpen"
-    :aria-expanded="mobileOpen.toString()"
-    aria-controls="mobile-navigation"
-    aria-label="Toggle navigation"
-    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 text-white transition duration-300 hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#A9E0E3] lg:hidden"
->
-    <span
-        class="transition duration-300"
-        :class="mobileOpen ? 'rotate-90' : 'rotate-0'"
-    >
-        <x-icon x-show="!mobileOpen" name="menu" class="h-6 w-6" />
-        <x-icon x-cloak x-show="mobileOpen" name="x" class="h-6 w-6" />
-    </span>
-</button>
-
+                </div>
+            @endguest
+            <a href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" data-book class="hidden sm:inline-flex btn-syn bg-[#0e0e0e] text-white text-[11px] font-medium uppercase tracking-wide rounded-full px-5 py-3">Book Appointment</a>
+            <button type="button" x-on:click="mobileOpen = !mobileOpen" class="lg:hidden w-10 h-10 rounded-full grid place-items-center hover:bg-black/5" aria-label="Menu">
+                <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6h14M3 14h14"/></svg>
+            </button>
         </div>
+    </div>
 
-        {{-- Mobile Navigation --}}
-        <div x-cloak x-show="mobileOpen" x-transition
-             class="border-t border-white/10 bg-[#07345F] px-5 py-5 lg:hidden">
-
-            
-<nav class="flex flex-col gap-1">
-
-    <a href="{{ route('home') }}#home"
-       @click="activeSection = 'home'; mobileOpen = false"
-       :class="activeSection === 'home' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
-       class="rounded-lg px-4 py-3 text-sm transition duration-200">
-        Home
-    </a>
-
-    <a href="{{ route('home') }}#about"
-       @click="activeSection = 'about'; mobileOpen = false"
-       :class="activeSection === 'about' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
-       class="rounded-lg px-4 py-3 text-sm transition duration-200">
-        About Us
-    </a>
-
-    <a href="{{ route('home') }}#departments"
-       @click="activeSection = 'departments'; mobileOpen = false"
-       :class="activeSection === 'departments' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
-       class="rounded-lg px-4 py-3 text-sm transition duration-200">
-        Departments
-    </a>
-
-    <a href="{{ route('home') }}#doctors"
-       @click="activeSection = 'doctors'; mobileOpen = false"
-       :class="activeSection === 'doctors' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
-       class="rounded-lg px-4 py-3 text-sm transition duration-200">
-        Doctors
-    </a>
-
-    <a href="{{ route('home') }}#services"
-       @click="activeSection = 'services'; mobileOpen = false"
-       :class="activeSection === 'services' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
-       class="rounded-lg px-4 py-3 text-sm transition duration-200">
-        Services
-    </a>
-
-    <a href="{{ route('home') }}#contact"
-       @click="activeSection = 'contact'; mobileOpen = false"
-       :class="activeSection === 'contact' ? 'bg-white/10 font-semibold text-[#A9E0E3]' : 'text-white/90 hover:bg-white/10 hover:text-[#A9E0E3]'"
-       class="rounded-lg px-4 py-3 text-sm transition duration-200">
-        Contact
-    </a>
-
-</nav>
-
-
-            <div class="mt-4 flex items-center gap-3 border-t border-white/10 pt-4">
+    <div x-cloak x-show="mobileOpen" x-transition class="lg:hidden max-w-[1400px] mx-auto mt-2 rounded-3xl bg-white/95 backdrop-blur-md border border-white overflow-hidden">
+        <div class="flex flex-col p-5 gap-4 text-sm">
+            <a href="{{ route('home') }}#home" x-on:click="mobileOpen = false">Home</a>
+            <a href="{{ route('home') }}#departments" x-on:click="mobileOpen = false">Departments</a>
+            <a href="{{ route('home') }}#doctors" x-on:click="mobileOpen = false">Doctors</a>
+            <a href="{{ route('home') }}#services" x-on:click="mobileOpen = false">Services</a>
+            <a href="{{ route('home') }}#about" x-on:click="mobileOpen = false">About</a>
+            <a href="{{ route('home') }}#contact" x-on:click="mobileOpen = false">Contact</a>
+            <div class="flex gap-3 text-sm">
                 @guest
-                    <a href="{{ route('login') }}" class="flex-1 rounded-lg border border-white/30 px-4 py-3 text-center text-sm font-semibold text-white">Sign In</a>
-                    <a href="{{ route('register') }}" class="flex-1 rounded-lg bg-[#117D73] px-4 py-3 text-center text-sm font-semibold text-white">Register</a>
+                    <a href="{{ route('login') }}" class="flex-1 text-center rounded-full border border-neutral-300 py-3">Login</a>
+                    <a href="{{ route('register') }}" class="flex-1 text-center rounded-full border border-neutral-300 py-3">Register</a>
                 @else
-                    <span class="flex-1 truncate text-sm font-semibold text-white">{{ auth()->user()->name }}</span>
-                    <form method="POST" action="{{ route('logout') }}">
-                        @csrf
-                        <button type="submit" class="rounded-lg bg-white/10 px-4 py-3 text-sm font-semibold text-white">Sign Out</button>
-                    </form>
+                    <a href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" data-book class="flex-1 text-center rounded-full border border-neutral-300 py-3">Book Appointment</a>
+                    <a href="{{ route('profile.edit') }}" x-on:click="mobileOpen = false" class="flex-1 rounded-full bg-[#0e0e0e] py-3 text-center text-white">My Profile</a>
                 @endguest
             </div>
         </div>
-    </header>
+    </div>
+</header>
 
-    {{-- Flash Messages --}}
-    <main>
-        @if (session('success'))
-            <div class="mx-auto mt-5 max-w-7xl px-5">
-                <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-                    {{ session('success') }}
-                </div>
-            </div>
-        @endif
-
-        @if (session('status'))
-            <div class="mx-auto mt-5 max-w-7xl px-5">
-                <div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">
-                    {{ session('status') }}
-                </div>
-            </div>
-        @endif
-
-        @yield('content')
-    </main>
-
-    {{-- Footer --}}
-    <footer class="bg-[#07345F] text-white">
-        <div class="mx-auto grid max-w-[1600px] gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 lg:grid-cols-4 lg:px-12">
-
-            <div class="lg:col-span-2">
-                <a href="{{ route('home') }}" class="inline-flex items-center gap-3">
-                    <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-[#A9E0E3]">
-                        <x-icon name="heart-pulse" class="h-7 w-7" />
-                    </span>
-                    <span class="text-2xl font-extrabold tracking-wide">ZENVORA</span>
-                </a>
-                <p class="mt-4 max-w-md text-sm leading-7 text-blue-100/80">
-                    Intelligent Healthcare. Better Tomorrow. We are committed to compassionate,
-                    trusted, and patient-centered healthcare for you and your family.
-                </p>
-            </div>
-
-            <div>
-                <h3 class="text-sm font-bold uppercase tracking-wider text-[#A9E0E3]">Quick Links</h3>
-                <ul class="mt-5 space-y-3 text-sm text-blue-100/80">
-                    <li><a href="{{ route('home') }}#about" class="hover:text-white">About Us</a></li>
-                    <li><a href="{{ route('home') }}#departments" class="hover:text-white">Departments</a></li>
-                    <li><a href="{{ route('home') }}#doctors" class="hover:text-white">Our Doctors</a></li>
-                    <li><a href="{{ route('home') }}#services" class="hover:text-white">Services</a></li>
-                    <li><a href="{{ route('home') }}#contact" class="hover:text-white">Contact</a></li>
-                </ul>
-            </div>
-
-            <div>
-                <h3 class="text-sm font-bold uppercase tracking-wider text-[#A9E0E3]">Contact</h3>
-                <ul class="mt-5 space-y-4 text-sm text-blue-100/80">
-                    <li class="flex items-start gap-3">
-                        <x-icon name="map-pin" class="mt-0.5 h-5 w-5 shrink-0 text-[#A9E0E3]" />
-                        <span>Hospital Address</span>
-                    </li>
-                    <li class="flex items-center gap-3">
-                        <x-icon name="phone" class="h-5 w-5 shrink-0 text-[#A9E0E3]" />
-                        <span>Phone Number</span>
-                    </li>
-                    <li class="flex items-center gap-3">
-                        <x-icon name="mail" class="h-5 w-5 shrink-0 text-[#A9E0E3]" />
-                        <span>Email Address</span>
-                    </li>
-                </ul>
-            </div>
+<main>
+    @if (session('success'))
+        <div class="mx-auto mt-24 max-w-7xl px-5">
+            <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
         </div>
+    @endif
 
-        <div class="border-t border-white/10">
-            <div class="mx-auto flex max-w-[1600px] flex-col items-center justify-between gap-3 px-5 py-5 text-center text-xs text-blue-100/60 sm:px-8 md:flex-row lg:px-12">
-                <p>&copy; {{ date('Y') }} ZENVORA Hospital. All rights reserved.</p>
-                <p>Intelligent Healthcare. Better Tomorrow.</p>
-            </div>
+    @if (session('status'))
+        <div class="mx-auto mt-24 max-w-7xl px-5">
+            <div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">{{ session('status') }}</div>
         </div>
-    </footer>
+    @endif
 
-<!-- Floating Book Appointment Button -->
+    @yield('content')
+</main>
+
 <a
     id="floating-book-appointment"
-    href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
+    href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" data-book
     style="display: none;"
-    class="fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-[#07345F] px-5 py-3.5 text-sm font-bold text-white shadow-xl shadow-[#07345F]/30 transition-all duration-300 hover:-translate-y-1 hover:bg-[#052B4F] hover:shadow-2xl focus:outline-none focus:ring-4 focus:ring-[#07345F]/25"
+    class="fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-[#0e0e0e] px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
 >
-    <svg
-        class="h-5 w-5"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-    >
-        <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M8 7V3m8 4V3m-9 8h10M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"
-        />
+    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>
     </svg>
-
     Book Appointment
 </a>
 
+<footer class="bg-white text-[#0e0e0e]">
+    <div class="relative z-10 max-w-[1400px] mx-auto px-5 md:px-10 py-8">
+        <div class="pt-5 border-t border-neutral-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-neutral-500 text-xs">
+            <a href="{{ route('home') }}" class="text-[#0e0e0e] text-base font-medium tracking-tight uppercase">ZENVORA</a>
+            <nav class="flex flex-wrap gap-x-6 gap-y-2">
+                <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#home">Home</a>
+                <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#departments">Departments</a>
+                <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#doctors">Doctors</a>
+                <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#services">Services</a>
+                <a class="hover:text-[#0e0e0e] transition" href="{{ route('about') }}">About</a>
+                <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#contact">Contact</a>
+                @guest
+                    <a class="hover:text-[#0e0e0e] transition" href="{{ route('login') }}">Login</a>
+                    <a class="hover:text-[#0e0e0e] transition" href="{{ route('register') }}">Register</a>
+                @endguest
+            </nav>
+            <p>&copy; {{ date('Y') }} ZENVORA. All rights reserved.</p>
+        </div>
+    </div>
+</footer>
+
+@guest
+    @include('public.sections.guest-booking-modal')
+@endguest
+
+<script>
+(() => {
+    const nav = document.getElementById('siteNav');
+    if (!nav) return;
+
+    let lastY = window.scrollY;
+    window.addEventListener('scroll', () => {
+        const currentY = window.scrollY;
+        nav.classList.toggle('scrolled', currentY > 40);
+        nav.classList.toggle('hide', currentY > lastY && currentY > 300);
+        lastY = currentY;
+    }, { passive: true });
+})();
+</script>
+
+@stack('scripts')
 </body>
 </html>

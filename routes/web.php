@@ -18,7 +18,6 @@ use App\Http\Controllers\Web\MasterDataItemController;
 use App\Http\Controllers\Web\MedicineBatchController;
 use App\Http\Controllers\Web\MedicineController;
 use App\Http\Controllers\Web\MessageController;
-use App\Http\Controllers\Web\PatientBookingController;
 use App\Http\Controllers\Web\PatientController;
 use App\Http\Controllers\Web\PatientVisitController;
 use App\Http\Controllers\Web\PaymentController;
@@ -365,17 +364,6 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
             ->middleware('can:dispensings.view')
             ->name('dispensings.show');
 
-        Route::prefix('patient-bookings')
-            ->name('patient-bookings.')
-            ->middleware('verified')
-            ->group(function () {
-                Route::get('/', [PatientBookingController::class, 'create'])
-                    ->name('create');
-
-                Route::post('/', [PatientBookingController::class, 'storeBooking'])
-                    ->name('store');
-            });
-
         Route::prefix('guest-pending-bookings')
             ->name('guest-pending-bookings.')
             ->group(function () {
@@ -497,6 +485,8 @@ Route::get('/profile/image/{user}', [ProfileController::class, 'image'])
 
 Route::middleware(['auth', 'share.active.role', 'password.changed'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::get('/profile/booking-options', [ProfileController::class, 'bookingOptions'])->name('profile.booking.options');
+    Route::post('/profile/booking', [ProfileController::class, 'storeBooking'])->name('profile.booking.store');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/image', [ProfileController::class, 'updateImage'])->name('profile.image.update');
     Route::delete('/profile/image', [ProfileController::class, 'deleteImage'])->name('profile.image.delete');
@@ -569,6 +559,9 @@ require __DIR__.'/auth.php';
 Route::middleware('guest')->prefix('guest-appointments')->name('guest.appointments.')->group(function () {
     Route::get('/', [GuestAppointmentController::class, 'create'])
         ->name('create');
+
+    Route::get('/options', [GuestAppointmentController::class, 'options'])
+        ->name('options');
 
     Route::post('/pending', [GuestAppointmentController::class, 'storePending'])
         ->middleware('throttle:6,1')

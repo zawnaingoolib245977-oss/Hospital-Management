@@ -1,4 +1,3 @@
-```blade
 <x-guest-layout>
     @php
         $email = auth()->user()->email ?? '';

@@ -2,14 +2,37 @@
 
 @section('title', 'My profile')
 
+@push('styles')
+<style>
+    #siteNav .profile-nav-pill {
+        box-shadow: 0 10px 30px -15px rgba(0,0,0,.35);
+    }
+</style>
+@endpush
+
 @section('content')
-<section class="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+@php
+    $activeTab = in_array(request()->query('tab'), ['overview', 'booking', 'profile'], true)
+        ? request()->query('tab')
+        : 'overview';
+@endphp
+<section class="mx-auto max-w-5xl px-4 pb-10 pt-28 sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
     <div class="mb-7">
         <p class="text-sm font-medium text-indigo-600">Account settings</p>
         <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900">My profile</h1>
         <p class="mt-2 text-sm text-slate-500">View and update your personal information and security settings.</p>
     </div>
 
+    <div class="mb-6 flex flex-wrap gap-2 rounded-full border border-neutral-200 bg-white p-1.5 text-[12px]">
+        <button type="button" x-on:click="activeTab = 'overview'" :class="activeTab === 'overview' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Overview</button>
+        <button type="button" x-on:click="activeTab = 'booking'" :class="activeTab === 'booking' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Booking Appointment</button>
+        <button type="button" x-on:click="activeTab = 'profile'" :class="activeTab === 'profile' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">My Profile</button>
+    </div>
+
+    @include('profile.partials.overview-tab')
+    @include('profile.partials.booking-tab')
+
+    <div x-cloak x-show="activeTab === 'profile'" x-transition.opacity>
     @if (session('status') === 'profile-image-updated')
         <div role="status" class="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             <x-icon name="check-circle" class="mt-0.5 h-5 w-5 shrink-0" />
@@ -218,6 +241,7 @@
         <section class="surface-card border-rose-200 p-5 sm:p-6">
             @include('profile.partials.delete-user-form')
         </section>
+    </div>
     </div>
 </section>
 @endsection

@@ -120,6 +120,27 @@ class GuestAppointmentController extends Controller
         return view('appointments.guest-create', $this->guestBookings->pageData($request->query()));
     }
 
+    public function options(Request $request): JsonResponse
+    {
+        $data = $this->guestBookings->pageData($request->query());
+
+        return response()->json([
+            'departments' => $data['departments']->map(fn ($department) => [
+                'id' => (int) $department->getKey(),
+                'name' => (string) $department->name,
+            ])->values(),
+            'doctors' => $data['doctors']->map(fn ($doctor) => [
+                'id' => (int) $doctor->getKey(),
+                'name' => (string) ($doctor->staff?->name ?: ($doctor->staff?->full_name ?: 'Doctor #'.$doctor->getKey())),
+            ])->values(),
+            'dates' => $data['availableDates']->values(),
+            'slots' => $data['availableSlots']->map(fn (array $slot) => [
+                'start' => (string) $slot['start_time'],
+                'end' => (string) $slot['end_time'],
+            ])->values(),
+        ]);
+    }
+
     public function complete(GuestAppointmentOtpRequest $request): JsonResponse
     {
         $sessionHash = $this->guestSessionBindingHash($request);
@@ -272,11 +293,8 @@ class GuestAppointmentController extends Controller
                 ->with('error', 'The guest appointment could not be resumed.');
         }
 
-        $role = \App\Support\AdminDashboardAccess::activeRole($request->user());
-        $roleSlug = $role ? \App\Support\AdminDashboardAccess::slugFor($role) : 'patient';
-
         return redirect()
-            ->route('role.patient-bookings.create', ['roleSlug' => $roleSlug])
+            ->route('profile.edit', ['tab' => 'booking'])
             ->with('success', $result->message);
     }
 

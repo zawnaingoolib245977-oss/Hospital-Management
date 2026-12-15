@@ -154,7 +154,7 @@ class StaffWelcomeEmailTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_doctor_user_created_by_admin_can_login_with_email_temporary_password_before_verification(): void
+    public function test_doctor_user_created_by_admin_can_login_with_temporary_password_without_email_verification(): void
     {
         Notification::fake();
 
@@ -178,7 +178,7 @@ class StaffWelcomeEmailTest extends TestCase
         $temporaryPassword = session('temporary_password');
         $user = User::query()->where('email', 'linked-doctor@example.test')->firstOrFail();
 
-        $this->assertNull($user->email_verified_at);
+        $this->assertNotNull($user->email_verified_at);
         $this->assertTrue($user->must_change_password);
         $this->assertTrue(Hash::check($temporaryPassword, $user->password));
 
@@ -188,9 +188,23 @@ class StaffWelcomeEmailTest extends TestCase
             'email' => '  LINKED-DOCTOR@EXAMPLE.TEST  ',
             'password' => $temporaryPassword,
         ])
-            ->assertRedirect(route('verification.notice'));
+            ->assertRedirect(route('password.change.form'));
 
         $this->assertAuthenticatedAs($user);
-        Notification::assertSentTo($user, StaffWelcomeVerifyEmail::class);
+        Notification::assertSentTo($user, StaffWelcomeVerifyEmail::class, function (StaffWelcomeVerifyEmail $notification) use ($user): bool {
+            $mail = $notification->toMail($user);
+
+            return $mail->subject === 'Welcome to ZENVORA — Your Temporary Password'
+                && $mail->actionText === null;
+        });
+
+        $this->put(route('password.change.update'), [
+            'current_password' => $temporaryPassword,
+            'password' => 'Changed-Doctor-Password-123',
+            'password_confirmation' => 'Changed-Doctor-Password-123',
+        ])
+            ->assertRedirect(route('role.dashboard', [
+                'roleSlug' => AdminDashboardAccess::slugFor($this->doctorRole),
+            ]));
     }
 }

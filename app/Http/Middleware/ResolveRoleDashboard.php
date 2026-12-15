@@ -21,6 +21,10 @@ class ResolveRoleDashboard
 
         $role = $resolved['role'];
         $user = $request->user();
+        if (AdminDashboardAccess::isPatient($user)) {
+            abort(404);
+        }
+
         $availableRoles = AdminDashboardAccess::assignedRoles($user);
 
         if (! $availableRoles->contains('id', $role->getKey())) {

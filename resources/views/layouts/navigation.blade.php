@@ -4,13 +4,13 @@
     x-show="sidebarOpen"
     x-transition.opacity
     @click="sidebarOpen = false"
-    class="fixed inset-0 z-40 bg-[#07345F]/50 backdrop-blur-sm lg:hidden"
+    class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
     aria-hidden="true"
 ></div>
 
 <!-- Sidebar -->
 <aside
-    class="fixed inset-y-0 left-0 z-50 flex w-[250px] -translate-x-full flex-col bg-[#07345F] text-slate-300 transition-[width,transform] duration-200 lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-50 flex w-[250px] -translate-x-full flex-col bg-[#0e0e0e] text-neutral-300 transition-[width,transform] duration-200 lg:translate-x-0"
     :class="{
         'translate-x-0': sidebarOpen,
         '-translate-x-full': !sidebarOpen,
@@ -21,7 +21,7 @@
 
     <!-- Brand -->
     <div class="flex h-[76px] shrink-0 items-center gap-3 border-b border-white/10 px-5">
-        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#117D73] text-white shadow-lg">
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0e0e0e] shadow-lg">
             <x-icon name="heart-pulse" class="h-6 w-6" />
         </span>
 
@@ -29,7 +29,7 @@
             <p class="truncate text-base font-bold tracking-[0.12em] text-white">
                 ZENVORA
             </p>
-            <p class="truncate text-[9px] font-medium tracking-wider text-[#A9E0E3]">
+            <p class="truncate text-[9px] font-medium tracking-wider text-white/60">
                 INTELLIGENT HEALTHCARE
             </p>
         </div>
@@ -51,14 +51,14 @@
                     <select
                         id="active-role-switcher"
                         name="role_id"
-                        class="w-full rounded-lg border border-white/10 bg-white/10 px-3 py-2.5 text-sm text-white focus:border-[#A9E0E3] focus:outline-none focus:ring-2 focus:ring-[#A9E0E3]/20"
+                        class="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-sm text-white focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/10"
                         aria-label="Switch active role"
                         onchange="this.form.submit()"
                     >
                         @foreach ($availableRoles as $role)
                             <option
                                 value="{{ $role->id }}"
-                                class="bg-[#07345F] text-white"
+                                class="bg-[#0e0e0e] text-white"
                                 @selected(($activeRole ?? null)?->id === $role->id)
                             >
                                 {{ \Illuminate\Support\Str::headline($role->name) }}
@@ -117,29 +117,6 @@
                     ? ($roleSlugs[$activeRole->id] ?? null)
                     : null);
         @endphp
-
-        @if (($activeRole ?? null)?->name === 'Patient')
-            <p class="sidebar-label mt-8" :class="{ 'lg:hidden': sidebarCollapsed }">
-                Patient Services
-            </p>
-
-            <nav class="space-y-1" aria-label="Patient Services">
-                <a
-                    href="{{ route('role.patient-bookings.create', ['roleSlug' => $roleSlugParam]) }}"
-                    @click="sidebarOpen = false"
-                    @class([
-                        'sidebar-link',
-                        'sidebar-link-active' => request()->routeIs('role.patient-bookings.*')
-                    ])
-                    :title="sidebarCollapsed ? 'Book Appointment' : null"
-                >
-                    <x-icon name="calendar-plus" class="h-[18px] w-[18px] shrink-0" />
-                    <span :class="{ 'lg:hidden': sidebarCollapsed }">
-                        Book Appointment
-                    </span>
-                </a>
-            </nav>
-        @endif
 
         @if (
             auth()->user()->can('users.view')            
@@ -532,7 +509,7 @@
                     class="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/10"
                 >
             @else
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#117D73] text-sm font-bold text-white">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E5F5F3] text-sm font-bold text-[#0e0e0e]">
                     {{ strtoupper(substr(auth()->user()->name ?: auth()->user()->email, 0, 1)) }}
                 </span>
             @endif

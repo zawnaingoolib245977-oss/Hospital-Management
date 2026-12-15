@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
@@ -7,138 +6,79 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name', 'ZENVORA') }} - Account</title>
 
-    <script>
-        (function () {
-            const dark = localStorage.getItem('theme') === 'dark';
-            document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-            document.documentElement.classList.toggle('dark', dark);
-        }());
-    </script>
-
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="icon" type="image/png" href="{{ asset('rbac-logo.png') }}?v=1">
+    <style>
+        body { font-family: 'Inter Tight', system-ui, sans-serif; color: #0e0e0e; -webkit-font-smoothing: antialiased; }
+        .auth-bg {
+            background:
+                radial-gradient(60% 55% at 12% 30%, rgba(120,170,175,.55) 0%, transparent 65%),
+                radial-gradient(50% 50% at 90% 85%, rgba(205,160,160,.55) 0%, transparent 70%),
+                linear-gradient(135deg, #cdbfb9 0%, #d9b9b4 55%, #c9a9a7 100%);
+        }
+        .auth-photo { animation: slowZoom 18s ease-in-out infinite alternate; }
+        @keyframes slowZoom { from { transform: scale(1); } to { transform: scale(1.07); } }
+        .rise { opacity: 0; transform: translateY(22px); animation: rise .9s cubic-bezier(.2,.7,.2,1) forwards; }
+        @keyframes rise { to { opacity: 1; transform: none; } }
+        .word { display: inline-block; overflow: hidden; vertical-align: bottom; }
+        .word > span { display: inline-block; transform: translateY(110%); animation: wordUp 1s cubic-bezier(.2,.8,.2,1) forwards; }
+        @keyframes wordUp { to { transform: translateY(0); } }
+        .field { width: 100%; border: 1px solid #e1e1e1; border-radius: .75rem; padding: .9rem 1rem; font-size: 14px; background: #fff; outline: none; transition: border-color .25s ease, box-shadow .25s ease; }
+        .field:focus { border-color: #0e0e0e; box-shadow: 0 0 0 4px rgba(14,14,14,.06); }
+        .field.invalid { border-color: #dc2626; box-shadow: 0 0 0 4px rgba(220,38,38,.08); }
+        .btn-auth { transition: transform .3s ease, box-shadow .3s ease; }
+        .btn-auth:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -8px rgba(0,0,0,.35); }
+        .btn-auth:active { transform: translateY(0); }
+        .link-u { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .35s ease; }
+        .link-u:hover { background-size: 100% 1px; }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .rise, .word > span { opacity: 1 !important; transform: none !important; } }
+    </style>
 </head>
+<body class="bg-white">
+<main class="min-h-screen grid lg:grid-cols-2">
+    <aside class="auth-bg relative hidden lg:flex flex-col justify-between overflow-hidden p-10 text-white lg:sticky lg:top-0 lg:h-screen">
+        <img src="{{ asset('storage/hero/zenvora-hero-background.png') }}" alt="" class="auth-photo absolute inset-0 w-full h-full object-cover object-top" onerror="this.style.display='none'" />
+        <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/10"></div>
 
-<body class="min-h-screen bg-[#F7F9FA] font-sans text-[#24313A] antialiased">
+        <a href="{{ route('home') }}" class="relative z-10 text-lg font-medium tracking-tight w-fit uppercase">ZENVORA</a>
 
-    <button
-        type="button"
-        class="icon-button fixed right-5 top-5 z-50 border border-slate-200 bg-white shadow-sm"
-        x-data="{ dark: document.documentElement.dataset.theme === 'dark' }"
-        @click="dark = !dark; document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.classList.toggle('dark', dark); localStorage.setItem('theme', dark ? 'dark' : 'light')"
-        :aria-label="dark ? 'Switch to light theme' : 'Switch to dark theme'"
-    >
-        <x-icon name="sun" class="h-5 w-5" x-show="dark" />
-        <x-icon name="moon" class="h-5 w-5" x-show="!dark" />
-    </button>
+        <div class="relative z-10 max-w-[520px]">
+            {{ $brand ?? '' }}
+        </div>
+    </aside>
 
-    <main class="grid min-h-screen lg:grid-cols-[1.05fr_0.95fr]">
+    <section class="flex flex-col justify-center px-6 sm:px-12 py-12">
+        <a href="{{ route('home') }}" class="lg:hidden text-lg font-medium tracking-tight mb-10 uppercase">ZENVORA</a>
+        <div class="w-full max-w-[460px] mx-auto">
+            {{ $slot }}
+            <p class="rise mt-10 text-center text-[12px] text-neutral-500" style="animation-delay:.65s"><a href="{{ route('home') }}" class="link-u">&larr; Back to home</a></p>
+        </div>
+    </section>
+</main>
 
-        <!-- Branding Panel -->
-        <section class="relative hidden min-h-screen overflow-hidden bg-[#07345F] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-16">
-
-            <div class="pointer-events-none absolute -right-36 -top-32 h-[30rem] w-[30rem] rounded-full border border-white/10"></div>
-            <div class="pointer-events-none absolute -right-20 -top-16 h-[22rem] w-[22rem] rounded-full border border-white/10"></div>
-            <div class="pointer-events-none absolute -bottom-40 -left-32 h-[28rem] w-[28rem] rounded-full bg-[#117D73]/20 blur-3xl"></div>
-
-            <a href="{{ route('home') }}" class="relative z-10 inline-flex w-fit items-center gap-3">
-                <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#117D73] text-white shadow-lg shadow-black/10">
-                    <x-icon name="heart-pulse" class="h-6 w-6" />
-                </span>
-                <span>
-                    <span class="block text-lg font-bold tracking-[0.12em]">ZENVORA</span>
-                    <span class="block text-[10px] tracking-wide text-[#A9E0E3]">INTELLIGENT HEALTHCARE</span>
-                </span>
-            </a>
-
-            <div class="relative z-10 max-w-xl">
-                <span class="mb-5 inline-flex items-center gap-2 rounded-full border border-[#A9E0E3]/20 bg-white/5 px-4 py-2 text-xs font-semibold tracking-wider text-[#A9E0E3]">
-                    <span class="h-2 w-2 rounded-full bg-[#A9E0E3]"></span>
-                    INTELLIGENT HEALTHCARE
-                </span>
-
-                <h1 class="text-4xl font-bold leading-[1.2] tracking-tight xl:text-5xl">
-                    Better care.<br>
-                    Smarter healthcare.
-                </h1>
-
-                <p class="mt-6 max-w-md text-base leading-8 text-blue-100/75">
-                    A connected healthcare workspace designed to simplify hospital operations and support better patient care.
-                </p>
-
-                <div class="mt-10 flex items-center gap-4">
-                    <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 text-[#A9E0E3]">
-                        <x-icon name="shield-check" class="h-6 w-6" />
-                    </span>
-                    <div>
-                        <p class="text-sm font-semibold text-white">Secure healthcare workspace</p>
-                        <p class="mt-1 text-xs text-blue-100/60">Reliable access for authorized users</p>
-                    </div>
-                </div>
-            </div>
-
-            <p class="relative z-10 text-xs tracking-wide text-blue-100/50">
-                © {{ date('Y') }} ZENVORA. Intelligent Healthcare. Better Tomorrow.
-            </p>
-        </section>
-
-        <!-- Account Form -->
-        <section class="flex min-h-screen flex-col items-center justify-center px-5 py-12 sm:px-8">
-
-            <a href="{{ route('home') }}" class="mb-9 inline-flex items-center gap-3 lg:hidden">
-                <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#117D73] text-white">
-                    <x-icon name="heart-pulse" class="h-5 w-5" />
-                </span>
-                <span>
-                    <span class="block text-base font-bold tracking-[0.12em] text-[#07345F]">ZENVORA</span>
-                    <span class="block text-[9px] tracking-wide text-[#117D73]">INTELLIGENT HEALTHCARE</span>
-                </span>
-            </a>
-
-            <div class="w-full max-w-[27rem]">
-                {{ $slot }}
-            </div>
-
-            <p class="mt-9 text-center text-xs text-slate-400">
-                Secure access · ZENVORA Healthcare Management System
-            </p>
-        </section>
-    </main>
-
-    @if (config('services.recaptcha.site_key'))
-        <script src="https://www.google.com/recaptcha/api.js?render={{ config('services.recaptcha.site_key') }}"></script>
-        <script>
-            document.addEventListener('submit', async function (event) {
-                const form = event.target.closest('form[data-recaptcha-action]');
-                if (!form) return;
-
-                event.preventDefault();
-                const button = form.querySelector('[type="submit"]');
-
-                if (button) {
-                    button.disabled = true;
-                    button.setAttribute('aria-busy', 'true');
-                }
-
-                try {
-                    const token = await grecaptcha.execute('{{ config('services.recaptcha.site_key') }}', {
-                        action: form.dataset.recaptchaAction
-                    });
-
-                    const input = form.querySelector('[name="recaptcha_token"]');
-                    if (input) input.value = token;
-                    form.submit();
-                } catch (error) {
-                    if (button) {
-                        button.disabled = false;
-                        button.removeAttribute('aria-busy');
-                    }
-                    alert('Security verification could not start. Please try again.');
-                }
-            }, true);
-        </script>
-    @endif
+@if (config('services.recaptcha.site_key'))
+    <script src="https://www.google.com/recaptcha/api.js?render={{ config('services.recaptcha.site_key') }}"></script>
+    <script>
+        document.addEventListener('submit', async function (event) {
+            const form = event.target.closest('form[data-recaptcha-action]');
+            if (!form) return;
+            event.preventDefault();
+            const button = form.querySelector('[type="submit"]');
+            if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+            try {
+                const token = await grecaptcha.execute('{{ config('services.recaptcha.site_key') }}', { action: form.dataset.recaptchaAction });
+                const input = form.querySelector('[name="recaptcha_token"]');
+                if (input) input.value = token;
+                form.submit();
+            } catch (error) {
+                if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+                alert('Security verification could not start. Please try again.');
+            }
+        }, true);
+    </script>
+@endif
 </body>
 </html>

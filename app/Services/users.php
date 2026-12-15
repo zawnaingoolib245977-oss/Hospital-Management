@@ -141,6 +141,7 @@ class users extends common
 
             $user->forceFill([
                 'must_change_password' => User::roleRequiresTemporaryPasswordChange($role->name),
+                'email_verified_at' => $role->name === 'Doctor' ? now() : $user->email_verified_at,
             ])->save();
 
             if ($role->name !== 'Hospital Admin') {

@@ -26,6 +26,29 @@ class ProfileTest extends TestCase
         $response->assertOk();
     }
 
+    public function test_patient_profile_opens_the_profile_page(): void
+    {
+        $patientRole = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($patientRole);
+
+        $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('My profile')
+            ->assertSee(route('profile.edit'), false)
+            ->assertSee('profile-nav-pill', false)
+            ->assertSee('Booking Appointment')
+            ->assertSee('Overview')
+            ->assertSee('My Profile')
+            ->assertDontSee('profilePanelOpen');
+
+        $this->actingAs($user)
+            ->get(route('profile.edit', ['tab' => 'booking']))
+            ->assertOk()
+            ->assertSee("activeTab: 'booking'", false);
+    }
+
     public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();
