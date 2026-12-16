@@ -39,6 +39,18 @@
         @case('check-circle')
             <circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>
             @break
+        @case('pause-circle')
+            <circle cx="12" cy="12" r="10"/><path d="M10 8v8M14 8v8"/>
+            @break
+        @case('circle-alert')
+            <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+            @break
+        @case('triangle-alert')
+            <path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+            @break
+        @case('info')
+            <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+            @break
         @case('search')
             <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
             @break
@@ -47,6 +59,9 @@
             @break
         @case('arrow-up-right')
             <path d="M7 17 17 7M7 7h10v10"/>
+            @break
+        @case('eye')
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
             @break
         @case('more-horizontal')
             <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
@@ -108,6 +123,12 @@
             @break
         @case('file-heart')
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M12 18s-3-1.8-3-4a1.8 1.8 0 0 1 3-1.3A1.8 1.8 0 0 1 15 14c0 2.2-3 4-3 4Z"/>
+            @break
+        @case('receipt-text')
+            <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1Z"/><path d="M8 8h8M8 12h8M8 16h5"/>
+            @break
+        @case('wallet-cards')
+            <rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 14h3"/><path d="M16 14h1"/>
             @break
         @case('panels-top-left')
             <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/>

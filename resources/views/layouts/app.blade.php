@@ -53,7 +53,7 @@
                     </button>
 
                     <div class="min-w-0 flex-1">
-                        <nav aria-label="Breadcrumb" class="hidden text-xs font-medium text-slate-500 sm:block">
+                        <nav aria-label="Breadcrumb" class="hidden text-md font-medium text-slate-500 sm:block">
                             @if ($activeRole ?? false)
                                 <a href="{{ route('role.dashboard', ['roleSlug' => $roleSlugs[$activeRole->id]]) }}" class="hover:text-[#0e0e0e]">
                                     {{ \Illuminate\Support\Str::headline($activeRole->name) }}
@@ -68,28 +68,10 @@
                             <span class="text-[#0e0e0e]">@yield('title', 'Dashboard')</span>
                         </nav>
 
-                        <div class="flex items-center gap-3">
-                            @hasSection('title')
-                                <h1 class="truncate text-base font-medium tracking-tight text-[#0e0e0e] sm:text-lg">
-                                    @yield('title')
-                                </h1>
-                            @elseif(isset($header))
-                                <div class="truncate text-base font-medium tracking-tight text-[#0e0e0e] sm:text-lg">
-                                    {{ $header }}
-                                </div>
-                            @else
-                                <h1 class="truncate text-base font-medium tracking-tight text-[#0e0e0e] sm:text-lg">Dashboard</h1>
-                            @endif
-
-                            @hasSection('description')
-                                <span class="hidden h-4 border-l border-slate-200 sm:block"></span>
-                                <p class="hidden truncate text-sm text-slate-500 md:block">@yield('description')</p>
-                            @endif
-                        </div>
                     </div>
 
                     <!-- Theme Toggle -->
-                    <button
+                    <!-- <button
                         type="button"
                         class="icon-button"
                         x-data="{ dark: document.documentElement.dataset.theme === 'dark' }"
@@ -98,7 +80,7 @@
                     >
                         <x-icon name="sun" class="h-5 w-5" x-show="dark" />
                         <x-icon name="moon" class="h-5 w-5" x-show="!dark" />
-                    </button>
+                    </button> -->
 
                     <!-- Profile Menu -->
                     <div class="relative">
@@ -153,22 +135,10 @@
                 </div>
             </header>
 
+            @include('components.flash-notification')
+
             <!-- Main Content -->
             <main id="main-content" class="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-
-                @if (session('success'))
-                    <div role="status" class="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                        <x-icon name="check-circle" class="mt-0.5 h-5 w-5 shrink-0" />
-                        <p>{{ session('success') }}</p>
-                    </div>
-                @endif
-
-                @if (session('error'))
-                    <div role="alert" class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-                        {{ session('error') }}
-                    </div>
-                @endif
-
                 @yield('content')
 
             </main>

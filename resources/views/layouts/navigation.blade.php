@@ -20,11 +20,7 @@
 >
 
     <!-- Brand -->
-    <div class="flex h-[76px] shrink-0 items-center gap-3 border-b border-white/10 px-5">
-        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0e0e0e] shadow-lg">
-            <x-icon name="heart-pulse" class="h-6 w-6" />
-        </span>
-
+    <div class="flex h-[76px] shrink-0 items-center border-b border-white/10 px-5" :class="{ 'lg:justify-center lg:px-0': sidebarCollapsed }">
         <div class="min-w-0" :class="{ 'lg:hidden': sidebarCollapsed }">
             <p class="truncate text-base font-bold tracking-[0.12em] text-white">
                 ZENVORA
@@ -33,10 +29,11 @@
                 INTELLIGENT HEALTHCARE
             </p>
         </div>
+        <span class="hidden text-base font-bold tracking-[0.12em] text-white" :class="{ 'lg:block': sidebarCollapsed }" aria-label="ZENVORA">Z</span>
     </div>
 
     <!-- Navigation Content -->
-    <div class="flex-1 overflow-y-auto px-3 py-5">
+    <div class="sidebar-scroll flex-1 overflow-y-auto px-3 py-5">
 
         <!-- Active Role Switcher -->
         @if (isset($availableRoles) && $availableRoles->count() > 1)
@@ -280,11 +277,32 @@
 
                 <!-- 9. Medical Records -->
                 @can('medical-records.view')
-                    <a href="#" @click.prevent="sidebarOpen = false"
-                       class="sidebar-link cursor-not-allowed opacity-60"
+                    <a href="{{ route('role.medical-records.index', ['roleSlug' => $roleSlugParam]) }}"
+                       @click="sidebarOpen = false"
+                       @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.medical-records.*')])
                        :title="sidebarCollapsed ? 'Medical Records' : null">
                         <x-icon name="file-heart" class="h-[18px] w-[18px] shrink-0" />
                         <span :class="{ 'lg:hidden': sidebarCollapsed }">Medical Records</span>
+                    </a>
+                @endcan
+
+                @can('invoices.view')
+                    <a href="{{ route('role.invoices.index', ['roleSlug' => $roleSlugParam]) }}"
+                       @click="sidebarOpen = false"
+                       @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.invoices.*')])
+                       :title="sidebarCollapsed ? 'Invoices' : null">
+                        <x-icon name="receipt-text" class="h-[18px] w-[18px] shrink-0" />
+                        <span :class="{ 'lg:hidden': sidebarCollapsed }">Invoices</span>
+                    </a>
+                @endcan
+
+                @can('payments.view')
+                    <a href="{{ route('role.payments.index', ['roleSlug' => $roleSlugParam]) }}"
+                       @click="sidebarOpen = false"
+                       @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.payments.*')])
+                       :title="sidebarCollapsed ? 'Payments' : null">
+                        <x-icon name="wallet-cards" class="h-[18px] w-[18px] shrink-0" />
+                        <span :class="{ 'lg:hidden': sidebarCollapsed }">Payments</span>
                     </a>
                 @endcan
 
@@ -498,31 +516,5 @@
         </nav>
     </div>
 
-    <!-- Sidebar User -->
-    <div class="shrink-0 border-t border-white/10 p-3">
-        <div class="flex items-center gap-3 rounded-xl px-2 py-2">
-
-            @if (auth()->user()->profileImage())
-                <img
-                    src="{{ route('profile.image', ['user' => auth()->user()]) }}"
-                    alt=""
-                    class="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/10"
-                >
-            @else
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E5F5F3] text-sm font-bold text-[#0e0e0e]">
-                    {{ strtoupper(substr(auth()->user()->name ?: auth()->user()->email, 0, 1)) }}
-                </span>
-            @endif
-
-            <div class="min-w-0 flex-1" :class="{ 'lg:hidden': sidebarCollapsed }">
-                <p class="truncate text-sm font-semibold text-white">
-                    {{ auth()->user()->name }}
-                </p>
-
-                <p class="truncate text-xs text-blue-100/60">
-                    {{ auth()->user()->email }}
-                </p>
-            </div>
-        </div>
-    </div>
+    
 </aside>

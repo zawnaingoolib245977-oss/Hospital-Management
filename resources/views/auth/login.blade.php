@@ -50,22 +50,22 @@
             <x-input-error :messages="$errors->get('password')" class="mt-1.5" />
         </label>
 
-        <label class="rise flex items-center gap-2.5 text-[13px] cursor-pointer select-none" style="animation-delay:.42s">
+        <!-- <label class="rise flex items-center gap-2.5 text-[13px] cursor-pointer select-none" style="animation-delay:.42s">
             <input id="remember_me" type="checkbox" name="remember" @checked(old('remember')) class="w-4 h-4 rounded border-neutral-300 accent-black" />
             <span>Keep me signed in</span>
-        </label>
+        </label> -->
 
         <button type="submit" class="rise btn-auth w-full bg-[#0e0e0e] text-white text-[11px] font-medium uppercase tracking-wide rounded-full py-4" style="animation-delay:.5s">Log in</button>
         <x-input-error :messages="$errors->get('recaptcha_token')" class="mt-1" />
     </form>
 
-    <div class="rise my-6 flex items-center gap-3" style="animation-delay:.56s">
+    <!-- <div class="rise my-6 flex items-center gap-3" style="animation-delay:.56s">
         <span class="h-px flex-1 bg-neutral-200"></span>
         <span class="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-400">or continue with</span>
         <span class="h-px flex-1 bg-neutral-200"></span>
-    </div>
+    </div> -->
 
-    <div class="rise grid grid-cols-2 gap-3" style="animation-delay:.6s">
+    <!-- <div class="rise grid grid-cols-2 gap-3" style="animation-delay:.6s">
         <a href="{{ route('google') }}" class="inline-flex min-h-[3rem] items-center justify-center gap-2 rounded-full border border-neutral-200 bg-white px-3 text-[13px] font-medium text-neutral-800 transition hover:border-neutral-400 hover:bg-neutral-50">
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
                 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
@@ -81,5 +81,5 @@
             </svg>
             <span>GitHub</span>
         </a>
-    </div>
+    </div> -->
 </x-guest-layout>

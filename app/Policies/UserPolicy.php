@@ -6,6 +6,12 @@ use App\Models\User;
 
 class UserPolicy
 {
+    public function recoverStaffAccount(User $actor): bool
+    {
+        return $actor->hasRole('Hospital Admin')
+            || \App\Support\AdminDashboardAccess::isSuperAdmin($actor);
+    }
+
     public function viewAny(User $actor): bool
     {
         return $actor->can('users.view')
@@ -30,7 +36,7 @@ class UserPolicy
         return $actor->is($user)
             ? false
             : (($actor->can('users.update') || $actor->can('manage users'))
-                && $this->canManageAccessOf($actor, $user));
+                && $this->canManageAccount($actor, $user));
     }
 
     public function updateOwnProfile(User $actor, User $user): bool
@@ -40,28 +46,21 @@ class UserPolicy
 
     public function delete(User $actor, User $user): bool
     {
-        return $actor->is($user)
-            ? false
-            : (($actor->can('users.manage-status') || $actor->can('manage users'))
-                && $this->canManageAccessOf($actor, $user));
-    }
-
-    public function resetTemporaryPassword(User $actor, User $user): bool
-    {
         if ($actor->is($user)) {
-            return false;
+            return ! $actor->isHospitalStaffAccount();
         }
 
-        if ($actor->can('manage users')
-            || $actor->hasRole('Hospital Admin')
-            || \App\Support\AdminDashboardAccess::isSuperAdmin($actor)
-        ) {
-            return true;
-        }
-
-        return $actor->can('users.update')
+        return ($actor->can('users.manage-status') || $actor->can('manage users'))
             && $this->canManageAccessOf($actor, $user);
     }
+
+    public function manageStatus(User $actor, User $user): bool
+    {
+        return ! $actor->is($user)
+            && ($actor->can('users.manage-status') || $actor->can('manage users'))
+            && $this->canManageAccount($actor, $user);
+    }
+
 
     private function canManageAccessOf(User $actor, User $user): bool
     {
@@ -69,5 +68,29 @@ class UserPolicy
             $user->getAllPermissions()->modelKeys(),
             $actor->getAllPermissions()->modelKeys()
         ) === [];
+    }
+
+    private function canManageAccount(User $actor, User $user): bool
+    {
+        if ($actor->hasRole('Hospital Admin')) {
+            return $user->isHospitalStaffAccount()
+                && ! $user->isPatientAccount()
+                && ! $user->hasAnyRole([
+                    'super-admin',
+                    'user-administrator',
+                    'role-administrator',
+                    'permission-administrator',
+                ])
+                && ! $user->hasAnyPermission([
+                    'manage users',
+                    'manage roles',
+                    'manage permissions',
+                    'manage master data',
+                    'manage system permissions',
+                ])
+                && ! \App\Support\AdminDashboardAccess::isSuperAdmin($user);
+        }
+
+        return $this->canManageAccessOf($actor, $user);
     }
 }

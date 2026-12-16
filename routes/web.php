@@ -13,13 +13,16 @@ use App\Http\Controllers\Web\DoctorProfileController;
 use App\Http\Controllers\Web\DoctorScheduleController;
 use App\Http\Controllers\Web\GuestAppointmentController;
 use App\Http\Controllers\Web\GuestStaffReviewController;
+use App\Http\Controllers\Web\InvoiceController;
 use App\Http\Controllers\Web\MasterDataCategoryController;
 use App\Http\Controllers\Web\MasterDataItemController;
+use App\Http\Controllers\Web\MedicalRecordController;
 use App\Http\Controllers\Web\MedicineBatchController;
 use App\Http\Controllers\Web\MedicineController;
 use App\Http\Controllers\Web\MessageController;
 use App\Http\Controllers\Web\PatientController;
 use App\Http\Controllers\Web\PatientVisitController;
+use App\Http\Controllers\Web\PaymentManagementController;
 use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PermissionController;
 use App\Http\Controllers\Web\PrescriptionController;
@@ -33,6 +36,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'home')->name('home');
 Route::view('/about', 'public.about')->name('about');
+Route::get('/doctors/{doctor}/profile-image', [DoctorProfileController::class, 'publicImage'])
+    ->name('public.doctors.image');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'can:access-admin-dashboard', 'password.changed'])
@@ -110,6 +115,12 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
         Route::prefix('users')
             ->name('users.')
             ->group(function () {
+                Route::get('/recover-account', [UserController::class, 'recoverAccountForm'])
+                    ->name('recover-account');
+
+                Route::post('/recover-account', [UserController::class, 'recoverAccount'])
+                    ->name('recover-account.store');
+
                 Route::get('/', [UserController::class, 'index'])
                     ->middleware('can:users.view')
                     ->name('index');
@@ -138,8 +149,13 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
                     ->middleware('can:users.manage-status')
                     ->name('destroy');
 
-                Route::post('/{user}/reset-temporary-password', [UserController::class, 'resetTemporaryPassword'])
-                    ->name('reset-temporary-password');
+                Route::patch('/{user}/activate', [UserController::class, 'activate'])
+                    ->middleware('can:users.manage-status')
+                    ->name('activate');
+
+                Route::patch('/{user}/deactivate', [UserController::class, 'deactivate'])
+                    ->middleware('can:users.manage-status')
+                    ->name('deactivate');
             });
 
         Route::prefix('roles')
@@ -265,6 +281,33 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
                 Route::put('/{patient}', [PatientController::class, 'update'])
                     ->middleware('can:patients.update')
                     ->name('update');
+            });
+
+        Route::get('/medical-records', [MedicalRecordController::class, 'listing'])
+            ->name('medical-records.index');
+
+        Route::prefix('invoices')->name('invoices.')->group(function () {
+            Route::get('/', [InvoiceController::class, 'listing'])->middleware('can:invoices.view')->name('index');
+            Route::get('/create', [InvoiceController::class, 'createInvoicePage'])->middleware('can:invoices.create')->name('create');
+            Route::post('/', [InvoiceController::class, 'storeInvoice'])->middleware('can:invoices.create')->name('store');
+            Route::get('/{invoice}', [InvoiceController::class, 'showInvoice'])->middleware('can:invoices.view')->name('show');
+        });
+
+        Route::prefix('payments')->name('payments.')->group(function () {
+            Route::get('/', [PaymentManagementController::class, 'listing'])->middleware('can:payments.view')->name('index');
+            Route::get('/create', [PaymentManagementController::class, 'createPaymentPage'])->middleware('can:payments.create')->name('create');
+            Route::post('/', [PaymentManagementController::class, 'recordPayment'])->middleware('can:payments.create')->name('store');
+            Route::get('/{payment}', [PaymentManagementController::class, 'showPayment'])->middleware('can:payments.view')->name('show');
+            Route::patch('/{payment}/verify', [PaymentManagementController::class, 'verifyPayment'])->middleware('can:payments.verify')->name('verify');
+        });
+
+        Route::prefix('patients/{patient}/medical-record')
+            ->name('medical-records.')
+            ->group(function () {
+                Route::get('/', [MedicalRecordController::class, 'showRecord'])->name('show');
+                Route::get('/create', [MedicalRecordController::class, 'create'])->name('create');
+                Route::get('/edit', [MedicalRecordController::class, 'edit'])->name('edit');
+                Route::put('/', [MedicalRecordController::class, 'save'])->name('store');
             });
 
         Route::prefix('appointments')

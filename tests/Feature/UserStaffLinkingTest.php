@@ -119,7 +119,7 @@ class UserStaffLinkingTest extends TestCase
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
-        $this->assertFalse(User::query()->where('email', 'hospital-admin-two@example.test')->firstOrFail()->must_change_password);
+        $this->assertTrue(User::query()->where('email', 'hospital-admin-two@example.test')->firstOrFail()->must_change_password);
     }
 
     public function test_staff_role_mismatch_and_duplicate_link_are_rejected(): void

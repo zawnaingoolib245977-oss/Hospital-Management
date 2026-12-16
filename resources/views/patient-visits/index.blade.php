@@ -13,24 +13,26 @@
 @endphp
 
 <div class="space-y-6">
-    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <h2 class="text-lg font-bold text-slate-900">Patient Queue</h2>
-        <p class="mt-1 text-sm text-slate-600">Review patient visits for {{ $selectedVisitDate ?: $todayDate }}.</p>
-    </div>
+    @unless ($isDoctorScoped)
+        <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
+            <h2 class="text-lg font-bold text-slate-900">Patient Queue</h2>
+            <p class="mt-1 text-sm text-slate-600">Review patient visits for {{ $selectedVisitDate ?: $todayDate }}.</p>
+        </div>
 
-    <section class="grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Today's queue summary">
-        @foreach (['total' => 'Total', 'waiting' => 'Waiting', 'in_consultation' => 'In Consultation', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $key => $label)
-            <article class="surface-card p-4">
-                <p class="text-sm text-slate-500">{{ $label }}</p>
-                <p class="mt-1 text-2xl font-bold text-[#07345F]">{{ $queueSummary[$key] ?? 0 }}</p>
-            </article>
-        @endforeach
-    </section>
+        <section class="grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Today's queue summary">
+            @foreach (['total' => 'Total', 'waiting' => 'Waiting', 'in_consultation' => 'In Consultation', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $key => $label)
+                <article class="surface-card p-4">
+                    <p class="text-sm text-slate-500">{{ $label }}</p>
+                    <p class="mt-1 text-2xl font-bold text-[#07345F]">{{ $queueSummary[$key] ?? 0 }}</p>
+                </article>
+            @endforeach
+        </section>
+    @endunless
 
-    <form method="GET" action="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="surface-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <input type="search" name="search" value="{{ $search }}" class="input-control" placeholder="Search patient or visit code" aria-label="Search patient or visit code">
-        <input type="date" name="visit_date" value="{{ $selectedVisitDate }}" class="input-control" aria-label="Visit date">
-        <select name="status" class="input-control" aria-label="Visit status">
+    <form method="GET" action="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="{{ $isDoctorScoped ? 'surface-card flex flex-wrap items-center gap-3 p-4' : 'surface-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4' }}">
+        <input type="search" name="search" value="{{ $search }}" class="input-control {{ $isDoctorScoped ? 'min-w-0 flex-1 basis-56' : '' }}" placeholder="Search patient or visit code" aria-label="Search patient or visit code">
+        <input type="date" name="visit_date" value="{{ $selectedVisitDate }}" class="input-control {{ $isDoctorScoped ? 'w-full sm:w-auto sm:min-w-[11rem]' : '' }}" aria-label="Visit date">
+        <select name="status" class="input-control {{ $isDoctorScoped ? 'w-full sm:w-auto sm:min-w-[12rem]' : '' }}" aria-label="Visit status">
             <option value="">All statuses</option>
             @foreach ($visitStatuses as $status)
                 <option value="{{ $status->key }}" @selected($selectedStatus === $status->key)>{{ $status->label ?: $status->value }}</option>
@@ -46,9 +48,9 @@
                 @endforeach
             </select>
         @endunless
-        <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
-            <button type="submit" class="btn-primary">Apply Filters</button>
-            <a href="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="btn-secondary">Clear</a>
+        <div class="{{ $isDoctorScoped ? 'flex flex-wrap items-center gap-2 sm:ml-auto' : 'flex gap-2 sm:col-span-2 lg:col-span-4' }}">
+            <button type="submit" class="btn-primary whitespace-nowrap">Apply Filters</button>
+            <a href="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
     </form>
 

@@ -16,9 +16,12 @@
         #siteNav {
             transition: transform .5s cubic-bezier(.2,.7,.2,1), background .3s, box-shadow .3s;
         }
-        #siteNav.scrolled .nav-pill {
-            background: rgba(255,255,255,.9);
-            box-shadow: 0 10px 30px -15px rgba(0,0,0,.35);
+        #siteNav .nav-pill {
+            background: rgba(255,255,255,.68);
+            border-color: rgba(255,255,255,.55);
+            box-shadow: 0 8px 32px rgba(0,0,0,.14);
+            -webkit-backdrop-filter: blur(18px);
+            backdrop-filter: blur(18px);
         }
         #siteNav.hide {
             transform: translateY(-130%);

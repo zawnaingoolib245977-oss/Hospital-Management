@@ -58,6 +58,15 @@ html[data-theme="dark"] {
 }
 
 @layer components {
+    .sidebar-scroll {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    .sidebar-scroll::-webkit-scrollbar {
+        display: none;
+    }
+
     .sidebar-label {
         @apply mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em];
         color: #8FA8B1;
@@ -84,6 +93,12 @@ html[data-theme="dark"] {
         @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2;
         color: #737373;
         --tw-ring-color: #0e0e0e;
+    }
+
+    .icon-button > svg,
+    table td button > svg {
+        width: 1.25rem;
+        height: 1.25rem;
     }
 
     .icon-button:hover {

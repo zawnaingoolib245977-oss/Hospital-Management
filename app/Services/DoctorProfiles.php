@@ -11,10 +11,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use App\Models\MasterDataItem;
 use App\Models\Role;
+use App\Models\Country;
 
 class DoctorProfiles extends Common
 {
-    public function __construct(protected DoctorProfileInterface $doctorProfile)
+    public function __construct(protected DoctorProfileInterface $doctorProfile, protected Staffs $staffs)
     {
         parent::__construct($doctorProfile);
     }
@@ -57,6 +58,7 @@ class DoctorProfiles extends Common
 
         return [
             'departments' => Department::query()->active()->orderBy('name')->get(['id', 'name']),
+            'countries' => Country::query()->orderBy('name')->get(['id', 'name']),
             'staffOptions' => Staff::query()
                 ->with('user')
                 ->orderBy('employee_code')
@@ -71,7 +73,7 @@ class DoctorProfiles extends Common
     public function findById(int $id)
     {
         return $this->doctorProfile->query()
-            ->with(['staff.user', 'staff.department', 'staff.employmentStatusOption'])
+            ->with(['staff.user', 'staff.department', 'staff.employmentStatusOption', 'staff.residentialAddress.country'])
             ->findOrFail($id);
     }
 
@@ -87,6 +89,12 @@ class DoctorProfiles extends Common
                 ->whereKey((int) $data['staff_id'])
                 ->update(['role_id' => $doctorRole->getKey()]);
 
+            $addressData = array_intersect_key($data, array_flip(['address_line_1', 'address_line_2', 'country_id']));
+            unset($data['address_line_1'], $data['address_line_2'], $data['country_id']);
+            $staff = Staff::query()->findOrFail((int) $data['staff_id']);
+            if (filled($addressData['address_line_1'] ?? null)) {
+                $this->staffs->createResidentialAddress($staff, $addressData);
+            }
             $doctor = parent::create($data);
 
             return $doctor instanceof DoctorProfile
@@ -95,6 +103,7 @@ class DoctorProfiles extends Common
         }
 
         return DB::transaction(function () use ($data): DoctorProfile {
+            $addressData = array_intersect_key($data, array_flip(['address_line_1', 'address_line_2', 'country_id']));
             $doctorRole = Role::query()
                 ->where('guard_name', 'web')
                 ->where('name', 'Doctor')
@@ -104,7 +113,7 @@ class DoctorProfiles extends Common
                 'user_id' => null,
                 'role_id' => $doctorRole->getKey(),
                 'full_name' => $data['full_name'],
-                'employee_code' => $data['employee_code'],
+                'employee_code' => $this->staffs->nextEmployeeCode(),
                 'department_id' => $data['department_id'] ?? null,
                 'phone' => $data['phone'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
@@ -112,6 +121,7 @@ class DoctorProfiles extends Common
                 'hire_date' => $data['hire_date'] ?? null,
                 'employment_status_option_id' => $data['employment_status_option_id'] ?? null,
             ]);
+            $this->staffs->createResidentialAddress($staff, $addressData);
 
             $doctor = $this->doctorProfile->create([
                 'staff_id' => $staff->getKey(),
@@ -140,7 +150,6 @@ class DoctorProfiles extends Common
 
             $staff->update([
                 'full_name' => $data['full_name'],
-                'employee_code' => $data['employee_code'],
                 'role_id' => $doctorRole->getKey(),
                 'gender_option_id' => $data['gender_option_id'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
@@ -149,6 +158,10 @@ class DoctorProfiles extends Common
                 'employment_status_option_id' => $data['employment_status_option_id'] ?? null,
                 'hire_date' => $data['hire_date'] ?? null,
             ]);
+
+            if (filled($data['address_line_1'] ?? null)) {
+                $this->staffs->updateResidentialAddress($staff, $data);
+            }
 
             $doctor->update([
                 'license_number' => $data['license_number'],
@@ -161,6 +174,7 @@ class DoctorProfiles extends Common
                 'staff.user',
                 'staff.department',
                 'staff.employmentStatusOption',
+                'staff.residentialAddress.country',
             ]);
         });
     }

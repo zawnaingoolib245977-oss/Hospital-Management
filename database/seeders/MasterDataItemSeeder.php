@@ -40,6 +40,13 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'refunded', 'value' => 'Refunded', 'label' => 'Refunded'],
             ],
 
+            'invoice-status' => [
+                ['key' => 'unpaid', 'value' => 'Unpaid', 'label' => 'Unpaid'],
+                ['key' => 'pending_verification', 'value' => 'Pending Verification', 'label' => 'Pending Verification'],
+                ['key' => 'paid', 'value' => 'Paid', 'label' => 'Paid'],
+                ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
+            ],
+
             'payment-method' => [
                 ['key' => 'cash', 'value' => 'Cash', 'label' => 'Cash'],
                 ['key' => 'card', 'value' => 'Credit / Debit Card', 'label' => 'Card'],
@@ -71,6 +78,17 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'female', 'value' => 'Female', 'label' => 'Female'],
                 ['key' => 'other', 'value' => 'Other', 'label' => 'Other'],
                 ['key' => 'prefer-not-to-say', 'value' => 'Prefer not to say', 'label' => 'Prefer not to say'],
+            ],
+
+            'blood-group' => [
+                ['key' => 'a-positive', 'value' => 'A+', 'label' => 'A+'],
+                ['key' => 'a-negative', 'value' => 'A-', 'label' => 'A-'],
+                ['key' => 'b-positive', 'value' => 'B+', 'label' => 'B+'],
+                ['key' => 'b-negative', 'value' => 'B-', 'label' => 'B-'],
+                ['key' => 'ab-positive', 'value' => 'AB+', 'label' => 'AB+'],
+                ['key' => 'ab-negative', 'value' => 'AB-', 'label' => 'AB-'],
+                ['key' => 'o-positive', 'value' => 'O+', 'label' => 'O+'],
+                ['key' => 'o-negative', 'value' => 'O-', 'label' => 'O-'],
             ],
 
             'yes-no' => [

@@ -3,7 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Department;
+use App\Models\Address;
+use App\Models\Country;
 use App\Models\DoctorProfile;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
@@ -88,6 +92,7 @@ class DoctorProfileEditTest extends TestCase
             ->assertSee($updateUrl, false)
             ->assertSee('Dr. Target Doctor')
             ->assertSee('DOC-202')
+            ->assertDontSee('name="employee_code"', false)
             ->assertSee('LIC-202')
             ->assertSee('Cardiology')
             ->assertSee('MBBS, MD')
@@ -140,6 +145,7 @@ class DoctorProfileEditTest extends TestCase
             ->assertSee('LIC-202')
             ->assertSee('Cardiology')
             ->assertSee('MBBS, MD')
+            ->assertSee('Not provided')
             ->assertDontSee('Dr. First Doctor')
             ->assertDontSee('LIC-101');
 
@@ -226,11 +232,237 @@ class DoctorProfileEditTest extends TestCase
         $doctor->refresh()->load('staff');
 
         $this->assertSame('Dr. After Update', $doctor->staff->full_name);
-        $this->assertSame('DOC-404-UPDATED', $doctor->staff->employee_code);
+        $this->assertSame('DOC-404', $doctor->staff->employee_code);
         $this->assertSame('LIC-404-UPDATED', $doctor->license_number);
         $this->assertSame('Pediatrics', $doctor->specialization);
         $this->assertSame('MBBS, DCH', $doctor->qualification);
         $this->assertSame('175.50', $doctor->consultation_fee);
+    }
+
+    public function test_doctor_edit_updates_the_shared_staff_address_and_preserves_address_history(): void
+    {
+        $country = Country::create(['iso2' => 'MM', 'iso3' => 'MMR', 'name' => 'Myanmar']);
+        $doctor = $this->createDoctor([
+            'full_name' => 'Dr Address Update',
+            'employee_code' => 'DOC-ADDRESS-UPDATE',
+            'license_number' => 'LIC-ADDRESS-UPDATE',
+        ]);
+        $staff = $doctor->staff;
+        $oldAddress = app(\App\Services\Staffs::class)->createResidentialAddress($staff, [
+            'address_line_1' => 'Old Doctor Road',
+            'address_line_2' => 'Unit 1',
+            'country_id' => $country->id,
+        ]);
+        $editUrl = $this->roleRoute('role.doctors.edit', 'hospital-admin', ['doctor' => $doctor->id]);
+
+        $this->actingAs($this->admin)
+            ->get($editUrl)
+            ->assertOk()
+            ->assertSee('name="address_line_1"', false)
+            ->assertSee('value="Old Doctor Road"', false)
+            ->assertSee('value="'.$country->id.'"', false);
+
+        $payload = [
+            'full_name' => 'Dr Address Update',
+            'employee_code' => 'DOC-ADDRESS-UPDATE',
+            'department_id' => $this->department->id,
+            'license_number' => 'LIC-ADDRESS-UPDATE',
+            'consultation_fee' => 100,
+            'address_line_1' => 'New Doctor Avenue',
+            'address_line_2' => 'Suite 8',
+            'country_id' => $country->id,
+        ];
+
+        $this->actingAs($this->admin)
+            ->put($this->roleRoute('role.doctors.update', 'hospital-admin', ['doctor' => $doctor->id]), $payload)
+            ->assertRedirect($this->roleRoute('role.doctors.index', 'hospital-admin'))
+            ->assertSessionHasNoErrors();
+
+        $staff->refresh()->load('residentialAddress.country');
+        $this->assertNotSame($oldAddress->id, $staff->residential_address_id);
+        $this->assertSame('New Doctor Avenue', $staff->residentialAddress->address_line_1);
+        $this->assertSame($country->id, $staff->residentialAddress->country_id);
+        $this->assertDatabaseHas('addresses', ['id' => $oldAddress->id, 'address_line_1' => 'Old Doctor Road']);
+        $this->assertSame(2, Address::query()->where('addressable_type', Staff::class)->where('addressable_id', $staff->id)->count());
+
+        $this->actingAs($this->admin)
+            ->put($this->roleRoute('role.doctors.update', 'hospital-admin', ['doctor' => $doctor->id]), $payload)
+            ->assertSessionHasNoErrors();
+        $this->assertSame(2, Address::query()->where('addressable_type', Staff::class)->where('addressable_id', $staff->id)->count());
+
+        $adminRole = Role::query()->where('name', 'Hospital Admin')->firstOrFail();
+        $adminRole->givePermissionTo([
+            Permission::firstOrCreate(['name' => 'staff.view', 'guard_name' => 'web']),
+            Permission::firstOrCreate(['name' => 'staff.update', 'guard_name' => 'web']),
+            Permission::firstOrCreate(['name' => 'staff.manage-status', 'guard_name' => 'web']),
+        ]);
+        $statusCategory = MasterDataCategory::firstOrCreate([
+            'key' => 'status',
+            'name' => 'Status',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $activeStatus = MasterDataItem::firstOrCreate([
+            'master_data_category_id' => $statusCategory->id,
+            'key' => 'active',
+        ], [
+            'value' => 'Active',
+            'label' => 'Active',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->put($this->roleRoute('role.staff.update', 'hospital-admin', ['staff' => $staff->id]), [
+                'full_name' => $staff->full_name,
+                'department_id' => $this->department->id,
+                'employment_status_option_id' => $activeStatus->id,
+                'address_line_1' => 'Changed in Staff Management',
+                'address_line_2' => 'Floor 2',
+                'country_id' => $country->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $staff->refresh();
+        $this->assertSame('Changed in Staff Management', $staff->residentialAddress->address_line_1);
+        $this->assertSame(3, Address::query()->where('addressable_type', Staff::class)->where('addressable_id', $staff->id)->count());
+
+        $this->actingAs($this->admin)
+            ->get($this->roleRoute('role.doctors.show', 'hospital-admin', ['doctor' => $doctor->id]))
+            ->assertOk()
+            ->assertSee('Changed in Staff Management');
+
+        $this->actingAs($this->admin)
+            ->get($this->roleRoute('role.staff.show', 'hospital-admin', ['staff' => $staff->id]))
+            ->assertOk()
+            ->assertSee('Changed in Staff Management');
+    }
+
+    public function test_doctor_creation_accepts_optional_staff_linked_address(): void
+    {
+        $country = Country::create(['iso2' => 'MM', 'iso3' => 'MMR', 'name' => 'Myanmar']);
+        $this->actingAs($this->admin)
+            ->get($this->roleRoute('role.doctors.create', 'hospital-admin'))
+            ->assertOk()
+            ->assertSee('name="address_line_1"', false)
+            ->assertDontSee('name="employee_code"', false)
+            ->assertSee('Generated automatically when the Doctor record is created.')
+            ->assertSee('value="'.$country->id.'"', false);
+
+        $this->actingAs($this->admin)
+            ->post($this->roleRoute('role.doctors.store', 'hospital-admin'), [
+                'full_name' => 'Dr Address',
+                'license_number' => 'LIC-ADDRESS',
+                'consultation_fee' => 150,
+                'address_line_1' => '22 Doctor Lane',
+                'address_line_2' => 'Suite 4',
+                'country_id' => $country->id,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $staff = Staff::query()->where('full_name', 'Dr Address')->firstOrFail();
+        $this->assertNotNull($staff->residential_address_id);
+        $this->assertSame('22 Doctor Lane', $staff->residentialAddress->address_line_1);
+        $this->assertSame($country->id, $staff->residentialAddress->country_id);
+        $this->assertSame(Staff::class, $staff->residentialAddress->addressable_type);
+        $this->assertSame($staff->id, $staff->residentialAddress->addressable_id);
+    }
+
+    public function test_doctor_creation_does_not_require_an_address(): void
+    {
+        $this->actingAs($this->admin)
+            ->post($this->roleRoute('role.doctors.store', 'hospital-admin'), [
+                'full_name' => 'Dr No Address',
+                'license_number' => 'LIC-NO-ADDRESS',
+                'consultation_fee' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(Staff::query()->where('full_name', 'Dr No Address')->firstOrFail()->residential_address_id);
+    }
+
+    public function test_staff_and_doctor_creation_use_one_shared_employee_code_sequence(): void
+    {
+        $nurseRole = Role::firstOrCreate(['name' => 'Nurse', 'guard_name' => 'web']);
+        $nurse = app(\App\Services\Staffs::class)->create([
+            'full_name' => 'Sequential Nurse',
+            'employee_code' => 'MANUAL-CODE-IGNORED',
+            'role_id' => $nurseRole->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post($this->roleRoute('role.doctors.store', 'hospital-admin'), [
+                'full_name' => 'Sequential Doctor',
+                'employee_code' => 'MANUAL-DOCTOR-CODE',
+                'license_number' => 'LIC-SEQUENTIAL-DOCTOR',
+                'consultation_fee' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $doctorStaff = Staff::query()->where('full_name', 'Sequential Doctor')->firstOrFail();
+        $this->assertSame('EMP-0001', $nurse->employee_code);
+        $this->assertSame('EMP-0002', $doctorStaff->employee_code);
+        $this->assertSame(8, strlen($nurse->employee_code));
+        $this->assertSame(8, strlen($doctorStaff->employee_code));
+        $this->assertSame(2, Staff::query()->whereIn('employee_code', ['EMP-0001', 'EMP-0002'])->count());
+    }
+
+    public function test_doctor_profile_shows_staff_address_read_only_and_blocks_address_mutations(): void
+    {
+        $doctorRole = Role::query()->where('name', 'Doctor')->firstOrFail();
+        $doctorUser = User::factory()->create();
+        $doctorUser->assignRole($doctorRole);
+        $country = Country::create(['iso2' => 'MM', 'iso3' => 'MMR', 'name' => 'Myanmar']);
+        $staff = Staff::create([
+            'user_id' => $doctorUser->id,
+            'role_id' => $doctorRole->id,
+            'full_name' => $doctorUser->name,
+            'employee_code' => 'DOC-PROFILE-ADDRESS',
+        ]);
+        $address = new Address(['address_line_1' => '55 Staff Street', 'country_id' => $country->id]);
+        $address->addressable()->associate($staff);
+        $address->save();
+        $staff->forceFill(['residential_address_id' => $address->id])->save();
+        DoctorProfile::create(['staff_id' => $staff->id, 'license_number' => 'LIC-PROFILE-ADDRESS', 'consultation_fee' => 100]);
+
+        $slug = \App\Support\AdminDashboardAccess::slugFor($doctorRole);
+        $this->actingAs($doctorUser)
+            ->get(route('role.profile', ['roleSlug' => $slug]))
+            ->assertOk()
+            ->assertSee('55 Staff Street')
+            ->assertSee('Myanmar')
+            ->assertSee('Staff address')
+            ->assertDontSee('Add address')
+            ->assertDontSee(route('addresses.store'), false);
+
+        $this->actingAs($doctorUser)
+            ->post(route('addresses.store'), [
+                'country_id' => $country->id,
+                'address_line_1' => 'Unauthorized address',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($doctorUser)
+            ->get(route('addresses.create'))
+            ->assertForbidden();
+
+        $this->actingAs($doctorUser)
+            ->put(route('addresses.update', $address), [
+                'country_id' => $country->id,
+                'address_line_1' => 'Attempted edit',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($doctorUser)
+            ->delete(route('addresses.destroy', $address))
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('addresses', ['address_line_1' => 'Unauthorized address']);
+        $this->assertDatabaseHas('addresses', ['id' => $address->id, 'address_line_1' => '55 Staff Street']);
     }
 
     private function createDoctor(array $overrides = []): DoctorProfile

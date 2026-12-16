@@ -4,10 +4,6 @@
 
 @section('content')
 <div class="space-y-5">
-    <div>
-        <h1 class="text-2xl font-bold text-slate-900">Guest Appointment Requests</h1>
-        <p class="mt-1 text-sm text-slate-600">OTP-verified requests awaiting hospital review.</p>
-    </div>
 
     <form method="GET" class="flex gap-2">
         <input name="search" value="{{ request('search') }}" placeholder="Search guest name or reason" class="w-full rounded-lg border-slate-300">
@@ -27,7 +23,7 @@
                     <td class="px-4 py-3">{{ $pending->doctorProfile?->staff?->full_name ?? '—' }}</td>
                     <td class="px-4 py-3">{{ $pending->appointment_date->format('Y-m-d') }} {{ $pending->start_time }}–{{ $pending->end_time }}</td>
                     <td class="px-4 py-3">{{ $pending->match_status }}</td>
-                    <td class="px-4 py-3 text-right"><a href="{{ route('role.guest-pending-bookings.show', ['roleSlug' => request()->route('roleSlug'), 'pending' => $pending->id]) }}" class="text-blue-700">Review</a></td>
+                    <td class="px-4 py-3 text-right"><a href="{{ route('role.guest-pending-bookings.show', ['roleSlug' => request()->route('roleSlug'), 'pending' => $pending->id]) }}" class="icon-button" aria-label="Review request from {{ $pending->submitted_full_name }}" title="View request"><x-icon name="eye" class="h-4 w-4" /></a></td>
                 </tr>
             @empty
                 <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No pending guest requests.</td></tr>

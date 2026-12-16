@@ -34,10 +34,10 @@
 
 <div id="bookingModal" class="fixed inset-0 z-[100] hidden" role="dialog" aria-modal="true" aria-labelledby="bookingTitle">
     <div class="bk-backdrop absolute inset-0 bg-black/50 backdrop-blur-sm"></div>
-    <div class="absolute inset-0 overflow-y-auto">
-        <div class="min-h-full flex items-end sm:items-center justify-center sm:p-6">
-            <div class="bk-panel relative w-full max-w-[1000px] bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden grid lg:grid-cols-[320px_1fr] shadow-2xl">
-                <aside class="bk-aside hidden lg:flex flex-col justify-between p-8 text-white">
+    <div class="absolute inset-0 flex items-center justify-center overflow-hidden p-0 sm:p-6">
+        <div class="h-full w-full flex items-center justify-center">
+            <div class="bk-panel relative h-full max-h-[900px] w-full max-w-[1000px] bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden grid grid-rows-[minmax(0,1fr)] lg:grid-cols-[320px_1fr] shadow-2xl">
+                <aside class="bk-aside hidden min-h-0 lg:flex flex-col justify-between p-8 text-white">
                     <div>
                         <span class="text-lg font-medium tracking-tight">ZENVORA</span>
                         <h3 class="mt-10 text-[28px] font-medium tracking-tight leading-[1.05]">Book as a guest.<br />No account needed.</h3>
@@ -52,11 +52,11 @@
                     <p class="text-[11px] text-white/60">Need help? Contact our front desk.</p>
                 </aside>
 
-                <div class="relative p-6 sm:p-8 lg:p-10 max-h-[92vh] sm:max-h-none overflow-y-auto">
-                    <button type="button" id="bookingClose" class="absolute top-4 right-4 w-10 h-10 rounded-full grid place-items-center text-neutral-500 hover:bg-neutral-100 hover:rotate-90 transition duration-300" aria-label="Close">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
-                    </button>
+                <button type="button" id="bookingClose" class="absolute right-4 top-4 z-20 grid h-10 w-10 place-items-center rounded-full text-neutral-500 transition duration-300 hover:bg-neutral-100 hover:rotate-90" aria-label="Close">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
 
+                <div class="relative min-h-0 overflow-y-auto overscroll-contain p-6 sm:p-8 lg:p-10">
                     <div id="bookingFormWrap">
                         <p class="text-xs uppercase tracking-wide text-neutral-500 mb-2">Guest booking</p>
                         <h2 id="bookingTitle" class="text-2xl md:text-[30px] font-medium tracking-tight">Book an appointment</h2>

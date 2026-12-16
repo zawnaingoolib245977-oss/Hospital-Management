@@ -12,25 +12,39 @@
 
 @section('content')
 @php
-    $activeTab = in_array(request()->query('tab'), ['overview', 'booking', 'profile'], true)
+    $profileOnlyRole = ($roleDashboard ?? false)
+        && in_array(($activeRole ?? null)?->name, ['Doctor', 'Receptionist'], true);
+    $activeTab = $profileOnlyRole
+        ? 'profile'
+        : (in_array(request()->query('tab'), ['overview', 'booking', 'profile', 'medical-records'], true)
         ? request()->query('tab')
-        : 'overview';
+        : 'overview');
 @endphp
-<section class="mx-auto max-w-5xl px-4 pb-10 pt-28 sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
-    <div class="mb-7">
-        <p class="text-sm font-medium text-indigo-600">Account settings</p>
-        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900">My profile</h1>
-        <p class="mt-2 text-sm text-slate-500">View and update your personal information and security settings.</p>
-    </div>
+<section class="mx-auto max-w-5xl px-4 pb-10 {{ ($activeRole ?? null)?->name === 'Doctor' ? 'pt-2 sm:pt-4' : 'pt-28' }} sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
+    @unless(($activeRole ?? null)?->name === 'Doctor')
+        <div class="mb-7">
+            <p class="text-sm font-medium text-indigo-600">Account settings</p>
+            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900">My profile</h1>
+            <p class="mt-2 text-sm text-slate-500">View and update your personal information and security settings.</p>
+        </div>
+    @endunless
 
     <div class="mb-6 flex flex-wrap gap-2 rounded-full border border-neutral-200 bg-white p-1.5 text-[12px]">
+        @unless($profileOnlyRole)
         <button type="button" x-on:click="activeTab = 'overview'" :class="activeTab === 'overview' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Overview</button>
         <button type="button" x-on:click="activeTab = 'booking'" :class="activeTab === 'booking' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Booking Appointment</button>
+        @endunless
         <button type="button" x-on:click="activeTab = 'profile'" :class="activeTab === 'profile' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">My Profile</button>
+        @unless($profileOnlyRole)
+        <button type="button" x-on:click="activeTab = 'medical-records'" :class="activeTab === 'medical-records' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Medical Records</button>
+        @endunless
     </div>
 
+    @unless($profileOnlyRole)
     @include('profile.partials.overview-tab')
     @include('profile.partials.booking-tab')
+    @include('profile.partials.medical-records-tab')
+    @endunless
 
     <div x-cloak x-show="activeTab === 'profile'" x-transition.opacity>
     @if (session('status') === 'profile-image-updated')
@@ -100,6 +114,19 @@
     </div>
 
 
+    @if (($activeRole ?? null)?->name === 'Doctor')
+        <section class="surface-card mb-6 p-5 sm:p-6">
+            <h2 class="text-base font-semibold text-slate-900">Staff address</h2>
+            <p class="mt-1 text-sm text-slate-500">This address is managed by Hospital Administration.</p>
+            @if ($staffAddress)
+                <p class="mt-4 text-sm leading-6 text-slate-700">
+                    {{ collect([$staffAddress->address_line_1, $staffAddress->address_line_2, $staffAddress->country?->name])->filter()->implode(', ') }}
+                </p>
+            @else
+                <p class="mt-4 text-sm text-slate-500">No staff address has been added.</p>
+            @endif
+        </section>
+    @else
     {{-- Saved addresses --}}
     <section class="surface-card mb-6 p-5 sm:p-6"
              x-data="{ addressFormOpen: {{ (old('_address_form') || request()->filled('edit_address')) ? 'true' : 'false' }} }">
@@ -217,12 +244,13 @@
         </div>
 
     </section>
+    @endif
 
     <div class="space-y-5">
         <section class="surface-card p-5 sm:p-6">
             @include('profile.partials.update-profile-information-form', ['user' => $user])
         </section>
-        <section class="surface-card p-5 sm:p-6">
+        {{-- <section class="surface-card p-5 sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <p class="text-sm font-semibold text-slate-900">Two-factor authentication</p>
@@ -234,13 +262,15 @@
                     {{ $user->two_factor_enabled ? 'Manage 2FA' : 'Set up 2FA' }}
                 </a>
             </div>
-        </section>
+        </section> --}}
         <section class="surface-card p-5 sm:p-6">
             @include('profile.partials.update-password-form')
         </section>
-        <section class="surface-card border-rose-200 p-5 sm:p-6">
-            @include('profile.partials.delete-user-form')
-        </section>
+        @can('delete', $user)
+            <section class="surface-card border-rose-200 p-5 sm:p-6">
+                @include('profile.partials.delete-user-form')
+            </section>
+        @endcan
     </div>
     </div>
 </section>

@@ -32,15 +32,12 @@ class DoctorProfilesRequest extends FormRequest
         if ($isCreate) {
             return array_merge($rules, [
                 'full_name' => ['required', 'string', 'max:255'],
-                'employee_code' => [
-                    'required',
-                    'string',
-                    'max:50',
-                    Rule::unique('staff', 'employee_code'),
-                ],
                 'gender_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
                 'date_of_birth' => ['nullable', 'date'],
                 'phone' => ['nullable', 'string', 'max:30'],
+                'address_line_1' => ['nullable', 'string', 'max:255'],
+                'address_line_2' => ['nullable', 'string', 'max:255'],
+                'country_id' => ['nullable', 'required_with:address_line_1', 'integer', 'exists:countries,id'],
                 'email' => ['nullable', 'email', 'max:255'],
                 'department_id' => ['nullable', 'integer', 'exists:departments,id'],
                 'employment_status_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
@@ -48,23 +45,14 @@ class DoctorProfilesRequest extends FormRequest
             ]);
         }
 
-        $doctor = $this->route('doctor');
-        $profile = $doctor instanceof \App\Models\DoctorProfile
-            ? $doctor
-            : \App\Models\DoctorProfile::query()->find($doctor);
-        $staffId = $profile?->staff_id;
-
         return array_merge($rules, [
             'full_name' => ['required', 'string', 'max:255'],
-            'employee_code' => [
-                'required',
-                'string',
-                'max:50',
-                Rule::unique('staff', 'employee_code')->ignore($staffId),
-            ],
             'gender_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
             'date_of_birth' => ['nullable', 'date'],
             'phone' => ['nullable', 'string', 'max:30'],
+            'address_line_1' => ['nullable', 'string', 'max:255'],
+            'address_line_2' => ['nullable', 'string', 'max:255'],
+            'country_id' => ['nullable', 'required_with:address_line_1', 'integer', 'exists:countries,id'],
             'email' => ['nullable', 'email', 'max:255'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'employment_status_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],

@@ -14,6 +14,7 @@ use App\Models\Township;
 use App\Support\AdminDashboardAccess;
 use App\Services\Appointment\PatientAccountService;
 use App\Services\Appointment\PatientBookingService;
+use App\Services\MedicalRecords;
 use App\Traits\HasMedia;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +38,7 @@ class ProfileController extends Controller
     public function edit(
         Request $request,
         PatientAccountService $patientAccounts,
+        MedicalRecords $medicalRecords,
     ): View|RedirectResponse
     {
         $this->authorize('view', $request->user());
@@ -47,7 +49,7 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
-        $user->loadMissing(['roles', 'media']);
+        $user->loadMissing(['roles', 'media', 'staff.residentialAddress.country']);
 
         $addresses = $user->addresses()
             ->with(['country', 'state', 'district', 'township', 'ward'])
@@ -66,6 +68,8 @@ class ProfileController extends Controller
         $townshipId = old('township_id', $address->township_id);
         $resolution = $patientAccounts->resolveForBooking($user);
         $patient = $resolution->resolved ? $resolution->patient : null;
+        $patientMedicalRecord = $patient ? $medicalRecords->forPatient($patient) : null;
+        $patientMedicalHistory = $patient ? $medicalRecords->completedHistoryForPatient($patient) : collect();
         $upcomingAppointments = $patient
             ? $patient->appointments()
                 ->with(['doctorProfile.staff.user', 'statusOption'])
@@ -79,6 +83,7 @@ class ProfileController extends Controller
         return view('profile.edit', [
             'user' => $user,
             'addresses' => $addresses,
+            'staffAddress' => $user->staff?->residentialAddress,
             'countries' => Country::query()->orderBy('name')->get(),
             'locationOptions' => [
                 'state_id' => $countryId
@@ -98,6 +103,8 @@ class ProfileController extends Controller
             'roleDashboard' => $request->routeIs('role.profile'),
             'canPatientBook' => $patient !== null,
             'patient' => $patient,
+            'patientMedicalRecord' => $patientMedicalRecord,
+            'patientMedicalHistory' => $patientMedicalHistory,
             'patientTotalCount' => $patient ? $patient->appointments()->count() : 0,
             'patientUpcomingCount' => $patient
                 ? $patient->appointments()->whereDate('appointment_date', '>=', now()->toDateString())->count()
@@ -183,7 +190,7 @@ class ProfileController extends Controller
         }
 
         $user = $request->user();
-        $this->authorize('update', $user);
+        $this->authorize('updateOwnProfile', $user);
 
         $validated = $request->validate([
             'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
@@ -201,7 +208,7 @@ class ProfileController extends Controller
         }
 
         $user = $request->user();
-        $this->authorize('update', $user);
+        $this->authorize('updateOwnProfile', $user);
 
         $this->deleteMedia($user);
 

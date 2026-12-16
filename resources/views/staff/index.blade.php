@@ -5,26 +5,40 @@
 
 @section('content')
 <div class="space-y-6">
-    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-4">
-                <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
-                    <x-icon name="users-round" class="h-6 w-6" />
-                </span>
-                <div>
-                    <h2 class="text-lg font-bold text-slate-900">Staff Management</h2>
-                    <p class="mt-1 text-sm text-slate-600">Manage hospital staff, their roles and department assignments.</p>
-                </div>
-            </div>
+    <div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
+
+        {{-- Organic Curves Background Decoration --}}
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            {{-- Upper-right curves --}}
+            <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80"
+                 viewBox="0 0 520 420"
+                 fill="none"
+                 preserveAspectRatio="xMidYMid slice">
+                <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#DCEBFA"/>
+                <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#DDF0EB" opacity="0.85"/>
+                <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#EAF3FA"/>
+            </svg>
+
+            {{-- Lower-left curves --}}
+            <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75"
+                 viewBox="0 0 470 350"
+                 fill="none"
+                 preserveAspectRatio="xMidYMid slice">
+                <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E0EDF9"/>
+                <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#DDF0EB" opacity="0.85"/>
+            </svg>
+        </div>
+
+        <div class="relative z-10 space-y-4">
             @can('staff.create')
                 @if (Route::has('role.staff.create'))
-                    <a href="{{ route('role.staff.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
-                        <x-icon name="plus" class="h-4 w-4" /> Add New Staff
-                    </a>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <a href="{{ route('role.staff.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary ml-auto inline-flex items-center gap-2 whitespace-nowrap">
+                            <x-icon name="plus" class="h-4 w-4" /> Add New Staff
+                        </a>
+                    </div>
                 @endif
             @endcan
-        </div>
-    </div>
 
         {{-- Statistics --}}
     <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -74,6 +88,8 @@
                     <x-icon name="building-2" class="h-5 w-5" />
                 </span>
             </div>
+        </div>
+    </div>
         </div>
     </div>
 

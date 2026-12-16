@@ -1,6 +1,7 @@
 <!-- CTA -->
 <section class="relative min-h-[420px] md:min-h-[500px] overflow-hidden bg-[#07345F]">
-    <img src="{{ asset('storage/hero/zenvora-hero-background.png') }}" alt="" class="cta-parallax absolute inset-0 w-full h-[120%] object-cover object-center opacity-45" onerror="this.style.display='none'" />
+    <img src="{{ asset('image/ctabackground.jpeg') }}" 
+    alt="" class="cta-parallax absolute inset-0 w-full h-[120%] object-cover object-center opacity-45" onerror="this.style.display='none'" />
     <div class="absolute inset-0 bg-gradient-to-r from-[#07345F]/85 via-[#07345F]/55 to-[#07345F]/20"></div>
     <div class="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/45 to-transparent"></div>
 

@@ -12,40 +12,42 @@
 @endphp
 
 <div class="space-y-6">
-    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-4">
-                <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
-                    <x-icon name="users" class="h-6 w-6" />
-                </span>
-                <div>
-                    <h2 class="text-lg font-bold text-slate-900">Patient Management</h2>
-                    <p class="mt-1 text-sm text-slate-600">Manage patient records and contact information.</p>
+    @unless(($activeRole ?? null)?->name === 'Doctor')
+        <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
+                        <x-icon name="users" class="h-6 w-6" />
+                    </span>
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Patient Management</h2>
+                        <p class="mt-1 text-sm text-slate-600">Manage patient records and contact information.</p>
+                    </div>
                 </div>
+
+                @can('patients.create')
+                    <a href="{{ route('role.patients.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
+                        <x-icon name="plus" class="h-4 w-4" /> Add Patient
+                    </a>
+                @endcan
             </div>
+        </div>
 
-            @can('patients.create')
-                <a href="{{ route('role.patients.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
-                    <x-icon name="plus" class="h-4 w-4" /> Add Patient
-                </a>
-            @endcan
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div class="surface-card p-5">
+                <p class="text-sm font-medium text-slate-500">Total Patients</p>
+                <p class="mt-2 text-3xl font-bold text-slate-900">{{ $totalPatients ?? 0 }}</p>
+            </div>
+            <div class="surface-card p-5">
+                <p class="text-sm font-medium text-slate-500">Linked Accounts</p>
+                <p class="mt-2 text-3xl font-bold text-sky-600">{{ $linkedPatients ?? 0 }}</p>
+            </div>
+            <div class="surface-card p-5">
+                <p class="text-sm font-medium text-slate-500">Guest Records</p>
+                <p class="mt-2 text-3xl font-bold text-amber-600">{{ $guestPatients ?? 0 }}</p>
+            </div>
         </div>
-    </div>
-
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div class="surface-card p-5">
-            <p class="text-sm font-medium text-slate-500">Total Patients</p>
-            <p class="mt-2 text-3xl font-bold text-slate-900">{{ $totalPatients ?? 0 }}</p>
-        </div>
-        <div class="surface-card p-5">
-            <p class="text-sm font-medium text-slate-500">Linked Accounts</p>
-            <p class="mt-2 text-3xl font-bold text-sky-600">{{ $linkedPatients ?? 0 }}</p>
-        </div>
-        <div class="surface-card p-5">
-            <p class="text-sm font-medium text-slate-500">Guest Records</p>
-            <p class="mt-2 text-3xl font-bold text-amber-600">{{ $guestPatients ?? 0 }}</p>
-        </div>
-    </div>
+    @endunless
 
     <form method="GET" action="{{ route('role.patients.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
         <div class="relative min-w-0 flex-1">

@@ -26,6 +26,11 @@
                 <h2 class="text-lg font-semibold text-slate-900">{{ $patient->full_name }}</h2>
                 <p class="mt-1 font-mono text-sm text-slate-500">{{ $patient->patient_code }}</p>
             </div>
+            @can('view', [\App\Models\PatientMedicalRecord::class, $patient])
+                <a href="{{ route('role.medical-records.show', ['roleSlug' => request()->route('roleSlug'), 'patient' => $patient->id]) }}" class="btn-secondary ml-auto">
+                    <x-icon name="file-heart" class="mr-2 h-4 w-4" />Medical Record
+                </a>
+            @endcan
         </div>
 
         <div class="grid gap-6 pt-5 sm:grid-cols-2">

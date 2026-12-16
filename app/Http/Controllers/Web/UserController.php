@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -52,6 +53,19 @@ class UserController extends Controller
             'filters' => $filters,
         ];
 
+        if (! $request->ajax()) {
+            $viewData['stats'] = [
+                'total' => User::query()->count(),
+                'active' => User::query()->where('is_active', true)->count(),
+                'inactive' => User::query()->where('is_active', false)->count(),
+                'staff' => User::query()
+                    ->whereHas('roles', fn ($query) => $query
+                        ->where('guard_name', 'web')
+                        ->whereIn('name', self::HOSPITAL_ROLES))
+                    ->count(),
+            ];
+        }
+
         return $request->ajax()
             ? response()->view('users.partials.results', $viewData)
             : view('users.index', $viewData);
@@ -84,6 +98,38 @@ class UserController extends Controller
             ->with('temporary_password', $result['temporary_password']);
     }
 
+    public function recoverAccountForm(): View
+    {
+        $this->authorize('recoverStaffAccount', User::class);
+
+        return view('users.recover-account', [
+            'staffAccounts' => $this->userService->recoverableStaffAccounts(),
+        ]);
+    }
+
+    public function recoverAccount(Request $request): RedirectResponse
+    {
+        $this->authorize('recoverStaffAccount', User::class);
+
+        $staffId = (int) $request->input('staff_id');
+        $linkedUserId = Staff::query()->whereKey($staffId)->value('user_id');
+        $validated = $request->validate([
+            'staff_id' => ['required', 'integer', Rule::exists('staff', 'id')->whereNotNull('user_id')],
+            'email' => [
+                'required', 'string', 'lowercase', 'email', 'max:255',
+                Rule::unique('users', 'email')->ignore($linkedUserId),
+            ],
+        ]);
+        $validated['email'] = Str::lower(trim($validated['email']));
+
+        $result = $this->userService->recoverStaffAccount((int) $validated['staff_id'], $validated['email']);
+
+        return redirect()
+            ->route('role.users.recover-account')
+            ->with('success', 'Staff account recovered. A welcome email was sent to the updated address.')
+            ->with('temporary_password', $result['temporary_password']);
+    }
+
     public function show(string $roleSlug, User $user): View
     {
         $this->authorize('view', $user);
@@ -97,8 +143,10 @@ class UserController extends Controller
     {
         $this->authorize('update', $user);
 
+        $user = $this->userService->loadForAdministration($user)->loadMissing('staff.role');
+
         return view('users.edit', [
-            'user' => $this->userService->loadForAdministration($user),
+            'user' => $user,
             'roles' => $this->assignableRoles(),
         ]);
     }
@@ -128,17 +176,35 @@ class UserController extends Controller
             ->with('success', 'User deleted.');
     }
 
-    public function resetTemporaryPassword(string $roleSlug, User $user): RedirectResponse
+    public function activate(string $roleSlug, User $user): RedirectResponse
     {
-        $this->authorize('resetTemporaryPassword', $user);
+        $this->authorize('manageStatus', $user);
+        if (! $user->is_active) {
+            $user->forceFill(['is_active' => true])->save();
+            $message = 'User account activated successfully.';
+        } else {
+            $message = 'User account is already active.';
+        }
 
-        $result = $this->userService->resetTemporaryPassword($user);
-
-        return redirect()
-            ->route('role.users.show', ['roleSlug' => $roleSlug, 'user' => $user])
-            ->with('success', 'Temporary password reset successfully.')
-            ->with('temporary_password', $result['temporary_password']);
+        return redirect()->route('role.users.index', ['roleSlug' => $roleSlug])
+            ->with('success', $message);
     }
+
+    public function deactivate(string $roleSlug, User $user): RedirectResponse
+    {
+        $this->authorize('manageStatus', $user);
+        if ($user->is_active) {
+            $user->forceFill(['is_active' => false])->save();
+            $message = 'User account deactivated successfully.';
+        } else {
+            $message = 'User account is already inactive.';
+        }
+
+        return redirect()->route('role.users.index', ['roleSlug' => $roleSlug])
+            ->with('success', $message);
+    }
+
+
 
     /**
      * Return only roles the current administrator is allowed to assign.

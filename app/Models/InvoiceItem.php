@@ -9,6 +9,7 @@ class InvoiceItem extends BaseModel
     protected $fillable = [
         'invoice_id',
         'service_id',
+        'consultation_id',
         'dispensing_item_id',
         'item_description',
         'quantity',
@@ -25,6 +26,10 @@ class InvoiceItem extends BaseModel
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);
+    }
+    public function consultation(): BelongsTo
+    {
+        return $this->belongsTo(Consultation::class);
     }
     public function dispensingItem(): BelongsTo
     {

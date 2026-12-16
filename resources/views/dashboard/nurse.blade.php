@@ -41,10 +41,12 @@
                                 <td class="px-5 py-4 text-sm">{{ $visit->statusOption?->label ?: $visit->statusOption?->value ?: '—' }}</td>
                                 <td class="px-5 py-4 text-sm">{{ $visit->checked_in_at?->format('g:i A') ?: '—' }}</td>
                                 <td class="px-5 py-4 text-right">
-                                    <a href="{{ route('role.patient-visits.vitals.show', ['roleSlug' => request()->route('roleSlug'), 'patientVisit' => $visit->id]) }}" class="btn-secondary whitespace-nowrap">
+                                    <a href="{{ route('role.patient-visits.vitals.show', ['roleSlug' => request()->route('roleSlug'), 'patientVisit' => $visit->id]) }}" class="btn-secondary inline-flex items-center justify-center gap-2 whitespace-nowrap">
                                         @if ($visit->statusOption?->key === 'completed')
+                                            <x-icon name="eye" class="h-4 w-4" />
                                             View Vitals
                                         @elseif ($visit->consultation?->vitals_recorded_at)
+                                            <x-icon name="eye" class="h-4 w-4" />
                                             View / Update
                                         @else
                                             Record Vitals

@@ -18,7 +18,16 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     private const TEMPORARY_PASSWORD_ROLES = [
-        'Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist',
+        'Hospital Admin', 'Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist',
+    ];
+
+    private const HOSPITAL_STAFF_ROLES = [
+        'Hospital Admin',
+        'Doctor',
+        'Nurse',
+        'Receptionist',
+        'Accountant',
+        'Pharmacist',
     ];
 
     protected string $guard_name = 'web';
@@ -114,8 +123,17 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function temporaryPasswordChangeAppliesToAccount(): bool
     {
-        return ! $this->hasRole('Hospital Admin')
-            && $this->hasAnyRole(self::TEMPORARY_PASSWORD_ROLES);
+        return $this->hasAnyRole(self::TEMPORARY_PASSWORD_ROLES);
+    }
+
+    public function isHospitalStaffAccount(): bool
+    {
+        return $this->hasAnyRole(self::HOSPITAL_STAFF_ROLES);
+    }
+
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->isHospitalStaffAccount() || $this->email_verified_at !== null;
     }
 
     public function requiresTemporaryPasswordChange(): bool
@@ -136,6 +154,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function patientRecord(): HasOne
     {
         return $this->hasOne(Patient::class, 'user_id');
+    }
+
+    public function staff(): HasOne
+    {
+        return $this->hasOne(Staff::class, 'user_id');
     }
 
     public function isPatientAccount(): bool

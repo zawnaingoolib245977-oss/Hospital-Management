@@ -6,7 +6,7 @@
 
     @php
         $featuredDoctors = \App\Models\DoctorProfile::query()
-            ->with(['staff.user', 'staff.department', 'staff.employmentStatusOption'])
+            ->with(['staff.user.media', 'staff.department', 'staff.employmentStatusOption'])
             ->whereHas('staff.employmentStatusOption', fn ($query) => $query->where('key', 'active'))
             ->latest('id')
             ->get();
@@ -26,10 +26,15 @@
                 $doctorName = $doctor->staff?->user?->name ?: ($doctor->staff?->full_name ?: 'Doctor');
                 $deptName = $doctor->staff?->department?->name ?: 'General';
                 $specialization = $doctor->specialization ?: 'Healthcare Professional';
+                $profileImage = $doctor->staff?->user?->profileImage();
             @endphp
             <article class="doc-card reveal" data-dept="{{ $deptName }}" data-department-id="{{ $doctor->staff?->department_id }}" data-doctor-id="{{ $doctor->id }}" data-delay="{{ ($i % 4) + 1 }}">
                 <div class="doc-photo relative aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100">
-                    <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#E5F5F3] to-[#EEF6FF] text-4xl font-light text-[#07345F]">{{ strtoupper(substr($doctorName, 0, 1)) }}</div>
+                    @if ($profileImage)
+                        <img src="{{ route('public.doctors.image', ['doctor' => $doctor->id]) }}" alt="{{ $doctorName }}" class="absolute inset-0 h-full w-full object-cover">
+                    @else
+                        <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#E5F5F3] to-[#EEF6FF] text-4xl font-light text-[#07345F]">{{ strtoupper(substr($doctorName, 0, 1)) }}</div>
+                    @endif
                     <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[10px] font-medium">{{ $deptName }}</span>
                     <a href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" data-book class="doc-book absolute left-3 right-3 bottom-3 bg-[#0e0e0e] text-white text-[11px] uppercase tracking-wide font-medium rounded-full py-3 text-center">Book with {{ explode(' ', $doctorName)[0] }}</a>
                 </div>

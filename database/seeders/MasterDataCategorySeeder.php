@@ -35,6 +35,12 @@ class MasterDataCategorySeeder extends Seeder
                 'sort_order' => 4,
             ],
             [
+                'key' => 'invoice-status',
+                'name' => 'Invoice Status',
+                'description' => 'Statuses used to manage hospital invoices.',
+                'sort_order' => 14,
+            ],
+            [
                 'key' => 'shipping-status',
                 'name' => 'Shipping Status',
                 'description' => 'Shipment and delivery statuses.',
@@ -51,6 +57,12 @@ class MasterDataCategorySeeder extends Seeder
                 'name' => 'Gender',
                 'description' => 'General gender options where required.',
                 'sort_order' => 7,
+            ],
+            [
+                'key' => 'blood-group',
+                'name' => 'Blood Group',
+                'description' => 'Blood group options for patient medical records.',
+                'sort_order' => 13,
             ],
             [
                 'key' => 'yes-no',

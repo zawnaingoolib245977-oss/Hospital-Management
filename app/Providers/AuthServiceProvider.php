@@ -15,7 +15,10 @@ use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Organization;
 use App\Models\Patient;
+use App\Models\PatientMedicalRecord;
 use App\Models\PatientVisit;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Prescription;
 use App\Models\Role;
@@ -34,7 +37,10 @@ use App\Policies\MedicineBatchPolicy;
 use App\Policies\MedicinePolicy;
 use App\Policies\OrganizationPolicy;
 use App\Policies\PatientPolicy;
+use App\Policies\PatientMedicalRecordPolicy;
 use App\Policies\PatientVisitPolicy;
+use App\Policies\InvoicePolicy;
+use App\Policies\PaymentPolicy;
 use App\Policies\PermissionPolicy;
 use App\Policies\PrescriptionPolicy;
 use App\Policies\RolePolicy;
@@ -61,7 +67,10 @@ class AuthServiceProvider extends ServiceProvider
         DoctorProfile::class => DoctorProfilePolicy::class,
         Staff::class => StaffPolicy::class,
         Patient::class => PatientPolicy::class,
+        PatientMedicalRecord::class => PatientMedicalRecordPolicy::class,
         PatientVisit::class => PatientVisitPolicy::class,
+        Invoice::class => InvoicePolicy::class,
+        Payment::class => PaymentPolicy::class,
         Appointment::class => AppointmentPolicy::class,
         Medicine::class => MedicinePolicy::class,
         MedicineBatch::class => MedicineBatchPolicy::class,

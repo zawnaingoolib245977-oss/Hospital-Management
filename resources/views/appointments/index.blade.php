@@ -79,93 +79,95 @@
     {{-- Appointment Page Content --}}
     <div class="relative z-10 space-y-5">
 
-        {{-- Page Header --}}
-        <section class="relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-[#07345F] to-[#0B496B] px-5 py-4 shadow-md shadow-[#07345F]/10 sm:px-6 sm:py-5">
-            <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.06]"></div>
-            <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-[#117D73]/25 blur-3xl"></div>
+        @unless(($activeRole ?? null)?->name === 'Doctor')
+            {{-- Page Header --}}
+            <section class="relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-[#07345F] to-[#0B496B] px-5 py-4 shadow-md shadow-[#07345F]/10 sm:px-6 sm:py-5">
+                <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.06]"></div>
+                <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-[#117D73]/25 blur-3xl"></div>
 
-            <div class="relative flex flex-wrap items-center justify-between gap-4">
-                <div class="flex min-w-0 items-center gap-4">
-                    <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-teal-200 shadow-sm">
-                        <x-icon name="calendar-check" class="h-5 w-5" />
-                    </span>
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-200/90">ZENVORA Healthcare</p>
-                        <h2 class="mt-0.5 text-lg font-bold tracking-tight text-white sm:text-xl">Appointment Management</h2>
-                        <p class="mt-0.5 text-xs text-blue-100/80 sm:text-sm">Review scheduled, confirmed, completed, cancelled, and no-show appointments.</p>
+                <div class="relative flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex min-w-0 items-center gap-4">
+                        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-teal-200 shadow-sm">
+                            <x-icon name="calendar-check" class="h-5 w-5" />
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-200/90">ZENVORA Healthcare</p>
+                            <h2 class="mt-0.5 text-lg font-bold tracking-tight text-white sm:text-xl">Appointment Management</h2>
+                            <p class="mt-0.5 text-xs text-blue-100/80 sm:text-sm">Review scheduled, confirmed, completed, cancelled, and no-show appointments.</p>
+                        </div>
                     </div>
+
+                    @can('appointments.create')
+                        <a href="{{ route('role.appointments.create', ['roleSlug' => $roleSlug]) }}"
+                           class="inline-flex min-h-[2.5rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#117D73] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0C6963] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07345F]">
+                            <x-icon name="plus" class="h-4 w-4" />
+                            Create Appointment
+                        </a>
+                    @endcan
                 </div>
+            </section>
 
-                @can('appointments.create')
-                    <a href="{{ route('role.appointments.create', ['roleSlug' => $roleSlug]) }}"
-                       class="inline-flex min-h-[2.5rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#117D73] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0C6963] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07345F]">
-                        <x-icon name="plus" class="h-4 w-4" />
-                        Create Appointment
-                    </a>
-                @endcan
-            </div>
-        </section>
-
-        {{-- Compact Appointment Summary Cards --}}
-        <section aria-label="Appointment summary" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-            @foreach ([
-                [
-                    'label' => 'Total Matching',
-                    'value' => $totalAppointments,
-                    'meta' => $appointmentRecords->count() . ' shown on page',
-                    'icon' => 'calendar-check',
-                    'accent' => 'bg-[#07345F]',
-                    'iconClass' => 'bg-[#07345F]/10 text-[#07345F]',
-                ],
-                [
-                    'label' => 'Pending',
-                    'value' => $pendingCount,
-                    'meta' => 'Awaiting confirmation',
-                    'icon' => 'clock-3',
-                    'accent' => 'bg-amber-500',
-                    'iconClass' => 'bg-amber-50 text-amber-600',
-                ],
-                [
-                    'label' => 'Confirmed',
-                    'value' => $confirmedCount,
-                    'meta' => 'Ready for visit',
-                    'icon' => 'check-circle',
-                    'accent' => 'bg-[#117D73]',
-                    'iconClass' => 'bg-[#E5F5F3] text-[#117D73]',
-                ],
-                [
-                    'label' => 'Completed',
-                    'value' => $completedCount,
-                    'meta' => 'Finished visits',
-                    'icon' => 'check',
-                    'accent' => 'bg-emerald-500',
-                    'iconClass' => 'bg-emerald-50 text-emerald-600',
-                ],
-                [
-                    'label' => 'Cancelled / No Show',
-                    'value' => $closedCount,
-                    'meta' => 'On current page',
-                    'icon' => 'x',
-                    'accent' => 'bg-rose-500',
-                    'iconClass' => 'bg-rose-50 text-rose-600',
-                ],
-            ] as $card)
-                <article class="surface-card group relative flex items-center justify-between gap-3 overflow-hidden px-3.5 py-3 transition-all duration-200 hover:border-[#117D73]/40 hover:shadow-md">
-                    <div class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full {{ $card['accent'] }} opacity-85"></div>
-                    <div class="min-w-0 flex-1 pl-1.5">
-                        <p class="truncate text-xs font-medium text-slate-500">{{ $card['label'] }}</p>
-                        <p class="mt-1 text-xl font-bold leading-none tracking-tight tabular-nums text-[#07345F]">{{ number_format($card['value']) }}</p>
-                        <p class="mt-1 truncate text-[11px] text-slate-400">{{ $card['meta'] }}</p>
-                    </div>
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg {{ $card['iconClass'] }} transition-transform duration-200 group-hover:scale-105">
-                        <x-icon :name="$card['icon']" class="h-4 w-4" />
-                    </span>
-                </article>
-            @endforeach
-        </section>
+            {{-- Compact Appointment Summary Cards --}}
+            <section aria-label="Appointment summary" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+                @foreach ([
+                    [
+                        'label' => 'Total Matching',
+                        'value' => $totalAppointments,
+                        'meta' => $appointmentRecords->count() . ' shown on page',
+                        'icon' => 'calendar-check',
+                        'accent' => 'bg-[#07345F]',
+                        'iconClass' => 'bg-[#07345F]/10 text-[#07345F]',
+                    ],
+                    [
+                        'label' => 'Pending',
+                        'value' => $pendingCount,
+                        'meta' => 'Awaiting confirmation',
+                        'icon' => 'clock-3',
+                        'accent' => 'bg-amber-500',
+                        'iconClass' => 'bg-amber-50 text-amber-600',
+                    ],
+                    [
+                        'label' => 'Confirmed',
+                        'value' => $confirmedCount,
+                        'meta' => 'Ready for visit',
+                        'icon' => 'check-circle',
+                        'accent' => 'bg-[#117D73]',
+                        'iconClass' => 'bg-[#E5F5F3] text-[#117D73]',
+                    ],
+                    [
+                        'label' => 'Completed',
+                        'value' => $completedCount,
+                        'meta' => 'Finished visits',
+                        'icon' => 'check',
+                        'accent' => 'bg-emerald-500',
+                        'iconClass' => 'bg-emerald-50 text-emerald-600',
+                    ],
+                    [
+                        'label' => 'Cancelled / No Show',
+                        'value' => $closedCount,
+                        'meta' => 'On current page',
+                        'icon' => 'x',
+                        'accent' => 'bg-rose-500',
+                        'iconClass' => 'bg-rose-50 text-rose-600',
+                    ],
+                ] as $card)
+                    <article class="surface-card group relative flex items-center justify-between gap-3 overflow-hidden px-3.5 py-3 transition-all duration-200 hover:border-[#117D73]/40 hover:shadow-md">
+                        <div class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full {{ $card['accent'] }} opacity-85"></div>
+                        <div class="min-w-0 flex-1 pl-1.5">
+                            <p class="truncate text-xs font-medium text-slate-500">{{ $card['label'] }}</p>
+                            <p class="mt-1 text-xl font-bold leading-none tracking-tight tabular-nums text-[#07345F]">{{ number_format($card['value']) }}</p>
+                            <p class="mt-1 truncate text-[11px] text-slate-400">{{ $card['meta'] }}</p>
+                        </div>
+                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg {{ $card['iconClass'] }} transition-transform duration-200 group-hover:scale-105">
+                            <x-icon :name="$card['icon']" class="h-4 w-4" />
+                        </span>
+                    </article>
+                @endforeach
+            </section>
+        @endunless
 
         {{-- Doctor Waiting Queue --}}
-        @if ($doctorWaitingQueue !== null)
+        @if ($doctorWaitingQueue !== null && ($activeRole ?? null)?->name !== 'Doctor')
             <section class="surface-card overflow-hidden">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                     <div class="flex items-center gap-3">
@@ -474,7 +476,7 @@
                                                         <a href="{{ route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $appointment->id]) }}"
                                                            role="menuitem"
                                                            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-[#E5F5F3] hover:text-[#0C6963]">
-                                                            <x-icon name="arrow-up-right" class="h-3.5 w-3.5 text-[#117D73]" />
+                                                            <x-icon name="eye" class="h-3.5 w-3.5 text-[#117D73]" />
                                                             View Details
                                                         </a>
                                                     @endif

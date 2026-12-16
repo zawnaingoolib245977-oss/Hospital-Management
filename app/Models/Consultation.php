@@ -90,4 +90,8 @@ class Consultation extends BaseModel
     {
         return $this->hasOne(Prescription::class);
     }
+    public function invoiceItem(): HasOne
+    {
+        return $this->hasOne(InvoiceItem::class);
+    }
 }

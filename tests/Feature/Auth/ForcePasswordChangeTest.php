@@ -161,7 +161,7 @@ class ForcePasswordChangeTest extends TestCase
         }
     }
 
-    public function test_hospital_admin_login_is_not_forced_to_change_password(): void
+    public function test_hospital_admin_login_is_forced_to_change_temporary_password(): void
     {
         $role = Role::firstOrCreate(['name' => 'Hospital Admin', 'guard_name' => 'web']);
         $user = User::factory()->create([
@@ -172,11 +172,11 @@ class ForcePasswordChangeTest extends TestCase
         $user->assignRole($role);
 
         $this->post('/login', ['email' => $user->email, 'password' => 'password'])
-            ->assertRedirect(AdminDashboardAccess::dashboardUrlFor($user));
+            ->assertRedirect(route('password.change.form'));
 
         $this->assertAuthenticatedAs($user);
         $this->assertTrue($user->fresh()->must_change_password);
-        $this->get(route('password.change.form'))->assertRedirect(AdminDashboardAccess::dashboardUrlFor($user));
+        $this->get(route('password.change.form'))->assertOk();
     }
 
     public function test_staff_temporary_password_change_still_requires_two_factor_first(): void

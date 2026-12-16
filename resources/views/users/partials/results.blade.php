@@ -16,6 +16,7 @@
                                 </button>
                             </th>
                         @endforeach
+                        <th scope="col" class="px-5 py-3.5 font-medium sm:px-6">Account Setup</th>
                         <th scope="col" class="px-5 py-3.5 text-right font-medium sm:px-6">Actions</th>
                     </tr>
                 </thead>
@@ -49,11 +50,51 @@
                                 @endif
                             </td>
                             <td class="whitespace-nowrap px-5 py-3.5 text-sm text-slate-500">{{ $user->created_at?->format('M j, Y') }}</td>
+                            <td class="whitespace-nowrap px-5 py-3.5 sm:px-6">
+                                @if ($user->must_change_password)
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                        Password Change Required
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                        Completed
+                                    </span>
+                                @endif
+                            </td>
                             <td class="px-5 py-3.5 sm:px-6">
                                 <div class="flex justify-end gap-1">
-                                    <a href="{{ route('role.users.show', ['user' => $user]) }}" class="icon-button" aria-label="View {{ $user->name }}"><x-icon name="arrow-up-right" class="h-4 w-4" /></a>
+                                    <a href="{{ route('role.users.show', ['user' => $user]) }}" class="icon-button" aria-label="View {{ $user->name }}" title="View user"><x-icon name="eye" class="h-4 w-4" /></a>
                                     @can('update', $user)
                                         <a href="{{ route('role.users.edit', ['user' => $user]) }}" class="icon-button" aria-label="Edit {{ $user->name }}"><x-icon name="pencil" class="h-4 w-4" /></a>
+                                    @endcan
+                                    @can('manageStatus', $user)
+                                        @if ($user->is_active)
+                                            <x-crud.confirm-action-button
+                                                :action="route('role.users.deactivate', ['roleSlug' => request()->route('roleSlug'), 'user' => $user->id])"
+                                                method="PATCH"
+                                                title="Deactivate account?"
+                                                :message="'Deactivate ' . $user->name . '? They will no longer be able to log in, and their account history will be preserved.'"
+                                                confirm-text="Deactivate"
+                                                icon="pause-circle"
+                                                :aria-label="'Deactivate ' . $user->name"
+                                                button-class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-amber-200 hover:bg-amber-50 hover:text-amber-700"
+                                                confirm-button-class="bg-amber-600 hover:bg-amber-700 focus:ring-amber-500 w-full justify-center sm:w-auto"
+                                            />
+                                        @else
+                                            <x-crud.confirm-action-button
+                                                :action="route('role.users.activate', ['roleSlug' => request()->route('roleSlug'), 'user' => $user->id])"
+                                                method="PATCH"
+                                                title="Activate account?"
+                                                :message="'Activate ' . $user->name . '? They will be able to log in again.'"
+                                                confirm-text="Activate"
+                                                icon="check-circle"
+                                                :aria-label="'Activate ' . $user->name"
+                                                button-class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                                                confirm-button-class="bg-emerald-600 hover:bg-emerald-700 focus:ring-emerald-500 w-full justify-center sm:w-auto"
+                                            />
+                                        @endif
                                     @endcan
                                 </div>
                             </td>

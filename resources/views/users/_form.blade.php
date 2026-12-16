@@ -2,13 +2,29 @@
 
 @if (isset($user))
     @method('PUT')
-    <input type="hidden" name="roles_present" value="1">
+    @unless ($user->isHospitalStaffAccount())
+        <input type="hidden" name="roles_present" value="1">
+    @endunless
 
     <section class="surface-card p-5 sm:p-6">
         <h2 class="text-sm font-semibold text-slate-900">Account details</h2>
-        <p class="mt-1 text-sm text-slate-500">Update the user's account information.</p>
+        <p class="mt-1 text-sm text-slate-500">{{ $user->isHospitalStaffAccount() ? 'Update the staff member’s full name.' : 'Update the user’s account information.' }}</p>
 
         <div class="mt-5 grid gap-4 sm:grid-cols-2">
+            @if ($user->isHospitalStaffAccount())
+                <div class="sm:col-span-2">
+                    <label for="full_name" class="field-label">Full name</label>
+                    <input id="full_name" name="full_name" type="text"
+                        value="{{ old('full_name', $user->name) }}"
+                        class="input-control" required maxlength="255" autocomplete="name">
+                    <x-input-error :messages="$errors->get('full_name')" />
+                </div>
+
+                <div>
+                    <label for="email" class="field-label">Email address</label>
+                    <input id="email" type="email" value="{{ $user->email }}" class="input-control bg-slate-50" readonly aria-readonly="true">
+                </div>
+            @else
             <div>
                 <label for="first_name" class="field-label">First name</label>
                 <input id="first_name" name="first_name" type="text"
@@ -40,10 +56,56 @@
                     class="input-control" required>
                 <x-input-error :messages="$errors->get('email')" />
             </div>
+            @endif
         </div>
     </section>
 
-    @if (! $user->isPatientAccount())
+    @if ($user->isHospitalStaffAccount())
+        <section class="surface-card space-y-5 p-5 sm:p-6">
+            <div>
+                <h2 class="text-sm font-semibold text-slate-900">Assigned role</h2>
+                <p class="mt-2 inline-flex rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    {{ $user->roles->pluck('name')->map(fn ($roleName) => \Illuminate\Support\Str::headline($roleName))->join(', ') ?: 'No role assigned' }}
+                </p>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-900">Linked staff</h2>
+                    <p class="mt-2 text-sm text-slate-600">
+                        {{ $user->staff?->full_name ?: 'No linked Staff record' }}
+                        @if ($user->staff?->employee_code)
+                            <span class="text-slate-400">({{ $user->staff->employee_code }})</span>
+                        @endif
+                    </p>
+                </div>
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-900">Account status</h2>
+                    <p class="mt-2 text-sm {{ $user->is_active ? 'text-emerald-700' : 'text-rose-700' }}">
+                        {{ $user->is_active ? 'Active' : 'Inactive' }}
+                    </p>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-sm font-semibold text-slate-900">Account setup</h2>
+                <p class="mt-2 text-sm text-slate-600">
+                    {{ $user->must_change_password ? 'Temporary password change required' : 'Initial password change complete' }}
+                </p>
+            </div>
+
+            <div>
+                <h2 class="text-sm font-semibold text-slate-900">Effective permissions</h2>
+                <div class="mt-2 flex flex-wrap gap-2">
+                    @forelse ($user->getAllPermissions()->sortBy('name') as $permission)
+                        <span class="rounded-md bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ $permission->name }}</span>
+                    @empty
+                        <span class="text-sm text-slate-500">No permissions assigned.</span>
+                    @endforelse
+                </div>
+            </div>
+        </section>
+    @elseif (! $user->isPatientAccount())
         <section class="surface-card p-5 sm:p-6">
             <h2 class="text-sm font-semibold text-slate-900">Role assignment</h2>
             <p class="mt-1 text-sm text-slate-500">Select the roles assigned to this user.</p>

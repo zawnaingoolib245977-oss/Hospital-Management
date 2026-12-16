@@ -70,6 +70,12 @@ class UserManagementRequest extends FormRequest
     {
         $user = $this->route('user');
 
+        if (! $this->isMethod('post') && $user instanceof User && $user->isHospitalStaffAccount()) {
+            return [
+                'full_name' => ['required', 'string', 'max:255'],
+            ];
+        }
+
         if ($this->isMethod('post')) {
             return [
                 'full_name' => ['required', 'string', 'max:255'],
@@ -144,6 +150,11 @@ class UserManagementRequest extends FormRequest
                     'Passwords cannot be changed through User Management.'
                 );
 
+                return;
+            }
+
+            $targetUser = $this->route('user');
+            if ($targetUser instanceof User && $targetUser->isHospitalStaffAccount()) {
                 return;
             }
 

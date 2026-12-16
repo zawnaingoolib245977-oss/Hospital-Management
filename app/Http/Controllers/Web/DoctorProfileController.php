@@ -7,6 +7,8 @@ use App\Models\DoctorProfile;
 use App\Services\DoctorProfiles;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DoctorProfileController extends Controller
 {
@@ -28,6 +30,22 @@ class DoctorProfileController extends Controller
             'doctor' => $doctor,
             'data' => $doctor,
         ]);
+    }
+
+    public function publicImage(DoctorProfile $doctor): StreamedResponse
+    {
+        $doctor->loadMissing(['staff.user.media', 'staff.employmentStatusOption']);
+
+        abort_unless($doctor->staff?->employmentStatusOption?->key === 'active', 404);
+
+        $media = $doctor->staff?->user?->profileImage();
+        abort_unless($media && Storage::disk('private')->exists($media->url), 404);
+
+        return Storage::disk('private')->response(
+            $media->url,
+            $media->original_filename,
+            ['Cache-Control' => 'public, max-age=3600'],
+        );
     }
 
     public function editPage($id = null): View

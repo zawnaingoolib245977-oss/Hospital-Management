@@ -27,8 +27,10 @@ class AddressController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        $this->assertAddressManagementAllowed($request);
+
         return view('addresses.create', [
             'countries' => Country::query()->orderBy('name')->get(),
             'locationOptions' => [
@@ -43,6 +45,8 @@ class AddressController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->assertAddressManagementAllowed($request);
+
         $data = $this->validatedData($request);
 
         DB::transaction(function () use ($request, &$data): void {
@@ -58,6 +62,7 @@ class AddressController extends Controller
 
     public function edit(Request $request, Address $address): View
     {
+        $this->assertAddressManagementAllowed($request);
         $this->ensureOwner($request, $address);
 
         $address->load(['country', 'state', 'district', 'township', 'ward']);
@@ -76,6 +81,7 @@ class AddressController extends Controller
 
     public function update(Request $request, Address $address): RedirectResponse
     {
+        $this->assertAddressManagementAllowed($request);
         $this->ensureOwner($request, $address);
         $data = $this->validatedData($request);
 
@@ -92,6 +98,7 @@ class AddressController extends Controller
 
     public function destroy(Request $request, Address $address): RedirectResponse
     {
+        $this->assertAddressManagementAllowed($request);
         $this->ensureOwner($request, $address);
         $address->delete();
 
@@ -149,5 +156,10 @@ class AddressController extends Controller
             && (string) $address->addressable_id === (string) $request->user()->getKey(),
             404
         );
+    }
+
+    private function assertAddressManagementAllowed(Request $request): void
+    {
+        abort_if($request->user()?->hasRole('Doctor'), 403);
     }
 }

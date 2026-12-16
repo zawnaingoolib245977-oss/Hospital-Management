@@ -92,8 +92,8 @@
 
             <a href="{{ route('role.appointments.index', ['roleSlug' => $roleSlug]) }}"
                class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] hover:text-[#07345F]">
+                <x-icon name="eye" class="h-4 w-4" />
                 View appointments
-                <x-icon name="arrow-right" class="h-4 w-4" />
             </a>
         </div>
 
@@ -228,7 +228,7 @@
                                             <a href="{{ route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $appointment->id]) }}"
                                                class="icon-button"
                                                title="View appointment">
-                                                <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                                <x-icon name="eye" class="h-4 w-4" />
                                             </a>
                                         </div>
                                     </td>
@@ -304,7 +304,7 @@
                                     <a href="{{ route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $visit->appointment->id]) }}"
                                        class="icon-button"
                                        title="View appointment">
-                                        <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                        <x-icon name="eye" class="h-4 w-4" />
                                     </a>
                                 @endif
                             </div>
@@ -375,7 +375,7 @@
                                     <a href="{{ route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $visit->appointment->id]) }}"
                                        class="icon-button"
                                        title="View appointment">
-                                        <x-icon name="arrow-up-right" class="h-4 w-4" />
+                                        <x-icon name="eye" class="h-4 w-4" />
                                     </a>
                                 @endif
                             </div>
@@ -548,8 +548,8 @@
 
             <a href="{{ route('role.patients.index', ['roleSlug' => $roleSlug]) }}"
                class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] hover:text-[#07345F]">
+                <x-icon name="eye" class="h-4 w-4" />
                 View all patients
-                <x-icon name="arrow-right" class="h-4 w-4" />
             </a>
         </div>
 

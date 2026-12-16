@@ -31,7 +31,10 @@
         <div class="mt-5 grid gap-4 sm:grid-cols-2">
             <x-crud.field name="full_name" label="Full Name" :value="old('full_name')" placeholder="Enter full name" maxlength="255" is-required />
 
-            <x-crud.field name="employee_code" label="Employee Code" :value="old('employee_code')" placeholder="e.g. DOC-001" maxlength="50" is-required />
+            <div class="space-y-1.5">
+                <p class="field-label">Employee Code</p>
+                <p class="mt-2 text-sm text-slate-500">Generated automatically when the Doctor record is created.</p>
+            </div>
 
             <div class="space-y-1.5">
                 <label for="gender_option_id" class="field-label">Gender</label>
@@ -87,6 +90,32 @@
                 <input id="hire_date" name="hire_date" type="date" value="{{ $dateValue(old('hire_date')) }}" class="input-control">
                 <x-input-error :messages="$errors->get('hire_date')" />
             </div>
+
+            <div class="sm:col-span-2">
+                <h3 class="field-label">Address <span class="font-normal text-slate-500">(optional)</span></h3>
+                <div class="mt-2 grid gap-4 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label for="address_line_1" class="sr-only">Address line 1</label>
+                        <input id="address_line_1" name="address_line_1" type="text" maxlength="255" value="{{ old('address_line_1') }}" class="input-control" placeholder="Address line 1">
+                        <x-input-error :messages="$errors->get('address_line_1')" />
+                    </div>
+                    <div>
+                        <label for="address_line_2" class="sr-only">Address line 2</label>
+                        <input id="address_line_2" name="address_line_2" type="text" maxlength="255" value="{{ old('address_line_2') }}" class="input-control" placeholder="Address line 2">
+                        <x-input-error :messages="$errors->get('address_line_2')" />
+                    </div>
+                    <div class="space-y-1.5">
+                        <label for="country_id" class="field-label">Country</label>
+                        <select id="country_id" name="country_id" class="input-control">
+                            <option value="">Select country</option>
+                            @foreach (($countries ?? []) as $country)
+                                <option value="{{ $country->id }}" @selected((string) old('country_id') === (string) $country->id)>{{ $country->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('country_id')" />
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 
@@ -123,6 +152,7 @@
 
         $staff = $doctor?->staff;
         $email = $staff?->user?->email;
+        $staffAddress = $staff?->residentialAddress;
     @endphp
 
     <section class="surface-card p-5 sm:p-6">
@@ -134,7 +164,10 @@
         <div class="mt-5 grid gap-4 sm:grid-cols-2">
             <x-crud.field name="full_name" label="Full Name" :value="old('full_name', $staff?->full_name ?: $staff?->name)" placeholder="Enter full name" maxlength="255" is-required />
 
-            <x-crud.field name="employee_code" label="Employee Code" :value="old('employee_code', $staff?->employee_code)" placeholder="e.g. DOC-001" maxlength="50" is-required />
+            <div class="space-y-1.5">
+                <p class="field-label">Employee Code</p>
+                <p class="input-control bg-slate-50 text-slate-600" aria-readonly="true">{{ $staff?->employee_code ?: 'Not assigned' }}</p>
+            </div>
 
             <div class="space-y-1.5">
                 <label for="gender_option_id" class="field-label">Gender</label>
@@ -193,6 +226,32 @@
                 <label for="hire_date" class="field-label">Joining Date</label>
                 <input id="hire_date" name="hire_date" type="date" value="{{ $dateValue(old('hire_date', $staff?->hire_date)) }}" class="input-control">
                 <x-input-error :messages="$errors->get('hire_date')" />
+            </div>
+
+            <div class="sm:col-span-2">
+                <h3 class="field-label">Address <span class="font-normal text-slate-500">(optional)</span></h3>
+                <div class="mt-2 grid gap-4 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label for="address_line_1" class="sr-only">Address line 1</label>
+                        <input id="address_line_1" name="address_line_1" type="text" maxlength="255" value="{{ old('address_line_1', $staffAddress?->address_line_1) }}" class="input-control" placeholder="Address line 1">
+                        <x-input-error :messages="$errors->get('address_line_1')" />
+                    </div>
+                    <div>
+                        <label for="address_line_2" class="sr-only">Address line 2</label>
+                        <input id="address_line_2" name="address_line_2" type="text" maxlength="255" value="{{ old('address_line_2', $staffAddress?->address_line_2) }}" class="input-control" placeholder="Address line 2">
+                        <x-input-error :messages="$errors->get('address_line_2')" />
+                    </div>
+                    <div class="space-y-1.5">
+                        <label for="country_id" class="field-label">Country</label>
+                        <select id="country_id" name="country_id" class="input-control">
+                            <option value="">Select country</option>
+                            @foreach (($countries ?? []) as $country)
+                                <option value="{{ $country->id }}" @selected((string) old('country_id', $staffAddress?->country_id) === (string) $country->id)>{{ $country->name }}</option>
+                            @endforeach
+                        </select>
+                        <x-input-error :messages="$errors->get('country_id')" />
+                    </div>
+                </div>
             </div>
         </div>
     </section>

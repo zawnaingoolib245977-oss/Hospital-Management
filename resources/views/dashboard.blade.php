@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Dashboard')
-@section('description', 'ZENVORA hospital operations overview.')
+@section('description', '')
 
 @push('styles')
 <style>
@@ -17,6 +17,19 @@
 @section('content')
 @php
     $firstName = explode(' ', auth()->user()->name)[0];
+    $isHospitalAdmin = $activeRole instanceof \App\Models\Role
+        && strtolower((string) $activeRole->name) === 'hospital admin';
+
+    // Hospital Admin gets the healthcare-themed blue/teal organic-curves treatment
+    // (same palette as User Management). Other role dashboards keep their existing styling.
+    $dashboardBgClass = $isHospitalAdmin
+        ? 'border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6]'
+        : 'border-neutral-200 bg-[#F7FAFA]';
+    $curveTopA = $isHospitalAdmin ? '#DCEBFA' : '#E5F5F3';
+    $curveTopB = $isHospitalAdmin ? '#DDF0EB' : '#D9B9B4';
+    $curveTopC = $isHospitalAdmin ? '#EAF3FA' : '#CDBFB9';
+    $curveBottomA = $isHospitalAdmin ? '#E0EDF9' : '#E5F5F3';
+    $curveBottomB = $isHospitalAdmin ? '#DDF0EB' : '#D9B9B4';
 
     $toneStyles = [
         'indigo' => [
@@ -57,60 +70,37 @@
     ];
 @endphp
 
-<div class="relative isolate overflow-hidden rounded-3xl border border-neutral-200 bg-[#F7FAFA] p-4 shadow-sm sm:p-6">
-    {{-- Organic Curves Background Decoration --}}
+<div class="relative isolate overflow-hidden rounded-3xl border p-4 shadow-sm sm:p-6 {{ $dashboardBgClass }}">
+    {{-- Organic Curves Background Decoration (full dashboard wrapper; stays behind content) --}}
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         {{-- Upper-right curves --}}
         <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80" viewBox="0 0 520 420" fill="none" preserveAspectRatio="xMidYMid slice">
-            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#E5F5F3"/>
-            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#D9B9B4" opacity="0.85"/>
-            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#CDBFB9"/>
+            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="{{ $curveTopA }}"/>
+            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="{{ $curveTopB }}" opacity="0.85"/>
+            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="{{ $curveTopC }}"/>
         </svg>
 
         {{-- Lower-left curves --}}
         <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75" viewBox="0 0 470 350" fill="none" preserveAspectRatio="xMidYMid slice">
-            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E5F5F3"/>
-            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#D9B9B4" opacity="0.85"/>
+            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="{{ $curveBottomA }}"/>
+            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="{{ $curveBottomB }}" opacity="0.85"/>
         </svg>
+
+        @if ($isHospitalAdmin)
+            {{-- Extra curves so the decoration reads across the full dashboard height (long content) --}}
+            <svg class="absolute -right-16 top-[38%] h-[320px] w-[420px] opacity-60" viewBox="0 0 420 320" fill="none" preserveAspectRatio="xMidYMid slice">
+                <path d="M420 0H220C250 55 210 95 260 140C320 190 385 175 395 240C405 285 385 300 400 320H420V0Z" fill="#DCEBFA"/>
+                <path d="M420 40H300C330 85 295 120 335 155C375 190 405 205 410 255V320H420V40Z" fill="#DDF0EB" opacity="0.85"/>
+            </svg>
+            <svg class="absolute -left-20 bottom-[28%] h-[280px] w-[380px] opacity-60" viewBox="0 0 380 280" fill="none" preserveAspectRatio="xMidYMid slice">
+                <path d="M0 280V150C55 100 110 115 155 155C205 200 255 210 300 180C340 155 365 170 380 195V280H0Z" fill="#E0EDF9"/>
+                <path d="M0 280V205C65 160 120 175 165 210C210 245 260 245 305 220C340 200 365 210 380 230V280H0Z" fill="#DDF0EB" opacity="0.85"/>
+            </svg>
+        @endif
     </div>
 
     <div class="relative z-10 space-y-7">
 
-
-{{-- Welcome Header --}}
-<section class="admin-hero-gradient relative isolate overflow-hidden rounded-3xl px-5 py-5 shadow-md shadow-black/10 sm:px-6 sm:py-6">
-
-    {{-- Decorative background --}}
-    <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.18]"></div>
-    <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-white/20 blur-3xl"></div>
-
-    <div class="relative flex items-center justify-between gap-4">
-
-        {{-- Greeting --}}
-        <div class="min-w-0">
-            <p class="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#0e0e0e]/60">
-                ZENVORA Healthcare
-            </p>
-
-            <h2 class="text-xl font-medium tracking-tight text-[#0e0e0e] sm:text-2xl">
-                Good {{ now()->hour < 12 ? 'morning' : (now()->hour < 18 ? 'afternoon' : 'evening') }},
-                {{ $firstName }}!
-            </h2>
-        </div>
-
-        {{-- Date --}}
-        <div class="flex shrink-0 items-center gap-3 rounded-2xl border border-white/60 bg-white/70 px-4 py-3 text-[#0e0e0e] shadow-md backdrop-blur">
-            <x-icon name="calendar-days" class="h-5 w-5 text-[#0e0e0e]/60" />
-            <div>
-                <p class="text-xs font-medium text-[#0e0e0e]/60">Today</p>
-                <p class="text-sm font-medium text-[#0e0e0e]">
-                    {{ now()->format('D, M d, Y') }}
-                </p>
-            </div>
-        </div>
-
-    </div>
-</section>
 
 {{-- Statistics --}}
 <section aria-labelledby="overview-heading">
@@ -180,8 +170,8 @@
                 @can('appointments.view')
                     <a href="{{ route('role.appointments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
                        class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] hover:text-[#0e0e0e]">
+                        <x-icon name="eye" class="h-4 w-4" />
                         View appointments
-                        <x-icon name="arrow-right" class="h-4 w-4" />
                     </a>
                 @endcan
             </div>
@@ -352,7 +342,7 @@
                                 @can('appointments.view')
                                     <a href="{{ route('role.appointments.show', ['roleSlug' => request()->route('roleSlug'), 'id' => $appointment->id]) }}"
                                        class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#0e0e0e]">
-                                        View appointment <x-icon name="arrow-right" class="h-3.5 w-3.5" />
+                                        <x-icon name="eye" class="h-3.5 w-3.5" /> View appointment
                                     </a>
                                 @endcan
                             </div>
@@ -376,7 +366,7 @@
                     @can('consultations.view')
                         <a href="{{ route('role.consultations.index', ['roleSlug' => request()->route('roleSlug')]) }}"
                            class="inline-flex items-center gap-1 text-xs font-semibold text-[#117D73] hover:text-[#0e0e0e]">
-                            View all <x-icon name="arrow-right" class="h-3.5 w-3.5" />
+                            <x-icon name="eye" class="h-3.5 w-3.5" /> View all
                         </a>
                     @endcan
                 </div>
@@ -440,8 +430,8 @@
                 @can('viewAny', \App\Models\User::class)
                     <a href="{{ route('role.users.index') }}"
                        class="inline-flex items-center gap-1.5 text-sm font-semibold text-[#117D73] transition hover:text-[#0e0e0e]">
+                        <x-icon name="eye" class="h-4 w-4" />
                         View all users
-                        <x-icon name="arrow-right" class="h-4 w-4" />
                     </a>
                 @endcan
             </div>

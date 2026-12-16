@@ -121,6 +121,7 @@ class LocalRbacSeeder extends Seeder
         'invoices.create',
         'payments.view',
         'payments.create',
+        'payments.verify',
 
         // Dashboard and Reports
         'dashboard.view',
@@ -129,7 +130,7 @@ class LocalRbacSeeder extends Seeder
     ];
 
     /**
-     * Hospital Admin: approved 34 permissions.
+     * Hospital Admin billing permissions include payment creation and verification.
      */
     private const HOSPITAL_ADMIN_PERMISSIONS = [
         'dashboard.view',
@@ -171,8 +172,10 @@ class LocalRbacSeeder extends Seeder
         'appointments.update',
         'appointments.cancel',
 
-        // Clinical Data - View Only
+        // Clinical Data
         'medical-records.view',
+        'medical-records.create',
+        'medical-records.update',
         'consultations.view',
         'prescriptions.view',
 
@@ -189,9 +192,11 @@ class LocalRbacSeeder extends Seeder
         // Website Content
         'website-content.manage',
 
-        // Billing - View Only
+        // Billing Management
         'invoices.view',
         'payments.view',
+        'payments.create',
+        'payments.verify',
 
         // Reports
         'reports.view',
@@ -296,6 +301,7 @@ class LocalRbacSeeder extends Seeder
                 'invoices.create',
                 'payments.view',
                 'payments.create',
+                'payments.verify',
             ],
 
             'Pharmacist' => [

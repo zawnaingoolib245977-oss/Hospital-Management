@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Contracts\StaffInterface;
 use App\Models\Department;
+use App\Models\Address;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\MasterDataItem;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Request;
 
 class Staffs extends Common
 {
-    public function __construct(protected StaffInterface $staff)
+    public function __construct(protected StaffInterface $staff, protected StaffEmployeeCodeGenerator $employeeCodes)
     {
         parent::__construct($staff);
     }
@@ -83,13 +84,27 @@ class Staffs extends Common
     public function findById(int $id)
     {
         return $this->staff->query()
-            ->with(['user.roles', 'role', 'doctorProfile', 'department', 'employmentStatusOption', 'genderOption'])
+            ->with([
+                'user.roles',
+                'role',
+                'doctorProfile',
+                'department',
+                'employmentStatusOption',
+                'genderOption',
+                'residentialAddress.country',
+                'residentialAddress.state',
+                'residentialAddress.district',
+                'residentialAddress.township',
+                'residentialAddress.ward',
+            ])
             ->findOrFail($id);
     }
 
     public function create(array $data): \Illuminate\Database\Eloquent\Model
     {
         return DB::transaction(function () use ($data): Staff {
+            $addressData = array_intersect_key($data, array_flip(['address_line_1', 'address_line_2', 'country_id']));
+            unset($data['address_line_1'], $data['address_line_2'], $data['country_id'], $data['residential_address_id'], $data['employee_code']);
             unset($data['user_id']);
 
             $role = Role::query()
@@ -100,33 +115,102 @@ class Staffs extends Common
 
             $data['user_id'] = null;
             $data['role_id'] = $role->getKey();
+            $data['employee_code'] = $this->nextEmployeeCode();
 
-            return $this->staff->create($data)->load(['role', 'department', 'employmentStatusOption', 'genderOption']);
+            $staff = $this->staff->create($data);
+            $this->createResidentialAddress($staff, $addressData);
+
+            return $staff->load(['role', 'department', 'employmentStatusOption', 'genderOption', 'residentialAddress.country']);
         });
+    }
+
+    public function nextEmployeeCode(): string
+    {
+        return $this->employeeCodes->next();
+    }
+
+    public function createResidentialAddress(Staff $staff, array $data): ?Address
+    {
+        if (! filled($data['address_line_1'] ?? null)) {
+            return null;
+        }
+
+        $address = new Address();
+        $address->addressable()->associate($staff);
+        $address->fill(array_intersect_key($data, array_flip(['address_line_1', 'address_line_2', 'country_id'])));
+        $address->save();
+        $staff->forceFill(['residential_address_id' => $address->getKey()])->save();
+
+        return $address;
     }
 
     public function update(int $id, array $data): \Illuminate\Database\Eloquent\Model
     {
         return DB::transaction(function () use ($id, $data): Staff {
-            unset($data['user_id']);
+            $staff = Staff::query()->with(['user', 'residentialAddress'])->findOrFail($id);
+            $editable = array_intersect_key($data, array_flip([
+                'full_name',
+                'department_id',
+                'phone',
+                'employment_status_option_id',
+            ]));
 
-            $staff = Staff::query()->with('user')->findOrFail($id);
-
-            $role = Role::query()
-                ->whereKey($data['role_id'] ?? null)
-                ->where('guard_name', 'web')
-                ->whereIn('name', ['Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist'])
+            $status = MasterDataItem::query()
+                ->whereKey($editable['employment_status_option_id'] ?? null)
+                ->whereIn('key', ['active', 'inactive'])
+                ->where('is_active', true)
+                ->whereHas('category', fn ($query) => $query->where('key', 'status')->where('is_active', true))
                 ->firstOrFail();
+            unset($editable['employment_status_option_id']);
 
-            $data['role_id'] = $role->getKey();
-            $staff->update($data);
-
-            if ($staff->user !== null) {
-                $staff->user->syncRoles([$role->getKey()]);
+            if (filled($data['address_line_1'] ?? null)) {
+                $address = $this->updateResidentialAddress($staff, $data);
+                $editable['residential_address_id'] = $address->getKey();
             }
 
-            return $staff->refresh()->load(['user.roles', 'role', 'department', 'employmentStatusOption', 'genderOption']);
+            $staff->update($editable);
+            $staff = $this->setEmploymentStatus($id, $status->key);
+
+            if ($staff->user !== null) {
+                $staff->user->forceFill(['name' => $editable['full_name']])->save();
+            }
+
+            return $staff->refresh()->load(['user.roles', 'role', 'department', 'employmentStatusOption', 'genderOption', 'residentialAddress.country']);
         });
+    }
+
+    public function updateResidentialAddress(Staff $staff, array $data): ?Address
+    {
+        if (! filled($data['address_line_1'] ?? null)) {
+            return $staff->residentialAddress;
+        }
+
+        $staff->loadMissing('residentialAddress');
+        $addressData = array_intersect_key($data, array_flip(['address_line_1', 'address_line_2', 'country_id']));
+        $currentAddress = $staff->residentialAddress;
+        $ownedByStaff = $currentAddress
+            && $currentAddress->addressable_type === $staff->getMorphClass()
+            && (int) $currentAddress->addressable_id === (int) $staff->getKey();
+        $addressUnchanged = $ownedByStaff
+            && $currentAddress->address_line_1 === $addressData['address_line_1']
+            && ($addressData['address_line_2'] ?? null) === $currentAddress->address_line_2
+            && (! isset($addressData['country_id']) || (int) $addressData['country_id'] === (int) $currentAddress->country_id);
+
+        if ($addressUnchanged) {
+            return $currentAddress;
+        }
+
+        if (! isset($addressData['country_id']) && $currentAddress) {
+            $addressData['country_id'] = $currentAddress->country_id;
+        }
+
+        $address = new Address();
+        $address->addressable()->associate($staff);
+        $address->fill($addressData);
+        $address->save();
+        $staff->forceFill(['residential_address_id' => $address->getKey()])->save();
+
+        return $address;
     }
 
     public function deactivate(int $id): Staff

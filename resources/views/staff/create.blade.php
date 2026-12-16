@@ -13,18 +13,6 @@
         </a>
     </div>
 
-    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <div class="flex items-center gap-4">
-            <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
-                <x-icon name="user-plus" class="h-6 w-6" />
-            </span>
-            <div>
-                <h1 class="text-lg font-bold text-slate-900">Add New Staff</h1>
-                <p class="mt-1 text-sm text-slate-600">Create the staff account and complete their employment details.</p>
-            </div>
-        </div>
-    </div>
-
     @if ($errors->any())
         <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             Please review the highlighted fields and try again.

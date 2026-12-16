@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StaffManagementRequest;
 use App\Models\Staff;
+use App\Models\Country;
 use App\Services\Staffs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -18,6 +19,15 @@ class StaffController extends Controller
         $this->staffs = $staffs;
 
         parent::__construct($this->staffs);
+    }
+
+    public function createPage(): View
+    {
+        $this->authorize('create', Staff::class);
+
+        return view('staff.create', array_merge($this->staffs->getIndexData(), [
+            'countries' => Country::query()->orderBy('name')->get(['id', 'name']),
+        ]));
     }
 
     public function storeStaff(StaffManagementRequest $request, string $roleSlug): RedirectResponse
@@ -36,8 +46,14 @@ class StaffController extends Controller
         $this->authorize('update', $staff);
 
         $extraData = $this->staffs->getIndexData();
+        $staff->load(['user.roles', 'user.media', 'role', 'department', 'residentialAddress.country', 'employmentStatusOption']);
 
-        return view('staff.edit', array_merge($extraData, ['staff' => $staff->load(['user.roles', 'role', 'department', 'employmentStatusOption'])]));
+        if ($staff->department && ! $extraData['departments']->contains('id', $staff->department_id)) {
+            $extraData['departments']->push($staff->department);
+        }
+        $extraData['countries'] = Country::query()->orderBy('name')->get(['id', 'name']);
+
+        return view('staff.edit', array_merge($extraData, ['staff' => $staff]));
     }
 
     public function updateStaff(StaffManagementRequest $request, string $roleSlug, Staff $staff): RedirectResponse
@@ -49,6 +65,18 @@ class StaffController extends Controller
         return redirect()
             ->route('role.staff.show', ['roleSlug' => $roleSlug, 'staff' => $staff->getKey()])
             ->with('success', 'Staff member updated successfully.');
+    }
+
+    public function show($id = null): View
+    {
+        $staffId = (int) (request()->route('staff') ?? $id);
+        $staff = $this->staffs->findById($staffId);
+
+        $this->authorize('view', $staff);
+
+        return view('staff.show', [
+            'staff' => $staff,
+        ]);
     }
 
     public function destroy($id = null)

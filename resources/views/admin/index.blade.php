@@ -44,7 +44,7 @@
                     <form action="{{ route('admin.deleteUser', $user->id) }}" method="POST" style="display:inline;" class="delete-form">
                         @csrf
                         @method('DELETE') <!-- This makes the form use the DELETE method -->
-                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                        <button type="submit" class="icon-button text-rose-600 hover:bg-rose-50" aria-label="Delete user {{ $user->name }}" title="Delete user"><x-icon name="trash-2" class="h-4 w-4" /></button>
                     </form>
                     @endif
                 </td>

@@ -40,7 +40,7 @@
 <body class="bg-white">
 <main class="min-h-screen grid lg:grid-cols-2">
     <aside class="auth-bg relative hidden lg:flex flex-col justify-between overflow-hidden p-10 text-white lg:sticky lg:top-0 lg:h-screen">
-        <img src="{{ asset('storage/hero/zenvora-hero-background.png') }}" alt="" class="auth-photo absolute inset-0 w-full h-full object-cover object-top" onerror="this.style.display='none'" />
+        <img src="{{ asset('image/login bg.jpeg') }}" alt="" class="auth-photo absolute inset-0 w-full h-full object-cover object-top" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/10"></div>
 
         <a href="{{ route('home') }}" class="relative z-10 text-lg font-medium tracking-tight w-fit uppercase">ZENVORA</a>

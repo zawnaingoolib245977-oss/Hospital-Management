@@ -36,11 +36,7 @@
 
         {{-- Page Header --}}
         <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div class="flex items-start gap-3">
-                <div class="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#07345F]/10 text-[#07345F]">
-                    <x-icon name="building-2" class="h-5 w-5" />
-                </div>
-            </div>
+            <div></div>
 
             @can('departments.manage')
                 <a href="{{ route('role.departments.create', ['roleSlug' => request()->route('roleSlug')]) }}"

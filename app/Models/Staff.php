@@ -26,6 +26,15 @@ class Staff extends BaseModel
         'hire_date' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::updating(function (Staff $staff): void {
+            if ($staff->isDirty('employee_code')) {
+                $staff->setAttribute('employee_code', $staff->getOriginal('employee_code'));
+            }
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

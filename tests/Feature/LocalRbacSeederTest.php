@@ -277,6 +277,10 @@ class LocalRbacSeederTest extends TestCase
             ->firstOrFail();
 
         foreach ([
+            'users.view',
+            'users.create',
+            'users.update',
+            'users.manage-status',
             'medicines.view',
             'medicines.manage',
             'medicines.expiry.view',

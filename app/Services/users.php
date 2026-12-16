@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Repositories\UserRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -60,7 +61,7 @@ class users extends common
     public function paginateForAdministration(array $filters): LengthAwarePaginator
     {
         $query = $this->userRepository->query()
-            ->select(['id', 'first_name', 'middle_name', 'last_name', 'email', 'email_verified_at', 'is_active', 'created_at'])
+            ->select(['id', 'first_name', 'middle_name', 'last_name', 'email', 'email_verified_at', 'is_active', 'must_change_password', 'created_at'])
             ->with([
                 'roles' => fn ($roles) => $roles
                     ->select(['roles.id', 'roles.name', 'roles.guard_name'])
@@ -112,7 +113,90 @@ class users extends common
 
     public function loadForAdministration(User $user): User
     {
-        return $user->load(['roles.permissions', 'permissions']);
+        return $user->load([
+            'roles.permissions',
+            'permissions',
+            'staff.role',
+            'staff.employmentStatusOption',
+        ]);
+    }
+
+    public function recoverableStaffAccounts(): Collection
+    {
+        return Staff::query()
+            ->whereNotNull('user_id')
+            ->with(['user.roles', 'role', 'doctorProfile:id,staff_id'])
+            ->orderBy('full_name')
+            ->get()
+            ->filter(fn (Staff $staff): bool => $this->hasValidLinkedStaffAccount($staff))
+            ->values();
+    }
+
+    public function recoverStaffAccount(int $staffId, string $email): array
+    {
+        return DB::transaction(function () use ($staffId, $email): array {
+            $staff = Staff::query()
+                ->whereKey($staffId)
+                ->whereNotNull('user_id')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $staff) {
+                throw ValidationException::withMessages([
+                    'staff_id' => 'Select a valid Staff record with a linked account.',
+                ]);
+            }
+
+            $user = User::query()->whereKey($staff->user_id)->lockForUpdate()->first();
+            $staff->setRelation('user', $user);
+            $staff->loadMissing(['role', 'doctorProfile:id,staff_id']);
+
+            if (! $user || ! $this->hasValidLinkedStaffAccount($staff)) {
+                throw ValidationException::withMessages([
+                    'staff_id' => 'The selected Staff and User account relationship is invalid.',
+                ]);
+            }
+
+            if (User::query()->where('email', $email)->whereKeyNot($user->getKey())->exists()) {
+                throw ValidationException::withMessages([
+                    'email' => 'The email address has already been taken.',
+                ]);
+            }
+
+            $temporaryPassword = Str::password(20);
+            $user->forceFill([
+                'email' => $email,
+                'email_verified_at' => null,
+                'password' => Hash::make($temporaryPassword),
+                'must_change_password' => true,
+            ])->save();
+
+            DB::afterCommit(function () use ($user, $temporaryPassword): void {
+                $user->notify(new StaffWelcomeVerifyEmail($temporaryPassword));
+            });
+
+            return [
+                'user' => $user->refresh(),
+                'temporary_password' => $temporaryPassword,
+            ];
+        });
+    }
+
+    private function hasValidLinkedStaffAccount(Staff $staff): bool
+    {
+        $user = $staff->user;
+        if (! $user || (int) $user->getKey() !== (int) $staff->user_id) {
+            return false;
+        }
+
+        $roleName = $staff->role?->name;
+        if ($roleName === null && $staff->role_id === null && $staff->doctorProfile) {
+            $roleName = 'Doctor';
+        }
+
+        return $roleName !== null
+            && in_array($roleName, self::HOSPITAL_ROLE_NAMES, true)
+            && $user->hasRole($roleName);
     }
 
     public function createForAdministration(array $data): array
@@ -141,7 +225,6 @@ class users extends common
 
             $user->forceFill([
                 'must_change_password' => User::roleRequiresTemporaryPasswordChange($role->name),
-                'email_verified_at' => $role->name === 'Doctor' ? now() : $user->email_verified_at,
             ])->save();
 
             if ($role->name !== 'Hospital Admin') {
@@ -192,6 +275,12 @@ class users extends common
     public function updateForAdministration(User $user, array $data): User
     {
         return DB::transaction(function () use ($user, $data): User {
+            if ($user->isHospitalStaffAccount()) {
+                $user->update(['name' => $data['full_name']]);
+
+                return $user->refresh()->load('roles');
+            }
+
             $roles = collect($data['roles'] ?? [])
                 ->map(fn ($id) => (int) $id)
                 ->filter()
@@ -241,20 +330,5 @@ class users extends common
     public function deleteForAdministration(User $user): void
     {
         $user->delete();
-    }
-
-    public function resetTemporaryPassword(User $user): array
-    {
-        $temporaryPassword = Str::random(16);
-
-        $user->forceFill([
-            'password' => Hash::make($temporaryPassword),
-            'must_change_password' => $user->temporaryPasswordChangeAppliesToAccount(),
-        ])->save();
-
-        return [
-            'user' => $user->refresh(),
-            'temporary_password' => $temporaryPassword,
-        ];
     }
 }

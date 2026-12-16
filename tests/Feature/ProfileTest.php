@@ -103,6 +103,83 @@ class ProfileTest extends TestCase
         }
     }
 
+    public function test_staff_can_change_their_own_email_but_cannot_change_their_assigned_role(): void
+    {
+        $nurseRole = Role::firstOrCreate(['name' => 'Nurse', 'guard_name' => 'web']);
+        $doctorRole = Role::firstOrCreate(['name' => 'Doctor', 'guard_name' => 'web']);
+        $user = User::factory()->create([
+            'email' => 'staff-profile-old@example.test',
+            'email_verified_at' => now(),
+        ]);
+        $user->assignRole($nurseRole);
+
+        $this->actingAs($user)
+            ->patch(route('role.profile.update', [
+                'roleSlug' => AdminDashboardAccess::slugFor($nurseRole),
+            ]), [
+                'name' => 'Updated Staff Name',
+                'email' => 'staff-profile-new@example.test',
+                'roles' => [$doctorRole->id],
+            ])
+            ->assertRedirect(route('role.profile', [
+                'roleSlug' => AdminDashboardAccess::slugFor($nurseRole),
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $user->refresh();
+        $this->assertSame('Updated Staff Name', $user->name);
+        $this->assertSame('staff-profile-new@example.test', $user->email);
+        $this->assertNull($user->email_verified_at);
+        $this->assertTrue($user->hasExactRoles([$nurseRole->name]));
+    }
+
+    public function test_staff_profile_rejects_an_email_already_used_by_another_account(): void
+    {
+        $nurseRole = Role::firstOrCreate(['name' => 'Nurse', 'guard_name' => 'web']);
+        $user = User::factory()->create(['email' => 'staff-unique-owner@example.test']);
+        $user->assignRole($nurseRole);
+        User::factory()->create(['email' => 'staff-unique-taken@example.test']);
+
+        $this->actingAs($user)
+            ->patch(route('role.profile.update', [
+                'roleSlug' => AdminDashboardAccess::slugFor($nurseRole),
+            ]), [
+                'name' => 'Staff Name',
+                'email' => 'staff-unique-taken@example.test',
+            ])
+            ->assertSessionHasErrors('email');
+
+        $this->assertSame('staff-unique-owner@example.test', $user->fresh()->email);
+    }
+
+    public function test_doctor_and_receptionist_profile_tabs_only_show_my_profile(): void
+    {
+        foreach (['Doctor', 'Receptionist'] as $roleName) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            $user = User::factory()->create(['name' => "{$roleName} Profile User"]);
+            $user->assignRole($role);
+            $url = route('role.profile', ['roleSlug' => AdminDashboardAccess::slugFor($role)]);
+
+            $this->actingAs($user)
+                ->get($url.'?tab=overview')
+                ->assertOk()
+                ->assertSee("activeTab: 'profile'", false)
+                ->assertSee('My Profile')
+                ->assertSee('Profile Information')
+                ->assertSee("{$roleName} Profile User")
+                ->assertSee('name="name"', false)
+                ->assertDontSee('Booking Appointment')
+                ->assertDontSee('Medical Records')
+                ->assertDontSee('Overview');
+
+            $this->actingAs($user)
+                ->patch($url, ['name' => "Updated {$roleName}", 'email' => $user->email])
+                ->assertRedirect($url)
+                ->assertSessionHasNoErrors();
+            $this->assertSame("Updated {$roleName}", $user->fresh()->name);
+        }
+    }
+
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void
     {
         $user = User::factory()->create();
@@ -137,6 +214,68 @@ class ProfileTest extends TestCase
 
         $this->assertGuest();
         $this->assertNull($user->fresh());
+    }
+
+    public function test_patient_can_still_delete_their_own_account(): void
+    {
+        $patientRole = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
+        $user = User::factory()->create();
+        $user->assignRole($patientRole);
+
+        $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Delete Account')
+            ->assertSee('confirm-user-deletion');
+
+        $response = $this
+            ->actingAs($user)
+            ->delete(route('profile.destroy'), [
+                'password' => 'password',
+            ]);
+
+        $response
+            ->assertSessionHasNoErrors()
+            ->assertRedirect('/');
+
+        $this->assertGuest();
+        $this->assertNull($user->fresh());
+    }
+
+    public function test_hospital_staff_roles_cannot_delete_their_own_accounts(): void
+    {
+        $staffRoles = [
+            'Hospital Admin',
+            'Doctor',
+            'Nurse',
+            'Receptionist',
+            'Accountant',
+            'Pharmacist',
+        ];
+
+        foreach ($staffRoles as $roleName) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            $user = User::factory()->create();
+            $user->syncRoles([$role]);
+
+            $profileUrl = route('role.profile', ['roleSlug' => AdminDashboardAccess::slugFor($role)]);
+
+            $this->actingAs($user)
+                ->get($profileUrl)
+                ->assertOk()
+                ->assertDontSee('Delete Account')
+                ->assertDontSee('confirm-user-deletion');
+
+            $this->actingAs($user)
+                ->from($profileUrl)
+                ->delete(route('role.profile.destroy', ['roleSlug' => AdminDashboardAccess::slugFor($role)]), [
+                    'password' => 'password',
+                ])
+                ->assertForbidden();
+
+            $this->assertDatabaseHas('users', ['id' => $user->id]);
+            $this->assertNotNull($user->fresh());
+        }
     }
 
     public function test_correct_password_must_be_provided_to_delete_account(): void
