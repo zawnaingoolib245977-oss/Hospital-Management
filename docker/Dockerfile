@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 FROM php:8.3-fpm AS php-base
 
 WORKDIR /var/www/html/backend
@@ -18,11 +19,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+COPY composer.json composer.lock ./
+
+RUN --mount=type=cache,target=/tmp/composer-cache \
+    COMPOSER_CACHE_DIR=/tmp/composer-cache \
+    COMPOSER_MAX_PARALLEL_HTTP=4 \
+    COMPOSER_CURL_TIMEOUT=120 \
+    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress --no-scripts
+
 COPY . ./
 
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views \
     storage/logs bootstrap/cache \
-    && composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-progress \
+    && composer dump-autoload --no-dev --optimize \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
