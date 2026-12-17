@@ -1,5 +1,5 @@
 <!-- CTA -->
-<section class="relative min-h-[420px] md:min-h-[500px] overflow-hidden bg-[#07345F]">
+<section class="relative mt-5 min-h-[420px] overflow-hidden bg-[#07345F] md:mt-5 md:min-h-[500px]">
     <img src="{{ asset('image/ctabackground.jpeg') }}" 
     alt="" class="cta-parallax absolute inset-0 w-full h-[120%] object-cover object-center opacity-45" onerror="this.style.display='none'" />
     <div class="absolute inset-0 bg-gradient-to-r from-[#07345F]/85 via-[#07345F]/55 to-[#07345F]/20"></div>

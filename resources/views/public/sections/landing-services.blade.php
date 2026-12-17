@@ -1,4 +1,4 @@
-<section id="services" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-20 md:pt-28">
+<section id="services" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 md:pt-20">
     <div class="flex items-start justify-between gap-6">
         <div>
             <h2 class="text-3xl md:text-[40px] font-medium tracking-tight leading-[1.05]">Everything you need for<br />Better health—in one place.</h2>

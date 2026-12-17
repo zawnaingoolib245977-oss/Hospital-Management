@@ -335,7 +335,7 @@
         });
 
         bkDoc.disabled = doctors.length === 0;
-        if (selectedId && doctors.some((doctor) => doctor.id === String(selectedId))) bkDoc.value = String(selectedId);
+        if (selectedId && doctors.some((doctor) => String(doctor.id) === String(selectedId))) bkDoc.value = String(selectedId);
         showHint(doctors.length ? 'Select a doctor to see available dates.' : 'No doctors are available in this department.');
         updateSummary();
     }

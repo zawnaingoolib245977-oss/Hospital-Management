@@ -117,6 +117,27 @@ class GuestBookingIntegrationTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_doctor_card_booking_link_prefills_department_and_doctor_for_guest_and_patient(): void
+    {
+        $bookingParameters = [
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+        ];
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee(route('guest.appointments.create', $bookingParameters));
+
+        $patientRole = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
+        $patient = User::factory()->create();
+        $patient->assignRole($patientRole);
+
+        $this->actingAs($patient)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee(route('profile.edit', ['tab' => 'booking'] + $bookingParameters));
+    }
+
     public function test_none_match_creates_guest_patient_and_pending_request_after_otp(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('new.guest@example.test', '0910000001');

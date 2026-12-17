@@ -112,7 +112,7 @@
         }
     }
 
-    async function loadDepartments() {
+    async function loadDepartments(selectedDepartmentId = '', selectedDoctorId = '') {
         const payload = await fetchOptions({});
         if (!payload) return;
         const departments = Array.isArray(payload.departments) ? payload.departments : [];
@@ -124,10 +124,16 @@
             dept.appendChild(option);
         });
         dept.disabled = departments.length === 0;
+        if (selectedDepartmentId && departments.some((item) => String(item.id) === String(selectedDepartmentId))) {
+            dept.value = String(selectedDepartmentId);
+            await loadDoctors(selectedDoctorId);
+            if (doctor.value) await loadDates();
+            return;
+        }
         showHint(departments.length ? 'Select a department to see doctors.' : 'No departments are available.');
     }
 
-    async function loadDoctors() {
+    async function loadDoctors(selectedDoctorId = '') {
         doctor.innerHTML = '<option value="">Select doctor</option>';
         doctor.disabled = true;
         availableDates = [];
@@ -148,6 +154,9 @@
             doctor.appendChild(option);
         });
         doctor.disabled = doctors.length === 0;
+        if (selectedDoctorId && doctors.some((item) => String(item.id) === String(selectedDoctorId))) {
+            doctor.value = String(selectedDoctorId);
+        }
         showHint(doctors.length ? 'Select a doctor to see available dates.' : 'No doctors are available in this department.');
     }
 
@@ -230,8 +239,9 @@
         });
     }
 
-    loadDepartments();
-    dept.addEventListener('change', loadDoctors);
+    const bookingQuery = new URLSearchParams(window.location.search);
+    loadDepartments(bookingQuery.get('department_id') || '', bookingQuery.get('doctor_profile_id') || '');
+    dept.addEventListener('change', () => loadDoctors());
     doctor.addEventListener('change', loadDates);
     date.addEventListener('change', loadSlots);
     date.addEventListener('click', () => {

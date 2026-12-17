@@ -1,4 +1,4 @@
-<section id="about" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-24 md:pt-36">
+<section id="about" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 md:pt-20">
     <div class="grid lg:grid-cols-2 gap-14 lg:gap-24 items-center">
         <div class="reveal reveal-left relative pb-8 sm:pr-8">
             <div class="gal-item relative aspect-[4/5] bg-[#E5F5F3]">

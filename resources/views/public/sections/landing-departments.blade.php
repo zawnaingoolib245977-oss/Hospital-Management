@@ -1,4 +1,4 @@
-<section id="departments" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-24 md:pt-36">
+<section id="departments" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 md:pt-20">
     <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
         <h2 class="reveal text-3xl md:text-[40px] font-medium tracking-tight leading-[1.05]">Expert care across<br />Every major specialty</h2>
         <!-- <p class="reveal max-w-[380px] text-[13px] text-neutral-600 leading-snug" data-delay="1">Departments working side by side, so patients can find the right care faster.</p> -->

@@ -1,5 +1,5 @@
 <!-- Features -->
-<section class="max-w-[1400px] mx-auto px-5 md:px-10 pt-20">
+<section class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 md:pt-20">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         @php
             $features = [

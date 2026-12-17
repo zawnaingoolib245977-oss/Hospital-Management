@@ -1,4 +1,4 @@
-<section id="doctors" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-24 md:pt-36">
+<section id="doctors" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 md:pt-20">
     <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
         <h2 class="reveal text-3xl md:text-[40px] font-medium tracking-tight leading-[1.05]">Meet the specialists<br />Behind your care</h2>
         <p class="reveal max-w-[380px] text-[13px] text-neutral-600 leading-snug" data-delay="1">Board-certified physicians who collaborate across departments.</p>
@@ -36,7 +36,7 @@
                         <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#E5F5F3] to-[#EEF6FF] text-4xl font-light text-[#07345F]">{{ strtoupper(substr($doctorName, 0, 1)) }}</div>
                     @endif
                     <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[10px] font-medium">{{ $deptName }}</span>
-                    <a href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" data-book class="doc-book absolute left-3 right-3 bottom-3 bg-[#0e0e0e] text-white text-[11px] uppercase tracking-wide font-medium rounded-full py-3 text-center">Book with {{ explode(' ', $doctorName)[0] }}</a>
+                    <a href="{{ url()->query(\App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()), ['department_id' => $doctor->staff?->department_id, 'doctor_profile_id' => $doctor->id]) }}" data-book class="doc-book absolute left-3 right-3 bottom-3 bg-[#0e0e0e] text-white text-[11px] uppercase tracking-wide font-medium rounded-full py-3 text-center">Book with {{ explode(' ', $doctorName)[0] }}</a>
                 </div>
                 <div class="mt-3 flex items-start justify-between gap-2">
                     <div><h3 class="text-[15px] font-medium">Dr. {{ $doctorName }}</h3><p class="text-[12px] text-neutral-500">{{ $specialization }}</p></div>

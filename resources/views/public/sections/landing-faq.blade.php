@@ -1,5 +1,5 @@
 <!-- FAQ -->
-<section class="max-w-[1400px] mx-auto px-5 md:px-10 pt-24 pb-24">
+<section class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 pb-16">
     <div class="grid md:grid-cols-[1fr_1.4fr] gap-10">
         <h2 class="reveal text-3xl md:text-[34px] font-medium tracking-tight">FAQ</h2>
 
