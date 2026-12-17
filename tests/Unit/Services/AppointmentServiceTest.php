@@ -14,6 +14,8 @@ use App\Models\Patient;
 use App\Models\Staff;
 use App\Models\User;
 use App\Services\Appointment\AppointmentCreationResult;
+use App\Services\Appointment\AppointmentSlotConflictChecker;
+use App\Services\Appointment\AppointmentSlotConflictResult;
 use App\Services\Appointment\AppointmentService;
 use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonImmutable;
@@ -193,6 +195,55 @@ class AppointmentServiceTest extends TestCase
         }
     }
 
+    public function test_an_existing_booking_blocks_the_same_slot_for_every_booking_channel_and_patient(): void
+    {
+        $first = $this->createAppointment(channel: AppointmentService::CHANNEL_GUEST);
+
+        $this->assertTrue($first->created);
+
+        foreach ([
+            AppointmentService::CHANNEL_GUEST,
+            AppointmentService::CHANNEL_PATIENT,
+            AppointmentService::CHANNEL_RECEPTIONIST,
+        ] as $channel) {
+            $result = $this->createAppointment(
+                patient: $this->makePatient(),
+                channel: $channel,
+            );
+
+            $this->assertFalse($result->created, "Channel [{$channel}] must not double-book the doctor.");
+            $this->assertSame('doctor_conflict', $result->reasonCode);
+        }
+
+        $this->assertDatabaseCount('appointments', 1);
+    }
+
+    public function test_different_doctors_can_accept_appointments_for_the_same_time(): void
+    {
+        $otherDoctor = $this->makeDoctor();
+
+        $first = $this->createAppointment(
+            doctor: $this->doctor,
+            patient: $this->patient,
+            channel: AppointmentService::CHANNEL_GUEST,
+        );
+        $second = $this->createAppointment(
+            doctor: $otherDoctor,
+            patient: $this->makePatient(),
+            channel: AppointmentService::CHANNEL_GUEST,
+        );
+
+        $this->assertTrue($first->created);
+        $this->assertTrue($second->created);
+        $this->assertSame(
+            $first->appointment->appointment_date->format('Y-m-d'),
+            $second->appointment->appointment_date->format('Y-m-d'),
+        );
+        $this->assertSame($first->appointment->start_time, $second->appointment->start_time);
+        $this->assertNotSame($first->appointment->doctor_profile_id, $second->appointment->doctor_profile_id);
+        $this->assertDatabaseCount('appointments', 2);
+    }
+
     // -----------------------------------------------------------------
     // Business rejections
     // -----------------------------------------------------------------
@@ -222,6 +273,31 @@ class AppointmentServiceTest extends TestCase
         $this->assertDatabaseCount('appointments', 1);
     }
 
+    public function test_final_conflict_check_uses_a_current_read_inside_the_booking_transaction(): void
+    {
+        $checker = \Mockery::mock(AppointmentSlotConflictChecker::class);
+        $checker->shouldReceive('check')
+            ->once()
+            ->withArgs(function (...$arguments): bool {
+                return $arguments[0]->is($this->doctor)
+                    && $arguments[4] === $this->patient->id
+                    && $arguments[7] === true;
+            })
+            ->andReturn(AppointmentSlotConflictResult::clear());
+
+        $service = new AppointmentService(null, null, $checker);
+        $result = $service->create(
+            $this->doctor,
+            $this->patient,
+            CarbonImmutable::parse(self::DATE),
+            '10:00',
+            '10:30',
+            AppointmentService::CHANNEL_PATIENT,
+        );
+
+        $this->assertTrue($result->created);
+    }
+
     public function test_patient_conflict_prevents_creation(): void
     {
         $otherDoctor = $this->makeDoctor(withSchedule: false);
@@ -235,7 +311,7 @@ class AppointmentServiceTest extends TestCase
         $this->assertDatabaseCount('appointments', 1);
     }
 
-    public function test_guest_pending_request_does_not_prevent_appointment_creation(): void
+    public function test_guest_pending_request_prevents_competing_appointment_creation(): void
     {
         $this->makeGuestHold(
             $this->doctor,
@@ -246,9 +322,9 @@ class AppointmentServiceTest extends TestCase
 
         $result = $this->createAppointment();
 
-        $this->assertTrue($result->created);
-        $this->assertNull($result->reasonCode);
-        $this->assertDatabaseCount('appointments', 1);
+        $this->assertFalse($result->created);
+        $this->assertSame('doctor_conflict', $result->reasonCode);
+        $this->assertDatabaseCount('appointments', 0);
     }
 
     public function test_patient_row_is_required_and_validated(): void
@@ -338,6 +414,20 @@ class AppointmentServiceTest extends TestCase
             '10:30:00',
             CarbonImmutable::now('Asia/Yangon')->addMinutes(10)
         );
+
+        $result = $this->createAppointment(
+            channel: AppointmentService::CHANNEL_GUEST,
+            pendingBooking: $ownHold
+        );
+
+        $this->assertFalse($result->created);
+        $this->assertSame('doctor_conflict', $result->reasonCode);
+        $this->assertDatabaseCount('appointments', 0);
+
+        $remainingHold->forceFill([
+            'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED,
+            'reviewed_at' => now(),
+        ])->save();
 
         $result = $this->createAppointment(
             channel: AppointmentService::CHANNEL_GUEST,

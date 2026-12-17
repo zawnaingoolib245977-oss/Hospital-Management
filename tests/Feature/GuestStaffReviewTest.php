@@ -114,20 +114,67 @@ class GuestStaffReviewTest extends TestCase
         $this->assertDatabaseCount('appointments', 1);
     }
 
-    public function test_manual_review_and_expiry_are_blocked(): void
+    public function test_staff_can_resolve_manual_review_and_expired_requests_remain_blocked(): void
     {
         $manual = $this->pending('manual_review');
         $manualResult = app(GuestStaffReviewService::class)->confirm($manual->id, ['patient_mode' => 'new', 'full_name' => 'Blocked Patient'], $this->reviewer);
-        $this->assertFalse($manualResult->success);
-        $this->assertSame('manual_review_required', $manualResult->reasonCode);
+        $this->assertTrue($manualResult->success, $manualResult->message);
+        $this->assertSame(GuestAppointmentPendingBooking::REVIEW_STATUS_APPROVED, $manual->fresh()->review_status);
+        $this->assertDatabaseCount('patients', 1);
+        $this->assertDatabaseCount('appointments', 1);
 
         $expired = $this->pending('none');
         $expired->forceFill(['review_expires_at' => now()->subMinute()])->save();
         $expiredResult = app(GuestStaffReviewService::class)->confirm($expired->id, ['patient_mode' => 'new', 'full_name' => 'Expired Patient'], $this->reviewer);
         $this->assertFalse($expiredResult->success);
         $this->assertSame('review_expired', $expiredResult->reasonCode);
-        $this->assertDatabaseCount('patients', 0);
-        $this->assertDatabaseCount('appointments', 0);
+        $this->assertDatabaseCount('patients', 1);
+        $this->assertDatabaseCount('appointments', 1);
+    }
+
+    public function test_confirmation_reuses_guest_patient_created_after_otp(): void
+    {
+        $patient = Patient::create([
+            'patient_code' => 'PT-OTP-CREATED-ONCE',
+            'full_name' => 'OTP Created Guest',
+            'email' => 'otp-created@example.test',
+        ]);
+        $pending = $this->pending('none');
+        $pending->forceFill(['created_patient_id' => $patient->id])->save();
+
+        $result = app(GuestStaffReviewService::class)->confirm($pending->id, [
+            'patient_mode' => 'new',
+            'full_name' => 'Do Not Create Another Patient',
+            'email' => 'otp-created@example.test',
+        ], $this->reviewer);
+
+        $this->assertTrue($result->success, $result->message);
+        $this->assertSame(1, Patient::count());
+        $this->assertSame($patient->id, $result->appointment->patient_id);
+        $this->assertSame($patient->id, $pending->fresh()->created_patient_id);
+        $this->assertNull($pending->fresh()->matched_patient_id);
+    }
+
+    public function test_confirmation_reuses_automatically_matched_existing_patient(): void
+    {
+        $patient = Patient::create([
+            'patient_code' => 'PT-OTP-MATCHED-ONCE',
+            'full_name' => 'OTP Matched Existing',
+            'email' => 'otp-matched@example.test',
+        ]);
+        $pending = $this->pending('verified');
+        $pending->forceFill(['matched_patient_id' => $patient->id])->save();
+
+        $result = app(GuestStaffReviewService::class)->confirm($pending->id, [
+            'patient_mode' => 'new',
+            'full_name' => 'Do Not Create Duplicate',
+            'email' => 'otp-matched@example.test',
+        ], $this->reviewer);
+
+        $this->assertTrue($result->success, $result->message);
+        $this->assertSame(1, Patient::count());
+        $this->assertSame($patient->id, $result->appointment->patient_id);
+        $this->assertSame($patient->id, $pending->fresh()->matched_patient_id);
     }
 
     public function test_rejection_records_reason_without_patient_or_appointment(): void
@@ -159,6 +206,34 @@ class GuestStaffReviewTest extends TestCase
         $this->assertFalse($result->success);
         $this->assertDatabaseCount('appointments', 1);
         $this->assertDatabaseCount('patients', 1);
+    }
+
+    public function test_only_one_of_two_guest_requests_for_the_same_doctor_slot_can_be_confirmed(): void
+    {
+        $firstPending = $this->pending('none');
+        $secondPending = $this->pending('none');
+        $reviews = app(GuestStaffReviewService::class);
+
+        $blocked = $reviews->confirm($firstPending->id, [
+            'patient_mode' => 'new',
+            'full_name' => 'First Guest Patient',
+        ], $this->reviewer);
+        $this->assertFalse($blocked->success, 'Both manually inserted active holds must block confirmation.');
+        $this->assertSame('doctor_conflict', $blocked->reasonCode);
+
+        $released = $reviews->reject($secondPending->id, 'Duplicate request; please use the earlier request.', $this->reviewer);
+        $this->assertTrue($released->success);
+
+        $first = $reviews->confirm($firstPending->id, [
+            'patient_mode' => 'new',
+            'full_name' => 'First Guest Patient',
+        ], $this->reviewer);
+
+        $this->assertTrue($first->success);
+        $this->assertDatabaseCount('appointments', 1);
+        $this->assertDatabaseCount('patients', 1);
+        $this->assertNull($secondPending->fresh()->appointment_id);
+        $this->assertSame(GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED, $secondPending->fresh()->review_status);
     }
 
     public function test_repeated_confirmation_has_no_duplicate_records(): void
@@ -197,7 +272,7 @@ class GuestStaffReviewTest extends TestCase
             ->assertStatus(403);
     }
 
-    public function test_queue_is_visible_to_hospital_admin_and_excludes_manual_review(): void
+    public function test_queue_is_visible_to_hospital_admin_including_manual_review(): void
     {
         $visible = $this->pending('none');
         $manual = $this->pending('manual_review');
@@ -208,9 +283,57 @@ class GuestStaffReviewTest extends TestCase
         $response->assertOk()
             ->assertSee('Guest Appointment Requests')
             ->assertSee($visible->submitted_full_name)
-            ->assertDontSeeText($manual->submitted_full_name);
+            ->assertSeeText($manual->submitted_full_name);
 
-        $this->assertContains($visible->id, app(GuestStaffReviewService::class)->queue()->getCollection()->modelKeys());
+        $this->assertEqualsCanonicalizing(
+            [$visible->id, $manual->id],
+            app(GuestStaffReviewService::class)->queue()->getCollection()->modelKeys(),
+        );
+    }
+
+    public function test_hospital_admin_dashboard_shows_real_guest_pending_booking_before_confirmation(): void
+    {
+        $pending = $this->pending('none');
+        $pending->forceFill([
+            'submitted_full_name' => 'Dashboard Guest Patient',
+            'submitted_phone_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString('0912345678'),
+            'submitted_email_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString('dashboard-guest@example.test'),
+        ])->save();
+
+        $this->actingAs($this->reviewer)
+            ->get(route('role.dashboard', ['roleSlug' => 'hospital-admin']))
+            ->assertOk()
+            ->assertSeeText('Guest Appointment Requests')
+            ->assertSeeText('Dashboard Guest Patient')
+            ->assertSeeText('0912345678')
+            ->assertSeeText('dashboard-guest@example.test')
+            ->assertSeeText('Staff Guest Doctor')
+            ->assertSeeText('Staff Guest')
+            ->assertSeeText('Dec 14, 2026')
+            ->assertSeeText('Verified')
+            ->assertSeeText('Pending')
+            ->assertSee(route('role.guest-pending-bookings.show', ['roleSlug' => 'hospital-admin', 'pending' => $pending->id]));
+
+        $this->assertDatabaseCount('appointments', 0);
+        $this->assertNull($pending->fresh()->appointment_id);
+    }
+
+    public function test_hospital_admin_dashboard_includes_otp_verified_manual_review_request(): void
+    {
+        $pending = $this->pending('manual_review');
+        $pending->forceFill(['submitted_full_name' => 'Manual Review Dashboard Guest'])->save();
+
+        $this->actingAs($this->reviewer)
+            ->get(route('role.dashboard', ['roleSlug' => 'hospital-admin']))
+            ->assertOk()
+            ->assertSeeText('Guest Appointment Requests')
+            ->assertSeeText('Manual Review Dashboard Guest')
+            ->assertSeeText('Pending · Manual review required')
+            ->assertSee(route('role.guest-pending-bookings.show', ['roleSlug' => 'hospital-admin', 'pending' => $pending->id]));
+
+        $this->assertDatabaseCount('appointments', 0);
+        $this->assertNull($pending->fresh()->appointment_id);
+        $this->assertNotNull($pending->fresh()->otp_verified_at);
     }
 
     public function test_receptionist_can_access_guest_queue_when_granted_appointment_permission(): void

@@ -166,6 +166,30 @@ class AppointmentStatusServiceTest extends TestCase
         }
     }
 
+    public function test_pending_appointment_can_be_rejected_with_reason_separately_from_cancellation(): void
+    {
+        $appointment = $this->makeAppointment('pending');
+
+        $missingReason = $this->service->transition($appointment->id, 'rejected', $this->actor);
+        $this->assertFalse($missingReason->transitioned);
+        $this->assertSame('rejection_reason_required', $missingReason->reasonCode);
+        $this->assertSame('pending', $appointment->fresh()->statusOption->key);
+
+        $result = $this->service->transition($appointment->id, 'rejected', $this->actor, 'Doctor unavailable.');
+
+        $this->assertTrue($result->transitioned);
+        $appointment->refresh();
+        $this->assertSame('rejected', $appointment->statusOption->key);
+        $this->assertSame('Doctor unavailable.', $appointment->rejection_reason);
+        $this->assertNotNull($appointment->rejected_at);
+        $this->assertSame($this->actor->id, (int) $appointment->rejected_by);
+        $this->assertDatabaseHas('appointment_status_histories', [
+            'appointment_id' => $appointment->id,
+            'action' => 'rejected',
+            'reason' => 'Doctor unavailable.',
+        ]);
+    }
+
     public function test_rejected_and_terminal_transitions_do_not_change_status(): void
     {
         foreach ([

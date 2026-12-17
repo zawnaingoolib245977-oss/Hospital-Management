@@ -13,7 +13,7 @@
     $doctorName = $doctor?->staff?->name ?: 'Unknown Doctor';
     $departmentName = $doctor?->staff?->department?->name ?: 'Not assigned';
     $statusClasses = match ($statusKey) {
-        'cancelled' => 'bg-rose-50 text-rose-700',
+        'cancelled', 'rejected' => 'bg-rose-50 text-rose-700',
         'confirmed' => 'bg-sky-50 text-sky-700',
         'completed' => 'bg-emerald-50 text-emerald-700',
         'no_show' => 'bg-amber-50 text-amber-700',
@@ -56,6 +56,14 @@
                             @csrf
                             @method('PATCH')
                             <button type="submit" class="btn-primary">Confirm</button>
+                        </form>
+                    @endcan
+                    @can('appointments.update')
+                        <form method="POST" action="{{ route('role.appointments.reject', ['roleSlug' => request()->route('roleSlug'), 'appointment' => $appointment->id]) }}" class="flex items-center gap-2">
+                            @csrf
+                            @method('PATCH')
+                            <input type="text" name="rejection_reason" required minlength="3" maxlength="1000" class="input-control w-44" placeholder="Rejection reason">
+                            <button type="submit" class="btn-secondary text-rose-700">Reject</button>
                         </form>
                     @endcan
                 @endif
@@ -159,7 +167,7 @@
         </section>
     @endif
 
-    @if ($appointment->confirmed_at || $appointment->cancelled_at || $appointment->completed_at || $appointment->no_show_at)
+    @if ($appointment->confirmed_at || $appointment->cancelled_at || $appointment->rejected_at || $appointment->completed_at || $appointment->no_show_at)
         <section class="surface-card p-6">
             <h2 class="text-base font-bold text-slate-900">Lifecycle Information</h2>
             <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -168,6 +176,14 @@
                         <p class="text-xs font-bold uppercase text-sky-700">Confirmed</p>
                         <p class="mt-2 text-sm font-semibold text-slate-800">{{ $appointment->confirmedBy?->name ?: 'System' }}</p>
                         <p class="mt-1 text-xs text-slate-500">{{ \Illuminate\Support\Carbon::parse($appointment->confirmed_at)->format('M d, Y g:i A') }}</p>
+                    </div>
+                @endif
+                @if ($appointment->rejected_at)
+                    <div class="rounded-xl border border-rose-100 bg-rose-50/60 p-4">
+                        <p class="text-xs font-bold uppercase text-rose-700">Rejected</p>
+                        <p class="mt-2 text-sm font-semibold text-slate-800">{{ $appointment->rejectedBy?->name ?: 'System' }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $appointment->rejected_at->format('M d, Y g:i A') }}</p>
+                        @if ($appointment->rejection_reason)<p class="mt-2 text-sm text-slate-600">{{ $appointment->rejection_reason }}</p>@endif
                     </div>
                 @endif
                 @if ($appointment->cancelled_at)

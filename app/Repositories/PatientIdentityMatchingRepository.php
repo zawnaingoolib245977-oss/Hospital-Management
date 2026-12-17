@@ -8,6 +8,7 @@ use App\Models\Patient;
 use App\Support\PatientContactNormalizer;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PatientIdentityMatchingRepository extends BaseRepository implements PatientIdentityMatchingInterface
 {
@@ -24,33 +25,23 @@ class PatientIdentityMatchingRepository extends BaseRepository implements Patien
             ->first();
     }
 
-    public function findCandidatePatients(?string $normalizedPhone, ?string $normalizedEmail): Collection
+    public function findCandidatePatientsByEmail(string $normalizedEmail): Collection
     {
-        if ($normalizedPhone === null && $normalizedEmail === null) {
-            return new Collection;
-        }
-
         $matches = [];
 
         Patient::query()
+            ->with('user:id,email')
             ->select(['id', 'patient_code', 'full_name', 'phone', 'email', 'user_id'])
             ->where(function ($query): void {
-                $query->whereNotNull('phone')->orWhereNotNull('email');
+                $query->whereNotNull('email')->orWhereNotNull('user_id');
             })
-            ->orderBy('id')
-            ->chunkById(500, function (Collection $patients) use (
-                $normalizedPhone,
-                $normalizedEmail,
-                &$matches
-            ): void {
+            ->orderBy('id')->chunkById(500, function (Collection $patients) use ($normalizedEmail, &$matches): void {
                 foreach ($patients as $patient) {
-                    $phoneMatches = $normalizedPhone !== null
-                        && PatientContactNormalizer::phone($patient->phone) === $normalizedPhone;
-
                     $emailMatches = $normalizedEmail !== null
-                        && PatientContactNormalizer::email($patient->email) === $normalizedEmail;
+                        && (PatientContactNormalizer::email($patient->email) === $normalizedEmail
+                            || PatientContactNormalizer::email($patient->user?->email) === $normalizedEmail);
 
-                    if ($phoneMatches || $emailMatches) {
+                    if ($emailMatches) {
                         $matches[(int) $patient->getKey()] = $patient;
                     }
                 }
@@ -59,9 +50,32 @@ class PatientIdentityMatchingRepository extends BaseRepository implements Patien
         return new Collection(array_values($matches));
     }
 
+    public function lockEmailMatchKey(string $emailHmac): void
+    {
+        DB::table('guest_patient_email_match_locks')->insertOrIgnore([
+            'email_hmac' => $emailHmac,
+        ]);
+
+        DB::table('guest_patient_email_match_locks')
+            ->where('email_hmac', $emailHmac)
+            ->lockForUpdate()
+            ->first();
+    }
+
     public function findPatientById(int $id): ?Patient
     {
         return Patient::query()->find($id);
+    }
+
+    public function createGuestPatient(array $attributes): Patient
+    {
+        $attributes['user_id'] = null;
+
+        do {
+            $attributes['patient_code'] = 'PT-'.Str::upper(Str::random(8));
+        } while (Patient::query()->where('patient_code', $attributes['patient_code'])->exists());
+
+        return Patient::create($attributes);
     }
 
     public function savePending(GuestAppointmentPendingBooking $pending): GuestAppointmentPendingBooking

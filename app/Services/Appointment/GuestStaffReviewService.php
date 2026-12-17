@@ -5,7 +5,6 @@ namespace App\Services\Appointment;
 use App\Contracts\GuestAppointmentInterface;
 use App\Models\GuestAppointmentPendingBooking;
 use App\Models\User;
-use App\Support\PatientContactNormalizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
 use RuntimeException;
@@ -71,10 +70,6 @@ class GuestStaffReviewService
                     return GuestStaffReviewResult::failure('pending_already_confirmed', 'This guest request has already been confirmed.', $pending);
                 }
 
-                if ($pending->match_status === GuestAppointmentPendingBooking::MATCH_STATUS_MANUAL_REVIEW) {
-                    return GuestStaffReviewResult::failure('manual_review_required', 'Identity status manual_review cannot be confirmed.', $pending);
-                }
-
                 $doctor = $this->guestAppointments->findDoctor((int) $pending->doctor_profile_id);
 
                 if ($doctor === null) {
@@ -82,8 +77,18 @@ class GuestStaffReviewService
                 }
 
                 $patient = null;
+                $usesOtpCreatedPatient = $pending->created_patient_id !== null;
+                $usesOtpMatchedPatient = $pending->matched_patient_id !== null
+                    && $pending->match_status === GuestAppointmentPendingBooking::MATCH_STATUS_VERIFIED;
 
-                if (($data['patient_mode'] ?? 'existing') === 'existing') {
+                if ($pending->created_patient_id !== null) {
+                    $patient = $this->guestAppointments->lockPatientById((int) $pending->created_patient_id);
+                } elseif (
+                    $pending->matched_patient_id !== null
+                    && $pending->match_status === GuestAppointmentPendingBooking::MATCH_STATUS_VERIFIED
+                ) {
+                    $patient = $this->guestAppointments->lockPatientById((int) $pending->matched_patient_id);
+                } elseif (($data['patient_mode'] ?? 'existing') === 'existing') {
                     $patient = $this->guestAppointments->lockPatientById((int) $data['patient_id']);
 
                     if ($patient === null) {
@@ -91,35 +96,6 @@ class GuestStaffReviewService
                     }
 
                     $candidateIds = $this->identityCandidates($pending)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-
-                    // Legacy fallback: matched/verified record may already reference a
-                    // specific patient when contact evidence cannot be recomputed.
-                    if (
-                        $candidateIds === []
-                        && $pending->matched_patient_id !== null
-                        && in_array((string) $pending->match_status, [
-                            GuestAppointmentPendingBooking::MATCH_STATUS_MATCHED,
-                            GuestAppointmentPendingBooking::MATCH_STATUS_VERIFIED,
-                        ], true)
-                    ) {
-                        $candidateIds = [(int) $pending->matched_patient_id];
-                    }
-
-                    // Server-side identity validation fallback: allow only when the
-                    // selected patient exactly matches submitted contact identity.
-                    if ($candidateIds === []) {
-                        $submittedPhone = PatientContactNormalizer::phone($this->decryptContact($pending->submitted_phone_encrypted));
-                        $submittedEmail = PatientContactNormalizer::email($this->decryptContact($pending->submitted_email_encrypted));
-                        $patientPhone = PatientContactNormalizer::phone($patient->phone);
-                        $patientEmail = PatientContactNormalizer::email($patient->email);
-
-                        $phoneMatches = $submittedPhone !== null && $patientPhone !== null && hash_equals($submittedPhone, $patientPhone);
-                        $emailMatches = $submittedEmail !== null && $patientEmail !== null && hash_equals($submittedEmail, $patientEmail);
-
-                        if ($phoneMatches || $emailMatches) {
-                            $candidateIds = [(int) $patient->getKey()];
-                        }
-                    }
 
                     if ($candidateIds === [] || ! in_array((int) $patient->getKey(), $candidateIds, true)) {
                         return GuestStaffReviewResult::failure(
@@ -137,6 +113,10 @@ class GuestStaffReviewService
                         'email' => $data['email'] ?? $this->decryptContact($pending->submitted_email_encrypted),
                         'residential_address_id' => $data['residential_address_id'] ?? null,
                     ]);
+                }
+
+                if ($patient === null) {
+                    return GuestStaffReviewResult::failure('patient_missing', 'The selected patient no longer exists.', $pending);
                 }
 
                 $timezone = config('hospital.timezone', 'Asia/Yangon');
@@ -174,12 +154,18 @@ class GuestStaffReviewService
                     'reviewed_at' => now(),
                     'reviewed_by' => $reviewer->getKey(),
                     'rejection_reason' => null,
-                    'matched_patient_id' => ($data['patient_mode'] ?? 'existing') === 'existing'
-                        ? $patient->getKey()
-                        : $pending->matched_patient_id,
-                    'created_patient_id' => ($data['patient_mode'] ?? 'existing') === 'new'
-                        ? $patient->getKey()
-                        : $pending->created_patient_id,
+                    'matched_patient_id' => $usesOtpCreatedPatient
+                        ? null
+                        : (($usesOtpMatchedPatient || ($data['patient_mode'] ?? 'existing') === 'existing')
+                            ? $patient->getKey()
+                            : null),
+                    'created_patient_id' => $usesOtpCreatedPatient
+                        ? $pending->created_patient_id
+                        : ($usesOtpMatchedPatient
+                            ? null
+                            : (($data['patient_mode'] ?? 'existing') === 'new'
+                            ? $patient->getKey()
+                                : null)),
                 ])->save();
 
                 return GuestStaffReviewResult::success(
@@ -196,7 +182,7 @@ class GuestStaffReviewService
 
     public function reject(int $pendingId, string $reason, User $reviewer): GuestStaffReviewResult
     {
-        return $this->guestAppointments->transaction(function () use ($pendingId, $reason, $reviewer): GuestStaffReviewResult {
+        $result = $this->guestAppointments->transaction(function () use ($pendingId, $reason, $reviewer): GuestStaffReviewResult {
             $pending = $this->guestAppointments->lockPendingById($pendingId);
 
             if ($pending === null) {
@@ -229,6 +215,17 @@ class GuestStaffReviewService
                 'The guest request was rejected.',
             );
         });
+
+        if ($result->success && $result->pending !== null) {
+            try {
+                $notifier = app(AppointmentRejectionNotifier::class);
+                $notifier->afterCommit(fn () => $notifier->guestRequestRejected($result->pending));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
     }
 
     /**

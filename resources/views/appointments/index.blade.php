@@ -18,7 +18,7 @@
     $pendingCount = $appointmentRecords->filter(fn ($item) => $item->statusOption?->key === 'pending')->count();
     $confirmedCount = $appointmentRecords->filter(fn ($item) => $item->statusOption?->key === 'confirmed')->count();
     $completedCount = $appointmentRecords->filter(fn ($item) => $item->statusOption?->key === 'completed')->count();
-    $closedCount = $appointmentRecords->filter(fn ($item) => in_array($item->statusOption?->key, ['cancelled', 'no_show'], true))->count();
+    $closedCount = $appointmentRecords->filter(fn ($item) => in_array($item->statusOption?->key, ['rejected', 'cancelled', 'no_show'], true))->count();
 
     $hasActiveFilters = $search !== '' || $selectedDateFrom !== '' || $selectedDateTo !== '' || $selectedStatus !== '';
     $user = auth()->user();
@@ -338,7 +338,7 @@
                                         'pending' => 'border-amber-200 bg-amber-50 text-amber-700',
                                         'confirmed' => 'border-sky-200 bg-sky-50 text-sky-700',
                                         'completed' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
-                                        'cancelled' => 'border-rose-200 bg-rose-50 text-rose-700',
+                                        'cancelled', 'rejected' => 'border-rose-200 bg-rose-50 text-rose-700',
                                         'no_show' => 'border-violet-200 bg-violet-50 text-violet-700',
                                         default => 'border-slate-200 bg-slate-100 text-slate-700',
                                     };
@@ -346,7 +346,7 @@
                                         'pending' => 'bg-amber-500',
                                         'confirmed' => 'bg-sky-500',
                                         'completed' => 'bg-emerald-500',
-                                        'cancelled' => 'bg-rose-500',
+                                        'cancelled', 'rejected' => 'bg-rose-500',
                                         'no_show' => 'bg-violet-500',
                                         default => 'bg-slate-400',
                                     };

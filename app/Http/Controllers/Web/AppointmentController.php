@@ -41,6 +41,18 @@ class AppointmentController extends Controller
         );
     }
 
+    public function reject(AppointmentStatusRequest $request, string $roleSlug, Appointment $appointment): RedirectResponse
+    {
+        $this->authorize('update', $appointment);
+
+        return $this->transitionStatus(
+            $request,
+            $appointment,
+            'rejected',
+            (string) $request->validated()['rejection_reason'],
+        );
+    }
+
     public function complete(AppointmentStatusRequest $request, string $roleSlug, Appointment $appointment): RedirectResponse
     {
         $this->authorize('update', $appointment);

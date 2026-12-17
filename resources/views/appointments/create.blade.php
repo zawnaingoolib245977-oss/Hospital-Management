@@ -171,10 +171,10 @@
             @if ($selectedAppointmentDate !== '' && $availableSlots->isNotEmpty())
                 <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                     @foreach ($availableSlots as $slot)
-                        <label class="cursor-pointer rounded-xl border border-slate-200 px-3 py-3 text-center text-sm font-semibold text-slate-700 hover:border-[#117D73] hover:bg-[#F0F8F8]">
-                            <input type="radio" name="start_time" value="{{ $slot['start_time'] }}" class="sr-only" @checked(old('start_time') === $slot['start_time'])>
+                        <label class="rounded-full border px-3 py-3 text-center text-sm font-semibold transition {{ $slot['available'] ? 'cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-[#117D73] has-[:checked]:border-[#117D73] has-[:checked]:bg-[#117D73] has-[:checked]:text-white' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400' }}">
+                            <input type="radio" name="start_time" value="{{ $slot['start_time'] }}" class="peer sr-only" @checked(old('start_time') === $slot['start_time']) @disabled(! $slot['available'])>
                             <input type="hidden" name="slot_end_{{ $slot['start_time'] }}" value="{{ $slot['end_time'] }}">
-                            <span>{{ \Illuminate\Support\Carbon::parse($slot['start_time'])->format('g:i A') }}</span>
+                            <span class="block {{ $slot['available'] ? '' : 'line-through' }}">{{ \Illuminate\Support\Carbon::parse($slot['start_time'])->format('g:i A') }}</span>
                         </label>
                         @if (false)
                             {{ $slot['end_time'] }}

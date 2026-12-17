@@ -9,7 +9,8 @@ use App\Services\AppointmentStatusResolver;
 class AppointmentStatusService
 {
     private const ALLOWED_TRANSITIONS = [
-        'pending' => ['confirmed', 'cancelled'],
+        'pending' => ['confirmed', 'rejected', 'cancelled'],
+        'rejected' => [],
         'confirmed' => ['completed', 'no_show', 'cancelled'],
         'cancelled' => [],
         'completed' => [],
@@ -37,23 +38,25 @@ class AppointmentStatusService
             );
         }
 
-        $cancellationReason = $reason !== null ? trim($reason) : null;
+        $transitionReason = $reason !== null ? trim($reason) : null;
 
-        if ($targetStatusKey === 'cancelled' && ($cancellationReason === null || $cancellationReason === '')) {
+        if (in_array($targetStatusKey, ['cancelled', 'rejected'], true) && ($transitionReason === null || $transitionReason === '')) {
             return AppointmentStatusTransitionResult::failed(
-                'cancellation_reason_required',
-                'A cancellation reason is required.'
+                $targetStatusKey === 'rejected' ? 'rejection_reason_required' : 'cancellation_reason_required',
+                $targetStatusKey === 'rejected' ? 'A rejection reason is required.' : 'A cancellation reason is required.'
             );
         }
 
         $targetStatus = $this->statusResolver->resolveStatus($targetStatusKey);
 
-        return $this->appointments->transaction(function () use (
+        $notifyRejection = false;
+        $result = $this->appointments->transaction(function () use (
             $appointmentId,
             $targetStatusKey,
             $targetStatus,
             $actor,
-            $cancellationReason,
+            $transitionReason,
+            &$notifyRejection,
         ): AppointmentStatusTransitionResult {
             $appointment = $this->appointments->lockAppointmentForStatusTransition($appointmentId);
 
@@ -82,6 +85,8 @@ class AppointmentStatusService
                 );
             }
 
+            $notifyRejection = $targetStatusKey === 'rejected' && $currentStatusKey === 'pending';
+
             $changedAt = now();
             $attributes = [
                 'status_option_id' => $targetStatus->getKey(),
@@ -93,7 +98,11 @@ class AppointmentStatusService
             } elseif ($targetStatusKey === 'cancelled') {
                 $attributes['cancelled_at'] = $changedAt;
                 $attributes['cancelled_by'] = $actor->getKey();
-                $attributes['cancellation_reason'] = $cancellationReason;
+                $attributes['cancellation_reason'] = $transitionReason;
+            } elseif ($targetStatusKey === 'rejected') {
+                $attributes['rejected_at'] = $changedAt;
+                $attributes['rejected_by'] = $actor->getKey();
+                $attributes['rejection_reason'] = $transitionReason;
             } elseif ($targetStatusKey === 'completed') {
                 $attributes['completed_at'] = $changedAt;
                 $attributes['completed_by'] = $actor->getKey();
@@ -113,10 +122,24 @@ class AppointmentStatusService
                 'changed_by_user_id' => $actor->getKey(),
                 'changed_at' => $changedAt,
                 'action' => $targetStatusKey,
-                'reason' => $targetStatusKey === 'cancelled' ? $cancellationReason : null,
+                'reason' => in_array($targetStatusKey, ['cancelled', 'rejected'], true) ? $transitionReason : null,
             ]);
 
             return AppointmentStatusTransitionResult::transitioned($updated);
         });
+
+        if ($result->transitioned && $notifyRejection && $result->appointment !== null) {
+            try {
+                $notifier = app(AppointmentRejectionNotifier::class);
+                $notifier->afterCommit(fn () => $notifier->appointmentRejected(
+                    $result->appointment,
+                    (string) $transitionReason,
+                ));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
     }
 }

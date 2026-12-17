@@ -6,7 +6,7 @@
 <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
     <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <h1 class="text-2xl font-bold text-slate-900">Guest Appointment Booking</h1>
-        <p class="mt-2 text-sm text-slate-600">Complete the form, verify your contact with OTP, and submit the booking.</p>
+        <p class="mt-2 text-sm text-slate-600">Complete the form, verify your email with OTP, and submit the booking.</p>
 
         <form method="GET" action="{{ route('guest.appointments.create') }}" class="mt-6 grid gap-4 md:grid-cols-3">
             <div>
@@ -51,7 +51,7 @@
                 </div>
                 <div>
                     <label for="email" class="field-label">Email</label>
-                    <input id="email" name="email" type="email" class="input-control" maxlength="150">
+                    <input id="email" name="email" type="email" class="input-control" maxlength="150" required>
                 </div>
                 <div>
                     <label for="phone" class="field-label">Phone</label>
@@ -68,9 +68,9 @@
                 @if ($selectedAppointmentDate !== '' && $availableSlots->isNotEmpty())
                     <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                         @foreach ($availableSlots as $slot)
-                            <label class="cursor-pointer rounded-lg border border-slate-200 px-3 py-3 text-center text-sm font-semibold">
-                                <input type="radio" name="slot" value="{{ $slot['start_time'].'|'.$slot['end_time'] }}" required>
-                                {{ \Illuminate\Support\Carbon::parse($slot['start_time'])->format('g:i A') }}
+                            <label class="rounded-full border px-3 py-3 text-center text-sm font-semibold transition {{ $slot['available'] ? 'cursor-pointer border-slate-200 bg-white text-slate-700 hover:border-[#117D73] has-[:checked]:border-[#117D73] has-[:checked]:bg-[#117D73] has-[:checked]:text-white' : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400' }}">
+                                <input type="radio" name="slot" value="{{ $slot['start_time'].'|'.$slot['end_time'] }}" class="peer sr-only" required @disabled(! $slot['available'])>
+                                <span class="block {{ $slot['available'] ? '' : 'line-through' }}">{{ \Illuminate\Support\Carbon::parse($slot['start_time'])->format('g:i A') }}</span>
                             </label>
                         @endforeach
                     </div>
@@ -120,12 +120,7 @@
                 body: JSON.stringify({pending_booking_id: pendingId, public_token: publicToken, otp: otpInput.value})
             }).then((response) => response.json());
 
-            if (complete.reason_code === 'patient_login_required') {
-                showResult('This identity matches an existing Patient account. Log in to continue and create your appointment.', true);
-                if (complete.login_url) {
-                    window.setTimeout(() => { window.location.assign(complete.login_url); }, 700);
-                }
-            } else if (complete.reason_code === 'request_submitted') {
+            if (complete.reason_code === 'request_submitted') {
                 showResult('Your appointment request was submitted and is awaiting hospital review.', true);
             } else {
                 showResult(complete.message || 'The request could not be submitted.', false);
@@ -147,7 +142,7 @@
             end_time: endTime,
             reason: form.reason.value || null,
             full_name: form.full_name.value,
-            email: form.email.value || null,
+            email: form.email.value,
             phone: form.phone.value || null,
         };
 
@@ -167,7 +162,7 @@
         otpSection.classList.remove('hidden');
         otpInput.required = true;
         document.getElementById('guest-submit').textContent = 'Verify and Submit Request';
-        showResult('A verification code was sent by email if email delivery is available.', true);
+        showResult('A verification code was sent to your email.', true);
     });
 })();
 </script>

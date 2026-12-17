@@ -264,7 +264,7 @@ class ReceptionistBookingTest extends TestCase
             ]))
             ->assertRedirect()
             ->assertSessionHasErrors([
-                'start_time' => 'The selected time slot is no longer available.',
+                'start_time' => 'The selected time slot is no longer available. Please select another slot.',
             ]);
 
         $this->assertDatabaseCount('appointments', 0);

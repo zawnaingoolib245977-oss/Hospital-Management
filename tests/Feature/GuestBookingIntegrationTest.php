@@ -21,7 +21,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon as LaravelCarbon;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
@@ -118,7 +117,7 @@ class GuestBookingIntegrationTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_none_match_creates_patient_and_guest_appointment_with_history(): void
+    public function test_none_match_creates_guest_patient_and_pending_request_after_otp(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('new.guest@example.test', '0910000001');
         $otp = $this->capturedOtp();
@@ -132,18 +131,24 @@ class GuestBookingIntegrationTest extends TestCase
         $response->assertOk()
             ->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'none']);
 
-        $this->assertDatabaseCount('patients', 0);
+        $this->assertDatabaseCount('patients', 1);
         $this->assertDatabaseCount('appointments', 0);
 
         $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
         $this->assertSame(GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING, $pending->review_status);
         $this->assertNotNull($pending->otp_verified_at);
-        $this->assertNull($pending->created_patient_id);
+        $this->assertNotNull($pending->created_patient_id);
         $this->assertNull($pending->matched_patient_id);
         $this->assertNull($pending->appointment_id);
+        $this->assertDatabaseHas('patients', [
+            'id' => $pending->created_patient_id,
+            'email' => 'new.guest@example.test',
+            'full_name' => 'Guest Integration Patient',
+            'user_id' => null,
+        ]);
     }
 
-    public function test_patient_creation_is_rolled_back_when_appointment_creation_later_conflicts(): void
+    public function test_otp_creates_guest_patient_but_never_creates_a_conflicting_appointment(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('rollback.guest@example.test', '0910000002');
         $otp = $this->capturedOtp();
@@ -173,7 +178,7 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertJson(['reason_code' => 'request_submitted']);
 
-        $this->assertDatabaseMissing('patients', ['email' => 'rollback.guest@example.test']);
+        $this->assertDatabaseHas('patients', ['email' => 'rollback.guest@example.test']);
         $this->assertDatabaseCount('appointments', 1);
     }
 
@@ -196,13 +201,13 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertJson(['reason_code' => 'request_submitted']);
 
-        $this->assertDatabaseCount('patients', 0);
+        $this->assertDatabaseCount('patients', 1);
         $this->assertDatabaseCount('appointments', 0);
     }
 
-    public function test_matched_identity_requires_patient_login(): void
+    public function test_existing_patient_is_linked_after_correct_email_otp_without_login(): void
     {
-        Patient::create([
+        $patient = Patient::create([
             'patient_code' => 'PT-GUEST-MATCH',
             'full_name' => 'Existing Guest Match',
             'phone' => '0910000004',
@@ -221,13 +226,89 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'reason_code' => 'request_submitted',
-                'match_status' => 'matched',
+                'match_status' => 'verified',
             ]);
 
         $this->assertDatabaseCount('appointments', 0);
+        $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
+        $this->assertSame($patient->id, $pending->matched_patient_id);
+        $this->assertNull($pending->created_patient_id);
+        $this->assertDatabaseCount('patients', 1);
     }
 
-    public function test_ambiguous_identity_requires_patient_login(): void
+    public function test_existing_patient_is_not_linked_when_email_otp_is_incorrect(): void
+    {
+        $patient = Patient::create([
+            'patient_code' => 'PT-GUEST-WRONG-OTP',
+            'full_name' => 'Existing Wrong OTP Patient',
+            'email' => 'wrong-otp@example.test',
+        ]);
+
+        [$pendingId, $token] = $this->submitGuestBooking('wrong-otp@example.test', '0910000044');
+        $issuedOtp = $this->capturedOtp();
+        $incorrectOtp = $issuedOtp === '000000' ? '000001' : '000000';
+
+        $this->postJson(route('guest.appointments.complete'), [
+            'pending_booking_id' => $pendingId,
+            'public_token' => $token,
+            'otp' => $incorrectOtp,
+        ])->assertStatus(422);
+
+        $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
+        $this->assertNull($pending->matched_patient_id);
+        $this->assertNull($pending->created_patient_id);
+        $this->assertNull($pending->otp_verified_at);
+        $this->assertSame(1, Patient::count());
+        $this->assertSame($patient->id, Patient::query()->firstOrFail()->id);
+    }
+
+    public function test_repeated_verified_booking_with_same_email_reuses_the_created_guest_patient(): void
+    {
+        [$firstPendingId, $firstToken] = $this->submitGuestBooking('repeat@example.test', '0910000045');
+        $firstOtp = $this->capturedOtp();
+        $this->postJson(route('guest.appointments.complete'), [
+            'pending_booking_id' => $firstPendingId,
+            'public_token' => $firstToken,
+            'otp' => $firstOtp,
+        ])->assertOk()->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'none']);
+
+        $firstPending = GuestAppointmentPendingBooking::findOrFail($firstPendingId);
+        $patientId = $firstPending->created_patient_id;
+        $this->assertNotNull($patientId);
+
+        Mail::fake();
+        [$secondPendingId, $secondToken] = $this->submitGuestBooking('repeat@example.test', '0910000046', '09:30:00', '10:00:00');
+        $secondOtp = $this->capturedOtp();
+        $this->postJson(route('guest.appointments.complete'), [
+            'pending_booking_id' => $secondPendingId,
+            'public_token' => $secondToken,
+            'otp' => $secondOtp,
+        ])->assertOk()->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'verified']);
+
+        $secondPending = GuestAppointmentPendingBooking::findOrFail($secondPendingId);
+        $this->assertSame($patientId, $secondPending->matched_patient_id);
+        $this->assertNull($secondPending->created_patient_id);
+        $this->assertSame(1, Patient::query()->where('email', 'repeat@example.test')->count());
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    public function test_guest_booking_requires_email_for_email_otp(): void
+    {
+        $this->postJson(route('guest.appointments.booking.submit'), [
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'full_name' => 'Phone Only Guest',
+            'phone' => '0910000047',
+            'email' => null,
+            'idempotency_key' => bin2hex(random_bytes(32)),
+        ])->assertUnprocessable()->assertJsonValidationErrors('email');
+
+        $this->assertDatabaseCount('guest_appointment_pending_bookings', 0);
+    }
+
+    public function test_multiple_patients_with_verified_email_are_left_for_manual_review(): void
     {
         foreach ([1, 2] as $index) {
             Patient::create([
@@ -249,13 +330,18 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'reason_code' => 'request_submitted',
-                'match_status' => 'ambiguous',
+                'match_status' => 'manual_review',
             ]);
 
         $this->assertDatabaseCount('appointments', 0);
+        $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
+        $this->assertTrue($pending->manual_verification_required);
+        $this->assertNull($pending->matched_patient_id);
+        $this->assertNull($pending->created_patient_id);
+        $this->assertDatabaseCount('patients', 2);
     }
 
-    public function test_manual_review_and_unverified_otp_block_creation(): void
+    public function test_incorrect_otp_blocks_matching_and_conflicting_email_uses_manual_review(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('manual.guest@example.test', '0910000007');
 
@@ -272,11 +358,13 @@ class GuestBookingIntegrationTest extends TestCase
         [$pendingId, $token] = $this->submitGuestBooking('manual2.guest@example.test', '0910000008', '09:30:00', '10:00:00');
         $otp = $this->capturedOtp();
 
+        $conflictingUser = User::factory()->create(['email' => 'manual2.guest@example.test']);
         Patient::create([
             'patient_code' => 'PT-MANUAL',
             'full_name' => 'Manual Review Patient',
-            'phone' => '0919999999',
-            'email' => 'manual2.guest@example.test',
+            'phone' => '0910000008',
+            'email' => 'different@example.test',
+            'user_id' => $conflictingUser->id,
         ]);
 
         $response = $this->postJson(route('guest.appointments.complete'), [
@@ -307,7 +395,7 @@ class GuestBookingIntegrationTest extends TestCase
         ]);
     }
 
-    public function test_unverified_guest_pending_request_does_not_hide_slot_after_page_refresh(): void
+    public function test_unverified_guest_pending_request_reserves_slot_after_page_refresh(): void
     {
         [$pendingId] = $this->submitGuestBooking('refresh.guest@example.test', '0910000088');
         $pending = \App\Models\GuestAppointmentPendingBooking::query()->findOrFail($pendingId);
@@ -324,9 +412,103 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertViewHas('availableSlots', function ($slots): bool {
                 return collect($slots)->contains(fn (array $slot): bool =>
-                    $slot['start_time'] === '09:00:00' && $slot['end_time'] === '09:30:00'
+                    $slot['start_time'] === '09:00:00'
+                    && $slot['end_time'] === '09:30:00'
+                    && ! $slot['available']
+                    && $slot['status'] === 'booked'
                 );
             });
+    }
+
+    public function test_guest_slot_is_reserved_before_otp_verification_and_rejects_competing_submission(): void
+    {
+        [$pendingId] = $this->submitGuestBooking('first-reservation@example.test', '0910000086');
+        $pending = GuestAppointmentPendingBooking::query()->findOrFail($pendingId);
+
+        $this->assertNull($pending->otp_verified_at);
+
+        $this->postJson(route('guest.appointments.booking.submit'), [
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'reason' => 'Competing request',
+            'full_name' => 'Second Guest',
+            'phone' => '0910000085',
+            'email' => 'second-reservation@example.test',
+            'idempotency_key' => bin2hex(random_bytes(32)),
+        ])->assertUnprocessable()->assertJsonPath('reason_code', 'selected_slot_unavailable');
+
+        $this->assertDatabaseCount('guest_appointment_pending_bookings', 1);
+    }
+
+    public function test_guest_options_response_includes_all_slots_and_availability_status(): void
+    {
+        $patient = Patient::create([
+            'patient_code' => 'PT-GUEST-OPTIONS',
+            'full_name' => 'Options Patient',
+        ]);
+        Appointment::create([
+            'appointment_code' => 'APT-GUEST-OPTIONS',
+            'patient_id' => $patient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['confirmed']->id,
+            'booking_channel' => 'patient',
+        ]);
+
+        $this->getJson(route('guest.appointments.options', [
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+        ]))
+            ->assertOk()
+            ->assertJsonPath('slots.0', [
+                'start' => '09:00:00',
+                'end' => '09:30:00',
+                'available' => false,
+                'status' => 'booked',
+                'reason' => 'doctor_conflict',
+            ])
+            ->assertJsonPath('slots.1.available', true)
+            ->assertJsonPath('slots.1.status', 'available');
+
+        $this->get(route('guest.appointments.create').'?'.http_build_query([
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+        ]))
+            ->assertOk()
+            ->assertSee('Booked')
+            ->assertSee('line-through', false)
+            ->assertSee('name="slot" value="09:00:00|09:30:00" class="peer sr-only" disabled', false);
+    }
+
+    public function test_otp_verified_guest_pending_request_shows_disabled_slot_after_page_refresh(): void
+    {
+        [$pendingId] = $this->submitGuestBooking('reserved.guest@example.test', '0910000087');
+        $pending = GuestAppointmentPendingBooking::query()->findOrFail($pendingId);
+        $pending->forceFill(['otp_verified_at' => now()])->save();
+
+        $this->get(route('guest.appointments.create').'?'.http_build_query([
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+        ]))
+            ->assertOk()
+            ->assertViewHas('availableSlots', function ($slots): bool {
+                return collect($slots)->contains(fn (array $slot): bool =>
+                    $slot['start_time'] === '09:00:00'
+                    && $slot['end_time'] === '09:30:00'
+                    && ! $slot['available']
+                    && $slot['status'] === 'booked'
+                );
+            })
+            ->assertSee('Booked')
+            ->assertSee('disabled', false)
+            ->assertSee('line-through', false);
     }
 
     public function test_guest_booking_rejects_a_slot_blocked_in_doctor_schedule(): void
@@ -354,7 +536,7 @@ class GuestBookingIntegrationTest extends TestCase
         $this->assertDatabaseCount('guest_appointment_pending_bookings', 0);
     }
 
-    public function test_none_match_after_otp_creates_only_pending_request(): void
+    public function test_none_match_after_otp_creates_guest_patient_but_no_appointment(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('new.guest@example.test', '0910000001');
         $otp = $this->capturedOtp();
@@ -367,18 +549,18 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'none']);
 
-        $this->assertDatabaseCount('patients', 0);
+        $this->assertDatabaseCount('patients', 1);
         $this->assertDatabaseCount('appointments', 0);
 
         $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
         $this->assertSame(GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING, $pending->review_status);
         $this->assertNotNull($pending->otp_verified_at);
-        $this->assertNull($pending->created_patient_id);
+        $this->assertNotNull($pending->created_patient_id);
         $this->assertNull($pending->matched_patient_id);
         $this->assertNull($pending->appointment_id);
     }
 
-    public function test_availability_is_not_created_as_an_appointment_during_otp_completion(): void
+    public function test_otp_completion_does_not_create_appointment_when_slot_conflicts(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('rollback.guest@example.test', '0910000002');
         $otp = $this->capturedOtp();
@@ -408,12 +590,12 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertJson(['reason_code' => 'request_submitted']);
 
-        $this->assertDatabaseCount('patients', 1);
+        $this->assertDatabaseCount('patients', 2);
         $this->assertDatabaseCount('appointments', 1);
-        $this->assertDatabaseMissing('patients', ['email' => 'rollback.guest@example.test']);
+        $this->assertDatabaseHas('patients', ['email' => 'rollback.guest@example.test']);
     }
 
-    public function test_linked_existing_patient_receives_login_invitation_and_resume_creates_patient_booking(): void
+    public function test_linked_existing_patient_needs_no_login_after_email_otp(): void
     {
         $role = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
         $user = User::factory()->create([
@@ -441,25 +623,10 @@ class GuestBookingIntegrationTest extends TestCase
         ])
             ->assertOk()
             ->assertJson([
-                'reason_code' => 'patient_login_required',
-                'match_status' => 'matched',
+                'reason_code' => 'request_submitted',
+                'match_status' => 'verified',
             ])
-            ->assertJsonStructure(['login_url']);
-
-        $invitation = session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
-        $this->assertIsArray($invitation);
-
-        $loginResponse = $this->post('/login', [
-            'email' => $user->email,
-            'password' => 'password',
-        ]);
-
-        $loginResponse->assertRedirect();
-        $resumeUrl = $loginResponse->headers->get('Location');
-
-        $this->get($resumeUrl)
-            ->assertRedirect()
-            ->assertSessionMissing('error');
+            ->assertJsonMissingPath('login_url');
 
         $this->assertDatabaseCount('appointments', 0);
 
@@ -472,21 +639,16 @@ class GuestBookingIntegrationTest extends TestCase
         $this->assertNull($pending->appointment_id);
         $this->assertNull($pending->consumed_at);
 
-        $this->actingAs($user)
-            ->get($resumeUrl)
-            ->assertRedirect()
-            ->assertSessionHas('error');
+        $this->assertNull(session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY));
     }
 
-    public function test_authenticated_user_mismatch_cannot_resume_linked_patient_invitation(): void
+    public function test_guest_email_match_does_not_require_patient_login(): void
     {
         $role = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
         $linkedUser = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'email' => 'linked-owner@example.test']);
         $linkedUser->assignRole($role);
-        $otherUser = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'email' => 'wrong-user@example.test']);
-        $otherUser->assignRole($role);
 
-        Patient::create([
+        $patient = Patient::create([
             'patient_code' => 'PT-LINKED-MISMATCH',
             'full_name' => 'Linked Mismatch Patient',
             'phone' => '0910000011',
@@ -501,23 +663,124 @@ class GuestBookingIntegrationTest extends TestCase
             'pending_booking_id' => $pendingId,
             'public_token' => $token,
             'otp' => $otp,
-        ])->assertOk()->assertJson(['reason_code' => 'patient_login_required']);
+        ])->assertOk()->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'verified']);
 
-        $invitation = session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
-        $resumeUrl = URL::signedRoute('guest.appointments.login.resume', [
-            'pendingId' => $pendingId,
-            'nonce' => $invitation['nonce'],
-        ], now()->addMinutes(15));
-
-        $this->actingAs($otherUser)
-            ->get($resumeUrl)
-            ->assertRedirect()
-            ->assertSessionHas('error');
-
+        $this->assertSame($patient->id, GuestAppointmentPendingBooking::findOrFail($pendingId)->matched_patient_id);
+        $this->assertNull(session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY));
         $this->assertDatabaseCount('appointments', 0);
     }
 
-    public function test_tampered_or_expired_login_invitation_is_rejected(): void
+    public function test_guest_booking_submission_rejects_a_slot_already_booked_for_another_patient(): void
+    {
+        $patient = Patient::create([
+            'patient_code' => 'PT-GUEST-SLOT-TAKEN',
+            'full_name' => 'Existing Appointment Patient',
+        ]);
+        Appointment::create([
+            'appointment_code' => 'APT-GUEST-SLOT-TAKEN',
+            'patient_id' => $patient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['confirmed']->id,
+            'booking_channel' => 'patient',
+        ]);
+
+        $this->postJson(route('guest.appointments.booking.submit'), [
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'reason' => 'Duplicate guest slot attempt',
+            'full_name' => 'Guest Integration Patient',
+            'phone' => '0910000098',
+            'email' => 'duplicate-slot@example.test',
+            'idempotency_key' => bin2hex(random_bytes(32)),
+        ])
+            ->assertUnprocessable()
+            ->assertJson([
+                'reason_code' => 'selected_slot_unavailable',
+                'message' => 'The selected time slot is no longer available. Please select another slot.',
+            ]);
+
+        $this->assertDatabaseCount('guest_appointment_pending_bookings', 0);
+        $this->assertDatabaseCount('appointments', 1);
+    }
+
+    public function test_logged_in_patient_cannot_book_a_slot_that_another_patient_already_reserved(): void
+    {
+        $role = Role::create(['name' => 'Patient', 'guard_name' => 'web']);
+        $user = User::create([
+            'first_name' => 'Booking',
+            'last_name' => 'Patient',
+            'email' => 'booking.patient@example.test',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+        ]);
+        $user->assignRole($role);
+
+        $patient = Patient::create([
+            'patient_code' => 'PT-BOOKING-OWNER',
+            'full_name' => 'Booking Patient',
+            'user_id' => $user->id,
+        ]);
+        $otherPatient = Patient::create([
+            'patient_code' => 'PT-BOOKING-OTHER',
+            'full_name' => 'Another Patient',
+        ]);
+
+        Appointment::create([
+            'appointment_code' => 'APT-PATIENT-BOOKED',
+            'patient_id' => $otherPatient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['pending']->id,
+            'booking_channel' => 'guest',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson(route('profile.booking.options', [
+                'department_id' => $this->department->id,
+                'doctor_profile_id' => $this->doctor->id,
+                'appointment_date' => self::DATE,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('slots.0', [
+                'start' => '09:00:00',
+                'end' => '09:30:00',
+                'available' => false,
+                'status' => 'booked',
+                'reason' => 'doctor_conflict',
+            ])
+            ->assertJsonPath('slots.1', [
+                'start' => '09:30:00',
+                'end' => '10:00:00',
+                'available' => true,
+                'status' => 'available',
+                'reason' => null,
+            ]);
+
+        $this->actingAs($user)
+            ->postJson(route('profile.booking.store'), [
+                'department_id' => $this->department->id,
+                'doctor_profile_id' => $this->doctor->id,
+                'appointment_date' => self::DATE,
+                'start_time' => '09:00:00',
+                'end_time' => '09:30:00',
+                'reason' => 'Duplicate slot attempt',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('start_time')
+            ->assertJsonPath('errors.start_time.0', 'The selected time slot is no longer available. Please select another slot.');
+
+        $this->assertDatabaseCount('appointments', 1);
+        $this->assertSame(0, $patient->appointments()->count());
+    }
+
+    public function test_guest_existing_patient_match_returns_no_login_invitation(): void
     {
         $role = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'email' => 'tamper@example.test']);
@@ -537,41 +800,19 @@ class GuestBookingIntegrationTest extends TestCase
             'pending_booking_id' => $pendingId,
             'public_token' => $token,
             'otp' => $otp,
-        ])->assertOk()->assertJson(['reason_code' => 'patient_login_required']);
+        ])->assertOk()->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'verified'])
+            ->assertJsonMissingPath('login_url');
 
-        $invitation = session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
-        $tamperedUrl = URL::signedRoute('guest.appointments.login.resume', [
-            'pendingId' => $pendingId,
-            'nonce' => 'tampered-nonce',
-        ], now()->addMinutes(15));
-
-        $this->actingAs($user)
-            ->get($tamperedUrl)
-            ->assertRedirect()
-            ->assertSessionHas('error');
-
-        $invitation['expires_at'] = now()->subMinute()->timestamp;
-        session([GuestBookingService::LOGIN_INVITATION_SESSION_KEY => $invitation]);
-
-        $expiredUrl = URL::signedRoute('guest.appointments.login.resume', [
-            'pendingId' => $pendingId,
-            'nonce' => $invitation['nonce'],
-        ], now()->addMinutes(15));
-
-        $this->actingAs($user)
-            ->get($expiredUrl)
-            ->assertRedirect()
-            ->assertSessionHas('error');
-
+        $this->assertNull(session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY));
         $this->assertDatabaseCount('appointments', 0);
     }
 
-    public function test_availability_change_during_login_blocks_resume(): void
+    public function test_availability_change_after_email_otp_still_does_not_create_appointment(): void
     {
         $role = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'email' => 'availability@example.test']);
         $user->assignRole($role);
-        Patient::create([
+        $patient = Patient::create([
             'patient_code' => 'PT-AVAIL-GUEST',
             'full_name' => 'Availability Guest Patient',
             'phone' => '0910000013',
@@ -586,7 +827,7 @@ class GuestBookingIntegrationTest extends TestCase
             'pending_booking_id' => $pendingId,
             'public_token' => $token,
             'otp' => $otp,
-        ])->assertOk()->assertJson(['reason_code' => 'patient_login_required']);
+        ])->assertOk()->assertJson(['reason_code' => 'request_submitted', 'match_status' => 'verified']);
 
         $blockingPatient = Patient::create([
             'patient_code' => 'PT-AVAIL-BLOCK',
@@ -604,19 +845,11 @@ class GuestBookingIntegrationTest extends TestCase
             'booking_channel' => 'receptionist',
         ]);
 
-        $invitation = session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY);
-        $resumeUrl = URL::signedRoute('guest.appointments.login.resume', [
-            'pendingId' => $pendingId,
-            'nonce' => $invitation['nonce'],
-        ], now()->addMinutes(15));
-
-        $this->actingAs($user)
-            ->get($resumeUrl)
-            ->assertRedirect()
-            ->assertSessionHas('error');
-
         $this->assertDatabaseCount('appointments', 1);
-        $this->assertIsArray(session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY));
+        $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
+        $this->assertNull($pending->appointment_id);
+        $this->assertSame($patient->id, $pending->matched_patient_id);
+        $this->assertNull(session(GuestBookingService::LOGIN_INVITATION_SESSION_KEY));
     }
 
     public function test_owner_mismatch_cannot_release_an_existing_claim(): void

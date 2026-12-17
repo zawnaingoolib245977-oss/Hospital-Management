@@ -333,6 +333,10 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
                     ->middleware('can:appointments.update')
                     ->name('confirm');
 
+                Route::patch('/{appointment}/reject', [AppointmentController::class, 'reject'])
+                    ->middleware('can:appointments.update')
+                    ->name('reject');
+
                 Route::patch('/{appointment}/cancel', [AppointmentController::class, 'cancel'])
                     ->middleware('can:appointments.cancel')
                     ->name('cancel');
@@ -530,6 +534,8 @@ Route::middleware(['auth', 'share.active.role', 'password.changed'])->group(func
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::get('/profile/booking-options', [ProfileController::class, 'bookingOptions'])->name('profile.booking.options');
     Route::post('/profile/booking', [ProfileController::class, 'storeBooking'])->name('profile.booking.store');
+    Route::patch('/profile/notifications/{notification}/read', [ProfileController::class, 'markAppointmentNotificationRead'])
+        ->name('profile.notifications.read');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('/profile/image', [ProfileController::class, 'updateImage'])->name('profile.image.update');
     Route::delete('/profile/image', [ProfileController::class, 'deleteImage'])->name('profile.image.delete');
@@ -629,14 +635,6 @@ Route::middleware('guest')->prefix('guest-appointments')->name('guest.appointmen
     Route::post('/complete', [GuestAppointmentController::class, 'complete'])
         ->middleware('throttle:12,1')
         ->name('complete');
-
-    Route::post('/identity/evaluate', [GuestAppointmentController::class, 'evaluateIdentity'])
-        ->middleware('throttle:12,1')
-        ->name('identity.evaluate');
-
-    Route::post('/identity/verify', [GuestAppointmentController::class, 'verifyIdentity'])
-        ->middleware('throttle:12,1')
-        ->name('identity.verify');
 
     Route::post('/booking/submit', [GuestAppointmentController::class, 'submit'])
         ->middleware('throttle:6,1')

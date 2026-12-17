@@ -182,13 +182,14 @@ class AppointmentService
                 $normalizedEnd,
                 $lockedPatient->getKey(),
                 $excludeAppointmentId,
-                $pendingBooking?->getKey()
+                $pendingBooking?->getKey(),
+                true,
             );
 
             if ($conflict->hasConflict) {
                 return AppointmentCreationResult::failed(
                     $conflict->reasonCode ?? 'slot_conflict',
-                    $conflict->message ?? 'The requested slot is no longer available.'
+                    'The selected time slot is no longer available. Please select another slot.'
                 );
             }
 

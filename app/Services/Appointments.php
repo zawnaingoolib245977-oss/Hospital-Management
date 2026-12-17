@@ -14,7 +14,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
-use RuntimeException;
 
 class Appointments extends Common
 {
@@ -56,12 +55,17 @@ class Appointments extends Common
                 $selectedDoctor,
                 $today,
                 $today->addDays(30),
+                null,
+                true,
             ));
 
             if ($appointmentDate !== '' && $availableDates->contains($appointmentDate)) {
                 $availableSlots = collect($this->availability->availableSlots(
                     $selectedDoctor,
                     CarbonImmutable::createFromFormat('!Y-m-d', $appointmentDate, $timezone),
+                    null,
+                    null,
+                    true,
                 ));
             }
         }
@@ -141,7 +145,7 @@ class Appointments extends Common
 
             if (! $selectedSlot) {
                 throw ValidationException::withMessages([
-                    'start_time' => 'The selected time slot is no longer available.',
+                    'start_time' => 'The selected time slot is no longer available. Please select another slot.',
                 ]);
             }
 
@@ -157,14 +161,18 @@ class Appointments extends Common
             );
 
             if (! $created->created) {
-                throw new RuntimeException($created->message ?? 'The appointment could not be created.');
+                throw ValidationException::withMessages([
+                    'start_time' => $created->message ?? 'The selected time slot is no longer available. Please select another slot.',
+                ]);
             }
 
             return $created;
         });
 
         if (! $created->created || ! $created->appointment) {
-            throw new RuntimeException($created->message ?? 'The appointment could not be created.');
+            throw ValidationException::withMessages([
+                'start_time' => $created->message ?? 'The selected time slot is no longer available. Please select another slot.',
+            ]);
         }
 
         return $created->appointment;

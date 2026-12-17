@@ -249,6 +249,40 @@ class AppointmentAvailabilityServiceTest extends TestCase
         }
     }
 
+    public function test_slot_options_include_booked_and_schedule_unavailable_slots_with_status(): void
+    {
+        $doctor = $this->makeDoctor();
+        $patient = $this->makePatient();
+        $schedule = $this->makeSchedule($doctor, 1, '09:00:00', '10:00:00', 30);
+        $this->makeBreak($schedule, '09:30:00', '10:00:00');
+        $this->makeAppointment($doctor, $patient, '09:00:00', '09:30:00', 'confirmed');
+
+        $slots = $this->service->availableSlots(
+            $doctor,
+            CarbonImmutable::parse(self::MONDAY),
+            null,
+            null,
+            true,
+        );
+
+        $this->assertSame([
+            [
+                'start_time' => '09:00:00',
+                'end_time' => '09:30:00',
+                'available' => false,
+                'status' => 'booked',
+                'reason' => 'doctor_conflict',
+            ],
+            [
+                'start_time' => '09:30:00',
+                'end_time' => '10:00:00',
+                'available' => false,
+                'status' => 'unavailable',
+                'reason' => 'break',
+            ],
+        ], $slots);
+    }
+
     public function test_terminal_appointment_statuses_do_not_block_slots(): void
     {
         $doctor = $this->makeDoctor();

@@ -275,9 +275,55 @@ class AppointmentStatusManagementTest extends TestCase
             ]))
             ->assertOk()
             ->assertSeeText('Confirm')
+            ->assertSeeText('Reject')
             ->assertSeeText('Cancel')
             ->assertDontSeeText('Complete')
             ->assertDontSeeText('No Show');
+    }
+
+    public function test_admin_rejects_pending_appointment_with_required_reason_and_keeps_cancel_separate(): void
+    {
+        $url = route('role.appointments.reject', [
+            'roleSlug' => 'appointment-status-admin',
+            'appointment' => $this->appointment->id,
+        ]);
+
+        $this->actingAs($this->actor)->patch($url)->assertSessionHasErrors('rejection_reason');
+        $this->assertSame('pending', $this->appointment->fresh()->statusOption->key);
+
+        $this->actingAs($this->actor)->patch($url, ['rejection_reason' => 'Doctor unavailable.'])
+            ->assertRedirect(route('role.appointments.index', ['roleSlug' => 'appointment-status-admin']));
+
+        $rejected = $this->appointment->fresh();
+        $this->assertSame('rejected', $rejected->statusOption->key);
+        $this->assertSame('Doctor unavailable.', $rejected->rejection_reason);
+        $this->assertNotNull($rejected->rejected_at);
+        $this->assertSame($this->actor->id, (int) $rejected->rejected_by);
+        $this->assertDatabaseHas('appointment_status_histories', [
+            'appointment_id' => $rejected->id,
+            'action' => 'rejected',
+            'reason' => 'Doctor unavailable.',
+        ]);
+
+        $cancelledAppointment = Appointment::create([
+            'appointment_code' => 'APT-STATUS-CANCELLED-SEPARATE',
+            'patient_id' => $this->appointment->patient_id,
+            'doctor_profile_id' => $this->appointment->doctor_profile_id,
+            'appointment_date' => '2026-12-14',
+            'start_time' => '10:00:00',
+            'end_time' => '10:30:00',
+            'status_option_id' => $this->statuses['pending']->id,
+            'booking_channel' => 'receptionist',
+            'created_by' => $this->actor->id,
+        ]);
+        $this->actingAs($this->actor)->patch(route('role.appointments.cancel', [
+            'roleSlug' => 'appointment-status-admin',
+            'appointment' => $cancelledAppointment->id,
+        ]), ['cancellation_reason' => 'Patient requested cancellation.'])->assertRedirect();
+        $cancelledAppointment->refresh();
+        $this->assertSame('cancelled', $cancelledAppointment->statusOption->key);
+        $this->assertNull($cancelledAppointment->rejected_at);
+        $this->assertSame('Patient requested cancellation.', $cancelledAppointment->cancellation_reason);
     }
 
     public function test_confirmed_appointment_shows_completion_no_show_and_cancel_actions(): void

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Contracts\GuestAppointmentInterface;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -12,6 +13,7 @@ use App\Support\AdminDashboardAccess;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 
 class DashboardController
@@ -20,6 +22,7 @@ class DashboardController
         private readonly DoctorDashboard $doctorDashboard,
         private readonly ReceptionistDashboard $receptionistDashboard,
         private readonly PatientQueues $patientQueues,
+        private readonly GuestAppointmentInterface $guestAppointments,
     ) {
     }
 
@@ -55,6 +58,7 @@ class DashboardController
         $expiringMedicines = collect();
         $appointmentTrend = collect();
         $upcomingAppointments = collect();
+        $pendingGuestBookings = collect();
 
         $canManageUsers = $user->can('users.view')
             || $user->can('users.create')
@@ -255,6 +259,35 @@ class DashboardController
                             ) as status_label"
                         ),
                     ]);
+
+                // Use the same eligibility filters as the staff review queue.
+                // Guest requests remain pending records until staff confirms them.
+                $isHospitalAdmin = $activeRole instanceof Role
+                    && Str::lower((string) $activeRole->name) === 'hospital admin';
+                if ($isHospitalAdmin) {
+                    $guestQueue = $this->guestAppointments->paginatedPendingRequests();
+                    $pendingGuestBookings = $guestQueue->getCollection()->take(5)->map(function ($pending) {
+                        $doctorStaff = $pending->doctorProfile?->staff;
+                        $doctorName = $doctorStaff?->user
+                            ? collect([$doctorStaff->user->first_name, $doctorStaff->user->middle_name, $doctorStaff->user->last_name])->filter()->implode(' ')
+                            : $doctorStaff?->full_name;
+
+                        return (object) [
+                            'id' => $pending->id,
+                            'patient_name' => $pending->submitted_full_name,
+                            'patient_phone' => $this->decryptGuestContact($pending->submitted_phone_encrypted),
+                            'patient_email' => $this->decryptGuestContact($pending->submitted_email_encrypted),
+                            'doctor_name' => $doctorName ?: 'Not assigned',
+                            'department_name' => $doctorStaff?->department?->name ?: 'Not specified',
+                            'appointment_date' => $pending->appointment_date,
+                            'start_time' => $pending->start_time,
+                            'end_time' => $pending->end_time,
+                            'otp_verified_at' => $pending->otp_verified_at,
+                            'review_status' => $pending->review_status,
+                            'match_status' => $pending->match_status,
+                        ];
+                    });
+                }
             }
 
             // Pharmacy overview.
@@ -349,7 +382,21 @@ class DashboardController
             'expiringMedicines' => $expiringMedicines,
             'appointmentTrend' => $appointmentTrend,
             'upcomingAppointments' => $upcomingAppointments,
+            'pendingGuestBookings' => $pendingGuestBookings,
         ]);
+    }
+
+    private function decryptGuestContact(?string $value): ?string
+    {
+        if (! $value) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function isDoctorRole(mixed $activeRole): bool

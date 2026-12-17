@@ -5,6 +5,7 @@ namespace App\Services\Appointment;
 use App\Contracts\AppointmentInterface;
 use App\Contracts\GuestAppointmentInterface;
 use App\Models\Appointment;
+use App\Models\DoctorProfile;
 use App\Models\GuestAppointmentPendingBooking;
 use App\Models\Patient;
 use App\Models\User;
@@ -35,12 +36,6 @@ class GuestBookingService extends Common
 
     public function submit(array $data, string $sessionBindingHash): GuestBookingResult
     {
-        $doctor = $this->guestAppointments->findDoctor((int) $data['doctor_profile_id']);
-
-        if ($doctor === null) {
-            return GuestBookingResult::failure('doctor_missing', 'The selected doctor no longer exists.');
-        }
-
         $timezone = config('hospital.timezone', 'Asia/Yangon');
         $timezone = is_string($timezone) && $timezone !== '' ? $timezone : 'Asia/Yangon';
         $appointmentDate = CarbonImmutable::createFromFormat('!Y-m-d', (string) $data['appointment_date'], $timezone);
@@ -49,26 +44,53 @@ class GuestBookingService extends Common
             return GuestBookingResult::failure('invalid_appointment_date', 'The appointment date is invalid.');
         }
 
-        $slots = $this->availability->availableSlots(
-            $doctor,
+        $submission = $this->guestAppointments->transaction(function () use (
+            $data,
+            $sessionBindingHash,
             $appointmentDate,
-            null,
-        );
+        ): GuestAppointmentOtpResult|GuestBookingResult {
+            // Use the same doctor-row mutex and lock order as AppointmentService.
+            // The slot check and pending insert must commit as one unit so
+            // parallel guest requests cannot both pass the check.
+            $doctor = DoctorProfile::query()
+                ->whereKey((int) $data['doctor_profile_id'])
+                ->lockForUpdate()
+                ->first();
 
-        $selectedSlot = collect($slots)->first(fn (array $slot): bool => $slot['start_time'] === (string) $data['start_time']
-            && $slot['end_time'] === (string) $data['end_time']
-        );
+            if ($doctor === null) {
+                return GuestBookingResult::failure('doctor_missing', 'The selected doctor no longer exists.');
+            }
 
-        if (! is_array($selectedSlot)) {
-            return GuestBookingResult::failure('selected_slot_unavailable', 'The selected time slot is no longer available.');
+            $excludePendingId = $this->matchingIdempotentPendingId($data, $sessionBindingHash);
+            $slots = $this->availability->availableSlots(
+                $doctor,
+                $appointmentDate,
+                null,
+                $excludePendingId,
+            );
+
+            $selectedSlot = collect($slots)->first(fn (array $slot): bool =>
+                $slot['start_time'] === (string) $data['start_time']
+                && $slot['end_time'] === (string) $data['end_time']
+            );
+
+            if (! is_array($selectedSlot)) {
+                return GuestBookingResult::failure('selected_slot_unavailable', 'The selected time slot is no longer available. Please select another slot.');
+            }
+
+            $pendingData = $data;
+            $pendingData['start_time'] = $selectedSlot['start_time'];
+            $pendingData['end_time'] = $selectedSlot['end_time'];
+            $pendingData['ip_address'] = $data['ip_address'] ?? null;
+
+            return $this->otpService->createPending($pendingData, $sessionBindingHash);
+        });
+
+        if ($submission instanceof GuestBookingResult) {
+            return $submission;
         }
 
-        $pendingData = $data;
-        $pendingData['start_time'] = $selectedSlot['start_time'];
-        $pendingData['end_time'] = $selectedSlot['end_time'];
-        $pendingData['ip_address'] = $data['ip_address'] ?? null;
-
-        $otpResult = $this->otpService->createPending($pendingData, $sessionBindingHash);
+        $otpResult = $submission;
 
         if (! $otpResult->success) {
             return GuestBookingResult::failure($otpResult->reasonCode, $otpResult->message);
@@ -100,6 +122,29 @@ class GuestBookingService extends Common
             (int) $otpResult->pending->getKey(),
             (string) $otpResult->publicToken,
         );
+    }
+
+    private function matchingIdempotentPendingId(array $data, string $sessionBindingHash): ?int
+    {
+        $key = strtolower(trim((string) ($data['idempotency_key'] ?? '')));
+
+        if (strlen($key) !== 64 || ! ctype_xdigit($key)) {
+            return null;
+        }
+
+        $pending = $this->guestAppointments->findPendingByIdempotencyKey($key);
+
+        if ($pending === null
+            || ! hash_equals((string) $pending->session_binding_hash, $sessionBindingHash)
+            || (int) $pending->doctor_profile_id !== (int) $data['doctor_profile_id']
+            || $pending->appointment_date?->format('Y-m-d') !== (string) $data['appointment_date']
+            || (string) $pending->start_time !== (string) $data['start_time']
+            || (string) $pending->end_time !== (string) $data['end_time']
+        ) {
+            return null;
+        }
+
+        return (int) $pending->getKey();
     }
 
     public function complete(
@@ -141,24 +186,6 @@ class GuestBookingService extends Common
                 $match->message,
                 $match->status,
             );
-        }
-
-        $pending = $match->pending ?? $this->guestAppointments->findPendingById($pendingId);
-
-        if ($match->status === GuestAppointmentPendingBooking::MATCH_STATUS_MATCHED) {
-            $linkedPatient = $this->identityMatching->linkedMatchedPatient($pendingId);
-
-            if ($linkedPatient !== null) {
-                return GuestBookingResult::success(
-                    'patient_login_required',
-                    null,
-                    $match->status,
-                    'This identity belongs to an existing Patient account. Please log in to continue your appointment request.',
-                    (int) $pending->getKey(),
-                    $publicToken,
-                    (int) $linkedPatient->getKey(),
-                );
-            }
         }
 
         return GuestBookingResult::success(
@@ -206,6 +233,8 @@ class GuestBookingService extends Common
                 $selectedDoctor,
                 $today,
                 $today->addDays(30),
+                null,
+                true,
             ))->values();
 
             if ($appointmentDate !== '' && $availableDates->contains($appointmentDate)) {
@@ -215,6 +244,9 @@ class GuestBookingService extends Common
                     $availableSlots = collect($this->availability->availableSlots(
                         $selectedDoctor,
                         $date,
+                        null,
+                        null,
+                        true,
                     ))->values();
                 }
             }
@@ -465,7 +497,7 @@ class GuestBookingService extends Common
 
                     return GuestBookingResult::failure(
                         'slot_conflict',
-                        'The appointment slot is no longer available. Please retry.',
+                        'The appointment slot is no longer available. Please select another slot.',
                         GuestAppointmentPendingBooking::MATCH_STATUS_VERIFIED,
                         GuestBookingResult::INVITATION_RETRY,
                     );

@@ -14,11 +14,12 @@
     #bookingModal .bk-aside { background: radial-gradient(70% 50% at 0% 0%, rgba(120,170,175,.38), transparent 70%), radial-gradient(60% 50% at 100% 100%, rgba(205,160,160,.38), transparent 70%), #0e0e0e; }
     #bookingModal .slot { position: relative; display: inline-block; animation: bookingPop .4s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i) * 25ms); }
     #bookingModal .slot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-    #bookingModal .slot span { display: block; border: 1px solid #e1e1e1; border-radius: 9999px; padding: .55rem .95rem; font-size: 12px; background: #fff; transition: background .25s ease, color .25s ease, border-color .25s ease, transform .25s ease; }
-    #bookingModal .slot:hover input:not(:disabled) + span { border-color: #0e0e0e; }
-    #bookingModal .slot input:checked + span { background: #0e0e0e; color: #fff; border-color: #0e0e0e; transform: scale(1.05); }
+    #bookingModal .slot span { display: block; border: 1px solid #e1e1e1; border-radius: 9999px; padding: .65rem .95rem; font-size: 12px; background: #fff; transition: background .25s ease, color .25s ease, border-color .25s ease, transform .25s ease; }
+    #bookingModal .slot:hover input:not(:disabled) + span { border-color: #117D73; }
+    #bookingModal .slot input:checked + span { background: #117D73; color: #fff; border-color: #117D73; transform: scale(1.05); }
     #bookingModal .slot input:disabled { cursor: not-allowed; }
-    #bookingModal .slot input:disabled + span { color: #b5b5b5; background: #f5f5f5; border-color: #eee; text-decoration: line-through; }
+    #bookingModal .slot input:disabled + span { color: #9ca3af; background: #f3f4f6; border-color: #e5e7eb; }
+    #bookingModal .slot input:disabled + span .slot-time { text-decoration: none; }
     #bookingModal .slot input:focus-visible + span { box-shadow: 0 0 0 3px rgba(14,14,14,.25); }
     #bookingModal .bk-check circle { stroke-dasharray: 166; stroke-dashoffset: 166; animation: bookingDrawLine .7s ease forwards; }
     #bookingModal .bk-check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: bookingDrawLine .4s .55s ease forwards; }
@@ -104,8 +105,8 @@
                                 </label>
                             </div>
 
-                            <label class="fg block"><span class="lbl">Email</span>
-                                <input id="bkEmail" name="email" type="email" autocomplete="email" placeholder="you@email.com" class="field mt-1.5" />
+                            <label class="fg block"><span class="lbl">Email (required for OTP)</span>
+                                <input id="bkEmail" name="email" type="email" autocomplete="email" placeholder="you@email.com" class="field mt-1.5" required />
                                 <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
                             </label>
 
@@ -427,8 +428,12 @@
                 input.type = 'radio';
                 input.name = 'time_slot';
                 input.value = slot.start + '|' + slot.end;
+                input.disabled = !slot.available;
                 const text = document.createElement('span');
-                text.textContent = fmtTime(slot.start);
+                const time = document.createElement('span');
+                time.className = 'slot-time';
+                time.textContent = fmtTime(slot.start);
+                text.append(time);
                 choice.appendChild(input);
                 choice.appendChild(text);
                 row.appendChild(choice);
@@ -536,14 +541,9 @@
         chk(bkDate, !bkDate.value || !availableDates.includes(bkDate.value), 'Please choose an available date.');
         chk(bkSlots, !bkTime, 'Please choose a time slot.');
         chk(bkName, bkName.value.trim().length < 2, 'Please enter your full name.');
-        chk(bkEmail, email !== '' && !/^\S+@\S+\.\S+$/.test(email), 'Please enter a valid email address.');
+        chk(bkEmail, email === '' || !/^\S+@\S+\.\S+$/.test(email), 'Please enter a valid email address.');
         chk(bkPhone, phone !== '' && phone.replace(/\D/g, '').length < 7, 'Please enter a valid phone number.');
         chk(bkReason, bkReason.value.trim().length < 3, 'Please tell us the reason for your visit.');
-
-        if (!email && !phone) {
-            setErr(bkEmail, 'Enter an email address or phone number.');
-            ok = false;
-        }
 
         if (!ok) {
             const first = bkForm.querySelector('.err:not(.hidden)');
@@ -577,12 +577,6 @@
         if (!result.ok) {
             setErr(bkOtp, messageFrom(result.body, 'The verification code could not be confirmed.'));
             showResult(messageFrom(result.body, 'The verification code could not be confirmed.'));
-            return;
-        }
-
-        if (result.body.reason_code === 'patient_login_required') {
-            showResult(result.body.message || 'Please log in to continue your appointment request.', 'success');
-            if (result.body.login_url) window.setTimeout(() => window.location.assign(result.body.login_url), 900);
             return;
         }
 
@@ -653,7 +647,7 @@
             end_time: bkEnd.value,
             reason: bkReason.value.trim() || null,
             full_name: bkName.value.trim(),
-            email: bkEmail.value.trim() || null,
+            email: bkEmail.value.trim(),
             phone: bkPhone.value.trim() || null,
         });
 

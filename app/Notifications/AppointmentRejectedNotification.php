@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Notifications;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+class AppointmentRejectedNotification extends Notification
+{
+    use Queueable;
+
+    public function __construct(
+        private readonly array $details,
+        private readonly bool $emailOnly = false,
+    ) {
+    }
+
+    public function via(object $notifiable): array
+    {
+        return $this->emailOnly ? ['mail'] : ['database'];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject('Appointment Rejected')
+            ->greeting('Hello '.$this->details['patient_name'].',')
+            ->line('Your appointment was not approved.')
+            ->line('Doctor: '.$this->details['doctor_name'])
+            ->line('Date and time: '.$this->details['appointment_at'])
+            ->line('Rejection reason: '.$this->details['rejection_reason'])
+            ->salutation('ZENVORA Hospital');
+    }
+
+    public function toDatabase(object $notifiable): array
+    {
+        return [
+            ...$this->details,
+            'title' => 'Appointment Rejected',
+            'message' => 'Your appointment was not approved.',
+        ];
+    }
+}

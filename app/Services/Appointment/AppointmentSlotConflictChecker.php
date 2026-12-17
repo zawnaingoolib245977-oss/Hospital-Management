@@ -4,6 +4,7 @@ namespace App\Services\Appointment;
 
 use App\Models\Appointment;
 use App\Models\DoctorProfile;
+use App\Models\GuestAppointmentPendingBooking;
 use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonInterface;
 use DateTimeImmutable;
@@ -11,22 +12,23 @@ use Illuminate\Contracts\Database\Eloquent\Builder;
 use InvalidArgumentException;
 
 /**
- * Read-only checker for appointment slot conflicts.
+ * Appointment slot conflict checker.
  *
  * This service never creates, updates, cancels or reschedules records and it
- * never starts a transaction or acquires locks.
+ * never starts a transaction. Callers can request current locking reads when
+ * rechecking inside a booking transaction.
  *
- * Caller responsibility (the future shared Appointment Service):
+ * The shared Appointment Service caller is responsible for:
  * - Start the database transaction.
  * - Lock the relevant `doctor_profiles` rows with `lockForUpdate()`, acquiring
  *   multiple doctor locks in ascending ID order.
  * - Lock the patient row when a patient ID exists.
- * - Call this checker only after those parent-row locks are held.
+     * - Call this checker only after those parent-row locks are held.
  * - Create the appointment and status history inside the same transaction.
  *
- * Locking the matching appointment rows alone does NOT prevent concurrent
- * inserts. The parent doctor/patient row locks are the serialization point that
- * makes this check-then-insert sequence safe.
+ * The parent doctor/patient row locks serialize competing bookings. Current
+ * locking reads also ensure this check sees commits made after an outer
+ * transaction established its repeatable-read snapshot.
  */
 class AppointmentSlotConflictChecker
 {
@@ -44,7 +46,8 @@ class AppointmentSlotConflictChecker
         string $endTime,
         ?int $patientId = null,
         ?int $excludeAppointmentId = null,
-        ?int $excludeGuestPendingBookingId = null
+        ?int $excludeGuestPendingBookingId = null,
+        bool $useCurrentRead = false,
     ): AppointmentSlotConflictResult {
         $startSeconds = $this->parseTimeToSeconds($startTime, 'start');
         $endSeconds = $this->parseTimeToSeconds($endTime, 'end');
@@ -67,11 +70,26 @@ class AppointmentSlotConflictChecker
             $startSeconds,
             $endSeconds,
             $blockingStatusIds,
-            $excludeAppointmentId
+            $excludeAppointmentId,
+            $useCurrentRead,
         )) {
             return AppointmentSlotConflictResult::conflict(
                 'doctor_conflict',
                 'The doctor already has an appointment that overlaps the requested time.'
+            );
+        }
+
+        if ($this->hasGuestPendingConflict(
+            $doctor,
+            $date,
+            $startSeconds,
+            $endSeconds,
+            $excludeGuestPendingBookingId,
+            $useCurrentRead,
+        )) {
+            return AppointmentSlotConflictResult::conflict(
+                'doctor_conflict',
+                'The doctor already has a pending guest request for an overlapping time.'
             );
         }
 
@@ -83,7 +101,8 @@ class AppointmentSlotConflictChecker
                 $startSeconds,
                 $endSeconds,
                 $blockingStatusIds,
-                $excludeAppointmentId
+                $excludeAppointmentId,
+                $useCurrentRead,
             )
         ) {
             return AppointmentSlotConflictResult::conflict(
@@ -118,9 +137,10 @@ class AppointmentSlotConflictChecker
         int $startSeconds,
         int $endSeconds,
         array $blockingStatusIds,
-        ?int $excludeAppointmentId
+        ?int $excludeAppointmentId,
+        bool $useCurrentRead,
     ): bool {
-        $appointments = $this->blockingAppointmentsQuery($date, $blockingStatusIds, $excludeAppointmentId)
+        $appointments = $this->blockingAppointmentsQuery($date, $blockingStatusIds, $excludeAppointmentId, $useCurrentRead)
             ->where('doctor_profile_id', $doctor->getKey())
             ->get(['id', 'start_time', 'end_time']);
 
@@ -138,13 +158,41 @@ class AppointmentSlotConflictChecker
         int $startSeconds,
         int $endSeconds,
         array $blockingStatusIds,
-        ?int $excludeAppointmentId
+        ?int $excludeAppointmentId,
+        bool $useCurrentRead,
     ): bool {
-        $appointments = $this->blockingAppointmentsQuery($date, $blockingStatusIds, $excludeAppointmentId)
+        $appointments = $this->blockingAppointmentsQuery($date, $blockingStatusIds, $excludeAppointmentId, $useCurrentRead)
             ->where('patient_id', $patientId)
             ->get(['id', 'start_time', 'end_time']);
 
         return $this->anyOverlaps($appointments, $startSeconds, $endSeconds);
+    }
+
+    private function hasGuestPendingConflict(
+        DoctorProfile $doctor,
+        string $date,
+        int $startSeconds,
+        int $endSeconds,
+        ?int $excludeGuestPendingBookingId,
+        bool $useCurrentRead,
+    ): bool {
+        $holds = GuestAppointmentPendingBooking::query()
+            ->where('doctor_profile_id', $doctor->getKey())
+            ->whereDate('appointment_date', $date)
+            ->where('review_status', GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING)
+            ->whereNull('consumed_at')
+            ->whereNull('appointment_id')
+            // A pending request reserves its slot for 24 hours from request
+            // creation, including while the guest is completing OTP.
+            ->where('created_at', '>', now()->subHours(24))
+            ->when(
+                $excludeGuestPendingBookingId !== null,
+                fn (Builder $query) => $query->where('id', '!=', $excludeGuestPendingBookingId)
+            )
+            ->when($useCurrentRead, fn (Builder $query) => $query->lockForUpdate())
+            ->get(['id', 'start_time', 'end_time']);
+
+        return $this->anyOverlaps($holds, $startSeconds, $endSeconds);
     }
 
     /**
@@ -153,7 +201,8 @@ class AppointmentSlotConflictChecker
     private function blockingAppointmentsQuery(
         string $date,
         array $blockingStatusIds,
-        ?int $excludeAppointmentId
+        ?int $excludeAppointmentId,
+        bool $useCurrentRead,
     ): Builder {
         // `booking_channel` is intentionally not constrained so legacy
         // appointments with a NULL booking channel still block slots.
@@ -163,7 +212,8 @@ class AppointmentSlotConflictChecker
             ->when(
                 $excludeAppointmentId !== null,
                 fn (Builder $query) => $query->where('id', '!=', $excludeAppointmentId)
-            );
+            )
+            ->when($useCurrentRead, fn (Builder $query) => $query->lockForUpdate());
     }
 
     /**

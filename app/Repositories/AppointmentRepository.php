@@ -239,6 +239,7 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
                 'creator',
                 'confirmedBy',
                 'cancelledBy',
+                'rejectedBy',
                 'completedBy',
                 'noShowBy',
                 'statusHistories' => fn ($query) => $query

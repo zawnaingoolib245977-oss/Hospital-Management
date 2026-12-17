@@ -107,9 +107,9 @@ class AppointmentSlotConflictCheckerTest extends TestCase
         $this->assertConflict($this->check($doctor, null), 'doctor_conflict');
     }
 
-    public function test_cancelled_completed_and_no_show_appointments_do_not_block(): void
+    public function test_rejected_cancelled_completed_and_no_show_appointments_do_not_block(): void
     {
-        foreach (['cancelled', 'completed', 'no_show'] as $statusKey) {
+        foreach (['rejected', 'cancelled', 'completed', 'no_show'] as $statusKey) {
             $doctor = $this->makeDoctor();
             $patient = $this->makePatient();
 
@@ -185,13 +185,13 @@ class AppointmentSlotConflictCheckerTest extends TestCase
     // Guest pending holds
     // -----------------------------------------------------------------
 
-    public function test_active_guest_pending_hold_does_not_block(): void
+    public function test_active_guest_pending_hold_blocks(): void
     {
         $doctor = $this->makeDoctor();
 
         $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addMinutes(10));
 
-        $this->assertClear($this->check($doctor, null));
+        $this->assertConflict($this->check($doctor, null), 'doctor_conflict');
     }
 
     public function test_excluded_guest_pending_hold_does_not_block(): void
@@ -199,9 +199,7 @@ class AppointmentSlotConflictCheckerTest extends TestCase
         $doctor = $this->makeDoctor();
         $hold = $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addMinutes(10));
 
-        // Pending guest requests never reserve a slot, whether explicitly
-        // excluded or not.
-        $this->assertClear($this->check($doctor, null));
+        $this->assertConflict($this->check($doctor, null), 'doctor_conflict');
         $this->assertClear(
             $this->check(
                 $doctor,
@@ -219,7 +217,36 @@ class AppointmentSlotConflictCheckerTest extends TestCase
     {
         $doctor = $this->makeDoctor();
 
-        $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->subMinute());
+        $hold = $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addDays(5));
+        $hold->forceFill(['created_at' => now()->subHours(24)])->save();
+
+        $this->assertClear($this->check($doctor, null));
+    }
+
+    public function test_guest_hold_created_more_than_24_hours_ago_does_not_block(): void
+    {
+        $doctor = $this->makeDoctor();
+
+        $hold = $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addDays(10));
+        $hold->forceFill(['created_at' => now()->subHours(24)->subSecond()])->save();
+
+        $this->assertClear($this->check($doctor, null));
+    }
+
+    public function test_unverified_guest_request_blocks_until_its_reservation_expires(): void
+    {
+        $doctor = $this->makeDoctor();
+        $hold = $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addMinutes(10));
+        $hold->forceFill(['otp_verified_at' => null])->save();
+
+        $this->assertConflict($this->check($doctor, null), 'doctor_conflict');
+    }
+
+    public function test_rejected_guest_request_does_not_block(): void
+    {
+        $doctor = $this->makeDoctor();
+        $hold = $this->makeGuestHold($doctor, '10:00:00', '10:30:00', CarbonImmutable::now()->addMinutes(10));
+        $hold->forceFill(['review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED])->save();
 
         $this->assertClear($this->check($doctor, null));
     }
@@ -444,6 +471,8 @@ class AppointmentSlotConflictCheckerTest extends TestCase
             'end_time' => $end,
             'submitted_full_name' => 'Guest '.$sequence,
             'match_status' => GuestAppointmentPendingBooking::MATCH_STATUS_NONE,
+            'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING,
+            'otp_verified_at' => now(),
             'expires_at' => $expiresAt,
             'consumed_at' => $consumedAt,
             'appointment_id' => $appointmentId,

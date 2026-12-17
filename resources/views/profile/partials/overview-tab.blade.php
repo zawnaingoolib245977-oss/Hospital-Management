@@ -1,4 +1,43 @@
 <div x-cloak x-show="activeTab === 'overview'" x-transition.opacity class="grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
+    @if (($appointmentNotifications ?? collect())->isNotEmpty())
+        <section class="rounded-3xl border border-neutral-200 bg-white p-6 sm:col-span-2 sm:p-8" aria-labelledby="appointment-notifications-title">
+            <div class="flex items-center justify-between gap-3">
+                <h2 id="appointment-notifications-title" class="text-base font-medium tracking-tight">Appointment notifications</h2>
+                <span class="text-[11px] text-neutral-500">Recent updates</span>
+            </div>
+            <div class="mt-4 space-y-3">
+                @foreach ($appointmentNotifications as $notification)
+                    @php
+                        $notice = $notification->data;
+                    @endphp
+                    <article class="rounded-2xl border p-4 {{ $notification->read_at ? 'border-neutral-200 bg-white' : 'border-[#B8DCD8] bg-[#F0F8F8]' }}">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-neutral-900">{{ $notice['title'] ?? 'Appointment Rejected' }}</h3>
+                                <p class="mt-1 text-sm text-neutral-700">{{ $notice['message'] ?? 'Your appointment was not approved.' }}</p>
+                            </div>
+                            @if (! $notification->read_at)
+                                <form method="POST" action="{{ route('profile.notifications.read', ['notification' => $notification->id]) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" class="text-xs font-semibold text-[#117D73] hover:underline">Mark as read</button>
+                                </form>
+                            @else
+                                <span class="text-[10px] uppercase tracking-wide text-neutral-400">Read</span>
+                            @endif
+                        </div>
+                        <dl class="mt-3 grid gap-2 text-xs text-neutral-600 sm:grid-cols-2">
+                            <div><dt class="inline font-semibold">Patient: </dt><dd class="inline">{{ $notice['patient_name'] ?? $user->name }}</dd></div>
+                            <div><dt class="inline font-semibold">Doctor: </dt><dd class="inline">{{ $notice['doctor_name'] ?? 'Doctor' }}</dd></div>
+                            <div><dt class="inline font-semibold">Appointment: </dt><dd class="inline">{{ $notice['appointment_at'] ?? '' }}</dd></div>
+                            <div class="sm:col-span-2"><dt class="inline font-semibold">Rejection reason: </dt><dd class="inline">{{ $notice['rejection_reason'] ?? '' }}</dd></div>
+                        </dl>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <div class="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-8">
         <p class="text-[11px] uppercase tracking-[0.18em] text-neutral-500">Overview</p>
         <h2 class="mt-3 text-3xl font-medium tracking-tight text-[#0e0e0e]">Your care, at a glance.</h2>

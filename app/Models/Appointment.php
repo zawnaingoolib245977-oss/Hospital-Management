@@ -18,6 +18,7 @@ class Appointment extends BaseModel
         'reason',
         'status_option_id',
         'cancellation_reason',
+        'rejection_reason',
         'checked_in_at',
         'created_by',
         'booking_channel',
@@ -25,6 +26,8 @@ class Appointment extends BaseModel
         'confirmed_by',
         'cancelled_at',
         'cancelled_by',
+        'rejected_at',
+        'rejected_by',
         'completed_at',
         'completed_by',
         'no_show_at',
@@ -41,6 +44,8 @@ class Appointment extends BaseModel
         'confirmed_by' => 'integer',
         'cancelled_at' => 'datetime',
         'cancelled_by' => 'integer',
+        'rejected_at' => 'datetime',
+        'rejected_by' => 'integer',
         'completed_at' => 'datetime',
         'completed_by' => 'integer',
         'no_show_at' => 'datetime',
@@ -75,6 +80,10 @@ class Appointment extends BaseModel
     public function cancelledBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by');
+    }
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
     }
     public function completedBy(): BelongsTo
     {

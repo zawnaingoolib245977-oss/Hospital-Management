@@ -38,8 +38,8 @@ class GuestAppointmentOtpService extends Common
         $email = isset($data['email']) ? strtolower(trim((string) $data['email'])) : '';
         $phone = isset($data['phone']) ? preg_replace('/[^0-9+]/', '', (string) $data['phone']) : '';
 
-        if ($email === '' && $phone === '') {
-            return GuestAppointmentOtpResult::failure('delivery_target_required', 'An email address or phone number is required.');
+        if ($email === '') {
+            return GuestAppointmentOtpResult::failure('email_required', 'An email address is required for OTP verification.');
         }
 
         $idempotencyKey = $this->normalizeIdempotencyKey($data['idempotency_key'] ?? null);
@@ -78,6 +78,8 @@ class GuestAppointmentOtpService extends Common
                 'normalized_email_hmac' => $email !== '' ? $this->targetHmac($email) : null,
                 'match_status' => GuestAppointmentPendingBooking::MATCH_STATUS_NONE,
                 'manual_verification_required' => false,
+                'matched_patient_id' => null,
+                'created_patient_id' => null,
                 'otp_verified_at' => null,
                 'expires_at' => now()->addMinutes(15),
                 'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING,
@@ -140,10 +142,7 @@ class GuestAppointmentOtpService extends Common
         }
 
         if ($pending->normalized_email_hmac === null) {
-            return GuestAppointmentOtpResult::failure(
-                'sms_delivery_unavailable',
-                'SMS delivery infrastructure is not configured in this application.'
-            );
+            return GuestAppointmentOtpResult::failure('email_required', 'Email OTP is required for guest booking.');
         }
 
         $existing = $this->guestAppointments->findOtpForPending($pending->getKey());
@@ -178,10 +177,7 @@ class GuestAppointmentOtpService extends Common
         }
 
         if ($pending->normalized_email_hmac === null) {
-            return GuestAppointmentOtpResult::failure(
-                'sms_delivery_unavailable',
-                'SMS delivery infrastructure is not configured in this application.'
-            );
+            return GuestAppointmentOtpResult::failure('email_required', 'Email OTP is required for guest booking.');
         }
 
         $existing = $this->guestAppointments->findOtpForPending($pending->getKey());
@@ -349,13 +345,6 @@ class GuestAppointmentOtpService extends Common
 
     private function deliverOtp(GuestAppointmentPendingBooking $pending, GuestAppointmentOtp $otp, string $otpPlain): GuestAppointmentOtpResult
     {
-        if ($otp->delivery_channel === GuestAppointmentOtp::DELIVERY_CHANNEL_PHONE) {
-            return GuestAppointmentOtpResult::failure(
-                'sms_delivery_unavailable',
-                'SMS delivery infrastructure is not configured in this application.'
-            );
-        }
-
         try {
             $email = Crypt::decryptString($otp->delivery_target_encrypted);
             Mail::to($email)->send(new GuestAppointmentOtpMail($otpPlain));
@@ -400,23 +389,17 @@ class GuestAppointmentOtpService extends Common
 
     private function deliveryChannel(GuestAppointmentPendingBooking $pending): string
     {
-        return $pending->normalized_email_hmac !== null
-            ? GuestAppointmentOtp::DELIVERY_CHANNEL_EMAIL
-            : GuestAppointmentOtp::DELIVERY_CHANNEL_PHONE;
+        return GuestAppointmentOtp::DELIVERY_CHANNEL_EMAIL;
     }
 
     private function deliveryTargetEncrypted(GuestAppointmentPendingBooking $pending): string
     {
-        return $pending->normalized_email_hmac !== null
-            ? (string) $pending->submitted_email_encrypted
-            : (string) $pending->submitted_phone_encrypted;
+        return (string) $pending->submitted_email_encrypted;
     }
 
     private function deliveryTargetHmac(GuestAppointmentPendingBooking $pending): string
     {
-        return $pending->normalized_email_hmac !== null
-            ? (string) $pending->normalized_email_hmac
-            : (string) $pending->normalized_phone_hmac;
+        return (string) $pending->normalized_email_hmac;
     }
 
     private function targetHmac(string $target): string

@@ -196,14 +196,20 @@
         hintElement.classList.add('hidden');
         times.forEach((slot) => {
             const label = document.createElement('label');
-            label.className = 'cursor-pointer rounded-full border border-neutral-200 px-4 py-2 text-xs hover:border-[#0e0e0e]';
+            label.className = slot.available
+                ? 'cursor-pointer rounded-full border border-neutral-200 bg-white px-4 py-3 text-center text-xs text-neutral-700 transition hover:border-[#117D73] has-[:checked]:border-[#117D73] has-[:checked]:bg-[#117D73] has-[:checked]:text-white'
+                : 'cursor-not-allowed rounded-full border border-neutral-200 bg-neutral-100 px-4 py-3 text-center text-xs text-neutral-400';
             const input = document.createElement('input');
             input.type = 'radio';
             input.name = 'profile_time_slot';
             input.value = slot.start + '|' + slot.end;
             input.className = 'sr-only';
+            input.disabled = !slot.available;
             const text = document.createElement('span');
-            text.textContent = formatTime(slot.start);
+            const time = document.createElement('span');
+            time.className = 'block';
+            time.textContent = formatTime(slot.start);
+            text.append(time);
             label.append(input, text);
             slots.appendChild(label);
         });

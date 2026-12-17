@@ -15,6 +15,7 @@ class AppointmentStatusResolver
     public const REQUIRED_KEYS = [
         'pending',
         'confirmed',
+        'rejected',
         'cancelled',
         'completed',
         'no_show',

@@ -21,17 +21,9 @@ class GuestAppointmentPendingBookingRequest extends FormRequest
             'reason' => ['nullable', 'string', 'max:1000'],
             'full_name' => ['required', 'string', 'max:150'],
             'phone' => ['nullable', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:150'],
+            'email' => ['required', 'email', 'max:150'],
             'idempotency_key' => ['nullable', 'string', 'size:64'],
         ];
     }
 
-    public function withValidator($validator): void
-    {
-        $validator->after(function ($validator): void {
-            if (! trim((string) $this->input('email')) && ! trim((string) $this->input('phone'))) {
-                $validator->errors()->add('delivery_target', 'An email address or phone number is required.');
-            }
-        });
-    }
 }

@@ -9,12 +9,10 @@ use App\Http\Requests\GuestAppointmentPendingBookingRequest;
 use App\Services\Appointment\GuestAppointmentOtpService;
 use App\Services\Appointment\GuestBookingService;
 use App\Services\Appointment\GuestBookingResult;
-use App\Services\Appointment\PatientIdentityMatchingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -23,7 +21,6 @@ class GuestAppointmentController extends Controller
     public function __construct(
         private GuestAppointmentOtpService $otpService,
         private GuestBookingService $guestBookings,
-        private PatientIdentityMatchingService $identityMatching,
     ) {
         parent::__construct();
     }
@@ -137,6 +134,9 @@ class GuestAppointmentController extends Controller
             'slots' => $data['availableSlots']->map(fn (array $slot) => [
                 'start' => (string) $slot['start_time'],
                 'end' => (string) $slot['end_time'],
+                'available' => (bool) $slot['available'],
+                'status' => (string) $slot['status'],
+                'reason' => $slot['reason'],
             ])->values(),
         ]);
     }
@@ -161,72 +161,11 @@ class GuestAppointmentController extends Controller
             ], $status);
         }
 
-        $loginUrl = null;
-
-        if ($result->reasonCode === 'patient_login_required' && $result->matchedPatientId !== null) {
-            $nonce = Str::random(64);
-            $expiresAt = now()->addMinutes(15);
-
-            $request->session()->put(GuestBookingService::LOGIN_INVITATION_SESSION_KEY, [
-                'pending_id' => (int) $result->pendingId,
-                'matched_patient_id' => (int) $result->matchedPatientId,
-                'nonce' => $nonce,
-                'nonce_hash' => hash('sha256', $nonce),
-                'expires_at' => $expiresAt->timestamp,
-            ]);
-
-            $loginUrl = URL::signedRoute('guest.appointments.login.resume', [
-                'pendingId' => (int) $result->pendingId,
-                'nonce' => $nonce,
-            ], $expiresAt);
-        }
-
         return response()->json([
             'message' => $result->message,
             'reason_code' => $result->reasonCode,
             'match_status' => $result->matchStatus,
             'appointment_code' => $result->appointment?->appointment_code,
-            'login_url' => $loginUrl,
-        ]);
-    }
-
-    public function evaluateIdentity(GuestAppointmentOtpActionRequest $request): JsonResponse
-    {
-        $result = $this->identityMatching->evaluatePending(
-            (int) $request->validated('pending_booking_id')
-        );
-
-        return response()->json([
-            'reason_code' => $result->reasonCode,
-            'match_status' => $result->status,
-            'manual_verification_required' => $result->manualVerificationRequired,
-        ], $result->success ? 200 : 422);
-    }
-
-    public function verifyIdentity(GuestAppointmentOtpActionRequest $request): JsonResponse
-    {
-        $sessionHash = $this->guestSessionBindingHash($request);
-        $result = $this->identityMatching->verifyIdentity(
-            (int) $request->validated('pending_booking_id'),
-            (string) $request->validated('public_token'),
-            $sessionHash,
-            $request->validated('selected_patient_id') !== null
-                ? (int) $request->validated('selected_patient_id')
-                : null,
-        );
-
-        if (! $result->success) {
-            return response()->json([
-                'reason_code' => $result->reasonCode,
-                'match_status' => $result->status,
-                'manual_verification_required' => $result->manualVerificationRequired,
-            ], 422);
-        }
-
-        return response()->json([
-            'reason_code' => $result->reasonCode,
-            'match_status' => $result->status,
-            'manual_verification_required' => false,
         ]);
     }
 

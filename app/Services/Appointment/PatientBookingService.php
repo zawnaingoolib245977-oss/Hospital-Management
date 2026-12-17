@@ -59,6 +59,7 @@ class PatientBookingService extends Common
                 $today,
                 $today->addDays(30),
                 (int) $patient->getKey(),
+                true,
             ));
 
             if ($appointmentDate !== '' && $availableDates->contains($appointmentDate)) {
@@ -66,6 +67,8 @@ class PatientBookingService extends Common
                     $selectedDoctor,
                     CarbonImmutable::createFromFormat('!Y-m-d', $appointmentDate, $timezone),
                     (int) $patient->getKey(),
+                    null,
+                    true,
                 ));
             }
         }
@@ -127,7 +130,7 @@ class PatientBookingService extends Common
 
             if ($selectedSlot === null) {
                 throw ValidationException::withMessages([
-                    'start_time' => 'The selected time slot is no longer available.',
+                    'start_time' => 'The selected time slot is no longer available. Please select another slot.',
                 ]);
             }
 

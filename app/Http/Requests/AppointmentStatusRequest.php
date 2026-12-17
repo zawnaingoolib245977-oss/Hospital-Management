@@ -25,8 +25,12 @@ class AppointmentStatusRequest extends FormRequest
     {
         $routeName = (string) $this->route()?->getName();
 
-        return str_ends_with($routeName, '.appointments.cancel')
-            ? ['cancellation_reason' => ['required', 'string', 'min:1', 'max:1000']]
+        if (str_ends_with($routeName, '.appointments.cancel')) {
+            return ['cancellation_reason' => ['required', 'string', 'min:1', 'max:1000']];
+        }
+
+        return str_ends_with($routeName, '.appointments.reject')
+            ? ['rejection_reason' => ['required', 'string', 'min:3', 'max:1000']]
             : [];
     }
 }

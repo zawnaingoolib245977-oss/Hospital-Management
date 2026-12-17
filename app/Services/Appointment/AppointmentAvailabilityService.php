@@ -30,6 +30,7 @@ class AppointmentAvailabilityService
         CarbonInterface $startDate,
         CarbonInterface $endDate,
         ?int $patientId = null,
+        bool $includeUnavailable = false,
     ): array {
         $timezone = $this->hospitalTimezone();
         $start = CarbonImmutable::createFromFormat(
@@ -54,7 +55,8 @@ class AppointmentAvailabilityService
         $dates = [];
 
         for ($date = $start; $date->lessThanOrEqualTo($end); $date = $date->addDay()) {
-            if ($this->availableSlots($doctor, $date, $patientId) !== []) {
+            $slots = $this->availableSlots($doctor, $date, $patientId, null, $includeUnavailable);
+            if ($slots !== []) {
                 $dates[] = $date->format('Y-m-d');
             }
         }
@@ -70,6 +72,7 @@ class AppointmentAvailabilityService
         CarbonInterface $appointmentDate,
         ?int $patientId = null,
         ?int $excludeGuestPendingBookingId = null,
+        bool $includeUnavailable = false,
     ): array {
         $timezone = $this->hospitalTimezone();
         $date = $appointmentDate->format('Y-m-d');
@@ -108,25 +111,34 @@ class AppointmentAvailabilityService
                 $startTime = $this->secondsToTime($candidateStart);
                 $endTime = $this->secondsToTime($candidateEnd);
 
-                if (
+                $isPast = (
                     $date === $today
                     && $this->wallClockDateTime($date, $candidateStart, $timezone)->lessThanOrEqualTo($now)
-                ) {
+                );
+
+                if ($isPast && ! $includeUnavailable) {
                     continue;
                 }
 
-                $availability = $this->availabilityService->check(
+                $status = $isPast ? 'past' : 'available';
+                $reason = $isPast ? 'past_appointment_time' : null;
+
+                $availability = $isPast ? null : $this->availabilityService->check(
                     $doctor,
                     $appointmentDate,
                     $startTime,
                     $endTime,
                 );
 
-                if (! $availability->available) {
-                    continue;
+                if ($availability !== null && ! $availability->available) {
+                    if (! $includeUnavailable) {
+                        continue;
+                    }
+                    $status = 'unavailable';
+                    $reason = $availability->reasonCode;
                 }
 
-                $conflict = $this->conflictChecker->check(
+                $conflict = $status === 'available' ? $this->conflictChecker->check(
                     $doctor,
                     $appointmentDate,
                     $startTime,
@@ -134,15 +146,28 @@ class AppointmentAvailabilityService
                     $patientId,
                     null,
                     $excludeGuestPendingBookingId,
-                );
+                ) : null;
 
-                if ($conflict->hasConflict) {
+                if ($conflict?->hasConflict) {
+                    if (! $includeUnavailable) {
+                        continue;
+                    }
+                    $status = 'booked';
+                    $reason = $conflict->reasonCode;
+                }
+
+                if (! $includeUnavailable && $status !== 'available') {
                     continue;
                 }
 
                 $slots[$startTime.'|'.$endTime] = [
                     'start_time' => $startTime,
                     'end_time' => $endTime,
+                    ...($includeUnavailable ? [
+                        'available' => $status === 'available',
+                        'status' => $status,
+                        'reason' => $reason,
+                    ] : []),
                 ];
             }
         }

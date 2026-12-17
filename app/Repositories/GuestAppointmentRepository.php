@@ -139,8 +139,7 @@ class GuestAppointmentRepository extends BaseRepository implements GuestAppointm
             ->where(function ($q) {
                 $q->whereNull('review_expires_at')
                     ->orWhere('review_expires_at', '>', now());
-            })
-            ->where('match_status', '!=', GuestAppointmentPendingBooking::MATCH_STATUS_MANUAL_REVIEW);
+            });
 
         if (($filters['search'] ?? '') !== '') {
             $search = trim((string) $filters['search']);

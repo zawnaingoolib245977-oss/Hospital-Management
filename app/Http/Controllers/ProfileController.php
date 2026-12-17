@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Http\Requests\PatientBookingRequest;
 use App\Models\User;
+use App\Notifications\AppointmentRejectedNotification;
 use App\Models\Address;
 use App\Models\Country;
 use App\Models\Ward;
@@ -110,7 +111,23 @@ class ProfileController extends Controller
                 ? $patient->appointments()->whereDate('appointment_date', '>=', now()->toDateString())->count()
                 : 0,
             'patientUpcomingAppointments' => $upcomingAppointments,
+            'appointmentNotifications' => $user->notifications()
+                ->where('type', AppointmentRejectedNotification::class)
+                ->latest()
+                ->limit(20)
+                ->get(),
         ]);
+    }
+
+    public function markAppointmentNotificationRead(Request $request, string $notification): RedirectResponse
+    {
+        $request->user()->notifications()
+            ->whereKey($notification)
+            ->where('type', AppointmentRejectedNotification::class)
+            ->firstOrFail()
+            ->markAsRead();
+
+        return redirect()->route('profile.edit', ['tab' => 'overview']);
     }
 
     public function bookingOptions(
@@ -137,6 +154,9 @@ class ProfileController extends Controller
             'slots' => $data['availableSlots']->map(fn (array $slot) => [
                 'start' => (string) $slot['start_time'],
                 'end' => (string) $slot['end_time'],
+                'available' => (bool) $slot['available'],
+                'status' => (string) $slot['status'],
+                'reason' => $slot['reason'],
             ])->values(),
         ]);
     }

@@ -632,6 +632,42 @@
             </section>
         @endif
 
+        @if ($isHospitalAdmin && $canViewAppointments)
+            <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm" aria-labelledby="guest-requests-heading">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5 sm:px-6">
+                    <div>
+                        <h2 id="guest-requests-heading" class="text-sm font-bold text-slate-800">Guest Appointment Requests</h2>
+                        <p class="mt-1 text-xs text-slate-500">OTP verified requests awaiting staff review</p>
+                    </div>
+                    <a href="{{ route('role.guest-pending-bookings.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="text-sm font-semibold text-[#117D73] hover:text-[#0e0e0e]">Review requests</a>
+                </div>
+
+                @if ($pendingGuestBookings->isNotEmpty())
+                    <div class="overflow-x-auto">
+                        <table class="w-full min-w-[58rem] text-left">
+                            <thead class="bg-slate-50/80"><tr class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                <th class="px-5 py-3">Patient details</th><th class="px-5 py-3">Doctor / Department</th><th class="px-5 py-3">Requested date/time</th><th class="px-5 py-3">OTP</th><th class="px-5 py-3">Request status</th><th class="px-5 py-3"></th>
+                            </tr></thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($pendingGuestBookings as $request)
+                                    <tr class="text-sm text-slate-700">
+                                        <td class="px-5 py-4"><div class="font-semibold">{{ $request->patient_name }}</div><div class="mt-1 text-xs text-slate-500">{{ $request->patient_phone ?: 'No phone' }}{{ $request->patient_email ? ' · '.$request->patient_email : '' }}</div></td>
+                                        <td class="px-5 py-4"><div>Dr. {{ $request->doctor_name }}</div><div class="mt-1 text-xs text-slate-500">{{ $request->department_name }}</div></td>
+                                        <td class="px-5 py-4 whitespace-nowrap">{{ \Illuminate\Support\Carbon::parse($request->appointment_date)->format('M d, Y') }}<div class="mt-1 text-xs text-slate-500">{{ \Illuminate\Support\Carbon::parse($request->start_time)->format('g:i A') }}–{{ \Illuminate\Support\Carbon::parse($request->end_time)->format('g:i A') }}</div></td>
+                                        <td class="px-5 py-4"><span class="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Verified</span></td>
+                                        <td class="px-5 py-4"><span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">{{ ucfirst($request->review_status) }}{{ $request->match_status === 'manual_review' ? ' · Manual review required' : '' }}</span></td>
+                                        <td class="px-5 py-4 text-right"><a class="font-semibold text-[#117D73]" href="{{ route('role.guest-pending-bookings.show', ['roleSlug' => request()->route('roleSlug'), 'pending' => $request->id]) }}">Review</a></td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <p class="px-5 py-8 text-center text-sm text-slate-500">No pending guest requests</p>
+                @endif
+            </section>
+        @endif
+
         {{-- Recent Patients --}}
         @if ($canViewPatients)
             <section class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
