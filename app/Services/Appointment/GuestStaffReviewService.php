@@ -47,7 +47,7 @@ class GuestStaffReviewService
     public function confirm(int $pendingId, array $data, User $reviewer): GuestStaffReviewResult
     {
         try {
-            return $this->guestAppointments->transaction(function () use ($pendingId, $data, $reviewer): GuestStaffReviewResult {
+            $result = $this->guestAppointments->transaction(function () use ($pendingId, $data, $reviewer): GuestStaffReviewResult {
                 $pending = $this->guestAppointments->lockPendingById($pendingId);
 
                 if ($pending === null) {
@@ -175,6 +175,20 @@ class GuestStaffReviewService
                     'The guest request was confirmed and the appointment was created.',
                 );
             });
+
+            if ($result->success && $result->appointment !== null && $result->pending !== null) {
+                try {
+                    $notifier = app(AppointmentConfirmationNotifier::class);
+                    $notifier->afterCommit(fn () => $notifier->guestRequestConfirmed(
+                        $result->appointment,
+                        $result->pending,
+                    ));
+                } catch (\Throwable $exception) {
+                    report($exception);
+                }
+            }
+
+            return $result;
         } catch (GuestStaffReviewRollbackException $exception) {
             return $exception->result;
         }

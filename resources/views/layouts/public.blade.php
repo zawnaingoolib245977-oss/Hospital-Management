@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="icon" href="{{ asset('favicon.ico') }}" type="image/x-icon">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=3" sizes="any">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
@@ -141,18 +141,6 @@
     @yield('content')
 </main>
 
-<a
-    id="floating-book-appointment"
-    href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}" data-book
-    style="display: none;"
-    class="fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-[#0e0e0e] px-5 py-3.5 text-[11px] font-bold uppercase tracking-wide text-white shadow-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
->
-    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>
-    </svg>
-    Book Appointment
-</a>
-
 <footer class="bg-white text-[#0e0e0e]">
     <div class="relative z-10 max-w-[1400px] mx-auto px-5 md:px-10 py-8">
         <div class="pt-5 border-t border-neutral-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-neutral-500 text-xs">
@@ -194,5 +182,6 @@
 </script>
 
 @stack('scripts')
+@include('components.recaptcha-scripts')
 </body>
 </html>

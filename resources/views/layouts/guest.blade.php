@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="icon" type="image/png" href="{{ asset('rbac-logo.png') }}?v=1">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=3" sizes="any">
     <style>
         body { font-family: 'Inter Tight', system-ui, sans-serif; color: #0e0e0e; -webkit-font-smoothing: antialiased; }
         .auth-bg {
@@ -59,26 +59,6 @@
     </section>
 </main>
 
-@if (config('services.recaptcha.site_key'))
-    <script src="https://www.google.com/recaptcha/api.js?render={{ config('services.recaptcha.site_key') }}"></script>
-    <script>
-        document.addEventListener('submit', async function (event) {
-            const form = event.target.closest('form[data-recaptcha-action]');
-            if (!form) return;
-            event.preventDefault();
-            const button = form.querySelector('[type="submit"]');
-            if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
-            try {
-                const token = await grecaptcha.execute('{{ config('services.recaptcha.site_key') }}', { action: form.dataset.recaptchaAction });
-                const input = form.querySelector('[name="recaptcha_token"]');
-                if (input) input.value = token;
-                form.submit();
-            } catch (error) {
-                if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
-                alert('Security verification could not start. Please try again.');
-            }
-        }, true);
-    </script>
-@endif
+@include('components.recaptcha-scripts')
 </body>
 </html>

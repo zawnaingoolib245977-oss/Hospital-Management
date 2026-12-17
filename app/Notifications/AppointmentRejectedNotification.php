@@ -30,7 +30,7 @@ class AppointmentRejectedNotification extends Notification
             ->line('Doctor: '.$this->details['doctor_name'])
             ->line('Date and time: '.$this->details['appointment_at'])
             ->line('Rejection reason: '.$this->details['rejection_reason'])
-            ->salutation('ZENVORA Hospital');
+            ->salutation('ZENVORA');
     }
 
     public function toDatabase(object $notifiable): array

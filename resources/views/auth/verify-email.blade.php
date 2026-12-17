@@ -45,12 +45,14 @@
     @endif
 
     <div class="space-y-3">
-        <form method="POST" action="{{ route('verification.send') }}">
+        <form method="POST" action="{{ route('verification.send') }}" data-recaptcha-action="email_verification_resend">
             @csrf
+            <input type="hidden" name="recaptcha_token" value="">
 
             <x-primary-button class="w-full">
                 {{ __('Resend verification email') }}
             </x-primary-button>
+            <x-input-error :messages="$errors->get('recaptcha_token')" class="mt-2" />
         </form>
 
         <form method="POST" action="{{ route('logout') }}" class="text-center">

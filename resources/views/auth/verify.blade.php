@@ -5,8 +5,9 @@
         <p class="mt-2 text-sm leading-6 text-slate-500">Enter a six-digit authenticator code or one unused recovery code.</p>
     </div>
 
-    <form method="POST" action="{{ route('twofactor.verify.post') }}">
+    <form method="POST" action="{{ route('twofactor.verify.post') }}" data-recaptcha-action="two_factor_verify">
         @csrf
+        <input type="hidden" name="recaptcha_token" value="">
 
         <div class="mb-6">
             <x-input-label for="code" :value="__('Verification code')" />
@@ -23,6 +24,7 @@
                 placeholder="000000"
             />
             <x-input-error :messages="$errors->get('code')" class="mt-2" />
+            <x-input-error :messages="$errors->get('recaptcha_token')" class="mt-2" />
         </div>
 
         <x-primary-button class="w-full">{{ __('Verify and continue') }}</x-primary-button>

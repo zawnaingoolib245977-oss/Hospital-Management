@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="ZENVORA">
+  <style>
+    .wordmark {
+      font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+      font-weight: 700;
+      font-size: 56px;
+      fill: #0F172A;
+    }
+  </style>
+  <text x="10" y="52" class="wordmark">Z</text>
+</svg>

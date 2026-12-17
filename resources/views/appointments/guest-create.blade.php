@@ -108,16 +108,34 @@
         result.classList.remove('hidden');
     };
 
+    const fetchRecaptchaToken = async (action) => {
+        if (typeof window.zenvoraRecaptchaToken !== 'function') return null;
+
+        try {
+            return await window.zenvoraRecaptchaToken(action);
+        } catch (error) {
+            showResult(error instanceof Error ? error.message : 'Security verification could not start. Please try again.');
+            return false;
+        }
+    };
+
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
 
         const csrf = form.querySelector('[name=_token]').value;
 
         if (pendingId && publicToken && otpInput.value) {
+            const recaptchaToken = await fetchRecaptchaToken('guest_booking_complete');
+            if (recaptchaToken === false) return;
             const complete = await fetch('{{ route('guest.appointments.complete') }}', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json'},
-                body: JSON.stringify({pending_booking_id: pendingId, public_token: publicToken, otp: otpInput.value})
+                body: JSON.stringify({
+                    pending_booking_id: pendingId,
+                    public_token: publicToken,
+                    otp: otpInput.value,
+                    ...(recaptchaToken ? {recaptcha_token: recaptchaToken} : {}),
+                })
             }).then((response) => response.json());
 
             if (complete.reason_code === 'request_submitted') {
@@ -146,10 +164,12 @@
             phone: form.phone.value || null,
         };
 
+        const recaptchaToken = await fetchRecaptchaToken('guest_booking_submit');
+        if (recaptchaToken === false) return;
         const submit = await fetch('{{ route('guest.appointments.booking.submit') }}', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json'},
-            body: JSON.stringify(payload)
+            body: JSON.stringify(recaptchaToken ? {...payload, recaptcha_token: recaptchaToken} : payload)
         }).then(async (response) => ({status: response.status, body: await response.json()}));
 
         if (submit.status !== 201) {

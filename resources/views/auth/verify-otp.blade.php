@@ -21,8 +21,9 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('register.otp.verify') }}">
+    <form method="POST" action="{{ route('register.otp.verify') }}" data-recaptcha-action="registration_otp_verify">
         @csrf
+        <input type="hidden" name="recaptcha_token" value="">
 
         <div class="mb-5">
             <x-input-label for="otp" value="Verification code" />
@@ -41,6 +42,7 @@
             />
 
             <x-input-error :messages="$errors->get('otp')" class="mt-2" />
+            <x-input-error :messages="$errors->get('recaptcha_token')" class="mt-2" />
         </div>
 
         <x-primary-button class="w-full">
@@ -48,8 +50,10 @@
         </x-primary-button>
     </form>
 
-    <form method="POST" action="{{ route('register.otp.resend') }}" class="mt-4">
+    <form method="POST" action="{{ route('register.otp.resend') }}" data-recaptcha-action="registration_otp_resend" class="mt-4">
         @csrf
+        <input type="hidden" name="recaptcha_token" value="">
+        <x-input-error :messages="$errors->get('recaptcha_token')" class="mb-2" />
 
         <button
             type="submit"

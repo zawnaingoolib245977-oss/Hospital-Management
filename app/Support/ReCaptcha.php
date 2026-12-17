@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 final class ReCaptcha
@@ -22,12 +23,19 @@ final class ReCaptcha
             return false;
         }
 
-        $response = Http::asForm()
-            ->acceptJson()
-            ->post('https://www.google.com/recaptcha/api/siteverify', [
-                'secret' => config('services.recaptcha.secret_key'),
-                'response' => $token,
-            ]);
+        try {
+            $response = Http::asForm()
+                ->acceptJson()
+                ->timeout(5)
+                ->post('https://www.google.com/recaptcha/api/siteverify', [
+                    'secret' => config('services.recaptcha.secret_key'),
+                    'response' => $token,
+                ]);
+        } catch (ConnectionException $exception) {
+            report($exception);
+
+            return false;
+        }
 
         if (! $response->successful()) {
             return false;
@@ -37,6 +45,6 @@ final class ReCaptcha
 
         return ($payload['success'] ?? false)
             && ($payload['score'] ?? 0) >= 0.5
-            && (empty($payload['action']) || $payload['action'] === $action);
+            && ($payload['action'] ?? null) === $action;
     }
 }

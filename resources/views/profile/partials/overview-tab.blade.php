@@ -13,8 +13,8 @@
                     <article class="rounded-2xl border p-4 {{ $notification->read_at ? 'border-neutral-200 bg-white' : 'border-[#B8DCD8] bg-[#F0F8F8]' }}">
                         <div class="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                                <h3 class="text-sm font-semibold text-neutral-900">{{ $notice['title'] ?? 'Appointment Rejected' }}</h3>
-                                <p class="mt-1 text-sm text-neutral-700">{{ $notice['message'] ?? 'Your appointment was not approved.' }}</p>
+                                <h3 class="text-sm font-semibold text-neutral-900">{{ $notice['title'] ?? 'Appointment update' }}</h3>
+                                <p class="mt-1 text-sm text-neutral-700">{{ $notice['message'] ?? 'Your appointment has been updated.' }}</p>
                             </div>
                             @if (! $notification->read_at)
                                 <form method="POST" action="{{ route('profile.notifications.read', ['notification' => $notification->id]) }}">
@@ -30,7 +30,12 @@
                             <div><dt class="inline font-semibold">Patient: </dt><dd class="inline">{{ $notice['patient_name'] ?? $user->name }}</dd></div>
                             <div><dt class="inline font-semibold">Doctor: </dt><dd class="inline">{{ $notice['doctor_name'] ?? 'Doctor' }}</dd></div>
                             <div><dt class="inline font-semibold">Appointment: </dt><dd class="inline">{{ $notice['appointment_at'] ?? '' }}</dd></div>
-                            <div class="sm:col-span-2"><dt class="inline font-semibold">Rejection reason: </dt><dd class="inline">{{ $notice['rejection_reason'] ?? '' }}</dd></div>
+                            @if (! empty($notice['rejection_reason']))
+                                <div class="sm:col-span-2"><dt class="inline font-semibold">Rejection reason: </dt><dd class="inline">{{ $notice['rejection_reason'] }}</dd></div>
+                            @endif
+                            @if (! empty($notice['appointment_code']))
+                                <div><dt class="inline font-semibold">Reference: </dt><dd class="inline">{{ $notice['appointment_code'] }}</dd></div>
+                            @endif
                         </dl>
                     </article>
                 @endforeach

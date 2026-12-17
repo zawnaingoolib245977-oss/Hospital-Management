@@ -50,6 +50,7 @@ class AppointmentStatusService
         $targetStatus = $this->statusResolver->resolveStatus($targetStatusKey);
 
         $notifyRejection = false;
+        $notifyConfirmation = false;
         $result = $this->appointments->transaction(function () use (
             $appointmentId,
             $targetStatusKey,
@@ -57,6 +58,7 @@ class AppointmentStatusService
             $actor,
             $transitionReason,
             &$notifyRejection,
+            &$notifyConfirmation,
         ): AppointmentStatusTransitionResult {
             $appointment = $this->appointments->lockAppointmentForStatusTransition($appointmentId);
 
@@ -86,6 +88,7 @@ class AppointmentStatusService
             }
 
             $notifyRejection = $targetStatusKey === 'rejected' && $currentStatusKey === 'pending';
+            $notifyConfirmation = $targetStatusKey === 'confirmed' && $currentStatusKey === 'pending';
 
             $changedAt = now();
             $attributes = [
@@ -135,6 +138,15 @@ class AppointmentStatusService
                     $result->appointment,
                     (string) $transitionReason,
                 ));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        if ($result->transitioned && $notifyConfirmation && $result->appointment !== null) {
+            try {
+                $notifier = app(AppointmentConfirmationNotifier::class);
+                $notifier->afterCommit(fn () => $notifier->appointmentConfirmed($result->appointment));
             } catch (\Throwable $exception) {
                 report($exception);
             }

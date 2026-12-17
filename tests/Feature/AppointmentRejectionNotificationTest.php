@@ -13,7 +13,9 @@ use App\Models\Patient;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Notifications\AppointmentConfirmedNotification;
 use App\Notifications\AppointmentRejectedNotification;
+use App\Services\Appointment\AppointmentConfirmationNotifier;
 use App\Services\Appointment\AppointmentRejectionNotifier;
 use App\Services\Appointment\AppointmentStatusService;
 use App\Services\Appointment\GuestStaffReviewService;
@@ -121,6 +123,83 @@ class AppointmentRejectionNotificationTest extends TestCase
         $this->assertFalse($again->transitioned);
         $this->assertSame(1, $patientUser->notifications()->count());
         $this->assertCount(1, array_filter($this->sentNotifications, fn (NotificationSent $event) => $event->channel === 'mail'));
+    }
+
+    public function test_appointment_confirmation_emails_and_persists_profile_notification(): void
+    {
+        $patientUser = User::factory()->create(['email' => 'confirmed.patient@example.test']);
+        $patient = $this->makePatient('Confirmed Patient', 'confirmed.patient@example.test', $patientUser);
+        $appointment = $this->makeAppointment($patient, 'patient');
+
+        $result = app(AppointmentStatusService::class)->transition(
+            (int) $appointment->id,
+            'confirmed',
+            $this->reviewer,
+        );
+
+        $this->assertTrue($result->transitioned);
+        $this->assertSame('confirmed', $appointment->fresh()->statusOption->key);
+        $this->assertSame(1, $patientUser->notifications()->where('type', AppointmentConfirmedNotification::class)->count());
+
+        $mailEvents = array_values(array_filter(
+            $this->sentNotifications,
+            fn (NotificationSent $event) => $event->notification instanceof AppointmentConfirmedNotification
+                && $event->channel === 'mail',
+        ));
+        $this->assertCount(1, $mailEvents);
+        $this->assertSame('confirmed.patient@example.test', $mailEvents[0]->notifiable->routeNotificationFor('mail'));
+        $mail = $mailEvents[0]->notification->toMail($mailEvents[0]->notifiable);
+        $this->assertSame('Appointment Confirmed', $mail->subject);
+        $this->assertContains('Your appointment has been confirmed.', $mail->introLines);
+
+        $notification = $patientUser->notifications()
+            ->where('type', AppointmentConfirmedNotification::class)
+            ->firstOrFail();
+        $this->assertSame('Appointment Confirmed', $notification->data['title']);
+        $this->assertSame('Your appointment has been confirmed.', $notification->data['message']);
+
+        $role = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
+        $patientUser->assignRole($role);
+        $this->actingAs($patientUser)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Appointment Confirmed')
+            ->assertSee($appointment->appointment_code);
+
+        $this->actingAs($patientUser)
+            ->patch(route('profile.notifications.read', ['notification' => $notification->id]))
+            ->assertRedirect(route('profile.edit', ['tab' => 'overview']));
+        $this->assertNotNull($notification->fresh()->read_at);
+    }
+
+    public function test_guest_confirmation_emails_verified_guest_and_linked_account(): void
+    {
+        $patientUser = User::factory()->create(['email' => 'registered.patient@example.test']);
+        $patient = $this->makePatient('Guest Linked Patient', 'guest@example.test', $patientUser);
+        $appointment = $this->makeAppointment($patient, 'receptionist');
+        $appointment->forceFill([
+            'status_option_id' => $this->statuses['confirmed']->id,
+            'confirmed_at' => now(),
+        ])->save();
+        $pending = $this->makeGuestRequest('guest@example.test', true);
+
+        app(AppointmentConfirmationNotifier::class)->guestRequestConfirmed($appointment, $pending);
+
+        $mailEvents = array_values(array_filter(
+            $this->sentNotifications,
+            fn (NotificationSent $event) => $event->notification instanceof AppointmentConfirmedNotification
+                && $event->channel === 'mail',
+        ));
+        $this->assertCount(2, $mailEvents);
+        $recipients = array_map(
+            fn (NotificationSent $event) => $event->notifiable->routeNotificationFor('mail'),
+            $mailEvents,
+        );
+        $this->assertEqualsCanonicalizing(
+            ['guest@example.test', 'registered.patient@example.test'],
+            $recipients,
+        );
+        $this->assertSame(1, $patientUser->notifications()->where('type', AppointmentConfirmedNotification::class)->count());
     }
 
     public function test_receptionist_booking_notifies_linked_patient_account_and_sends_valid_email(): void

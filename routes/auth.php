@@ -36,7 +36,9 @@ Route::middleware('guest')->group(function () {
     Route::post('forgot-password', [PasswordResetLinkController::class, 'storeWeb'])->name('password.email');
 
     Route::get('reset-password/{token?}', [NewPasswordController::class, 'create'])->name('password.reset');
-    Route::post('reset-password', [NewPasswordController::class, 'storeWeb'])->name('password.store');
+    Route::post('reset-password', [NewPasswordController::class, 'storeWeb'])
+        ->middleware('recaptcha:password_reset')
+        ->name('password.store');
 
     // ðŸ”‘ Social Login
     Route::get('auth/google', [OAuthController::class, 'redirectToGoogle'])->name('google');
@@ -53,12 +55,12 @@ Route::middleware('guest')->group(function () {
     Route::post('register/verify-otp', [
         WebRegistrationOtpController::class,
         'verify',
-    ])->middleware('throttle:6,1')->name('register.otp.verify');
+    ])->middleware(['throttle:6,1', 'recaptcha:registration_otp_verify'])->name('register.otp.verify');
 
     Route::post('register/resend-otp', [
         WebRegistrationOtpController::class,
         'resend',
-    ])->middleware('throttle:3,1')->name('register.otp.resend');
+    ])->middleware(['throttle:3,1', 'recaptcha:registration_otp_resend'])->name('register.otp.resend');
 });
 
 /*
@@ -75,12 +77,13 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         ->middleware(['signed', 'throttle:6,1'])
         ->name('verification.verify');
     Route::post('email/verification-notification', [EmailVerificationNotificationController::class, 'store'])
-        ->middleware('throttle:6,1')
+        ->middleware(['throttle:6,1', 'recaptcha:email_verification_resend'])
         ->name('verification.send');
 
     // ðŸ”‘ Confirm password
     Route::get('confirm-password', [ConfirmablePasswordController::class, 'show'])->name('password.confirm');
-    Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
+    Route::post('confirm-password', [ConfirmablePasswordController::class, 'store'])
+        ->middleware('recaptcha:password_confirm');
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 
     // First-login temporary password change
@@ -98,7 +101,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 Route::middleware('guest')->group(function () {
     Route::get('auth/verify', [TwoFactorController::class, 'showVerifyForm'])->name('twofactor.verify');
     Route::post('auth/verify', [TwoFactorController::class, 'verifyCode'])
-        ->middleware('throttle:6,1')
+        ->middleware(['throttle:6,1', 'recaptcha:two_factor_verify'])
         ->name('twofactor.verify.post');
 });
 

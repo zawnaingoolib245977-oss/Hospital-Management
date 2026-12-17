@@ -27,7 +27,7 @@
 
             <label class="block">
                 <span class="text-[11px] uppercase tracking-wide text-neutral-500">Available date</span>
-                <input id="profileDate" name="appointment_date" type="date" class="mt-2 w-full rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-[#0e0e0e]">
+                <input id="profileDate" name="appointment_date" type="date" class="mt-2 w-full cursor-pointer rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-[#0e0e0e]">
             </label>
 
             <div class="block sm:col-span-2">
@@ -74,6 +74,7 @@
     let availableDates = [];
     let selectedStart = '';
     let selectedEnd = '';
+    let selectedSlotInput = null;
     let lookupSequence = 0;
 
     const formatTime = (value) => {
@@ -173,6 +174,7 @@
         slots.innerHTML = '';
         selectedStart = '';
         selectedEnd = '';
+        selectedSlotInput = null;
         start.value = '';
         end.value = '';
         if (!availableDates.includes(date.value)) {
@@ -197,7 +199,7 @@
         times.forEach((slot) => {
             const label = document.createElement('label');
             label.className = slot.available
-                ? 'cursor-pointer rounded-full border border-neutral-200 bg-white px-4 py-3 text-center text-xs text-neutral-700 transition hover:border-[#117D73] has-[:checked]:border-[#117D73] has-[:checked]:bg-[#117D73] has-[:checked]:text-white'
+                ? 'cursor-pointer rounded-full border border-neutral-200 bg-white px-4 py-3 text-center text-xs text-neutral-700 transition hover:border-neutral-200 has-[:checked]:border-[#0e0e0e] has-[:checked]:bg-[#0e0e0e] has-[:checked]:text-white'
                 : 'cursor-not-allowed rounded-full border border-neutral-200 bg-neutral-100 px-4 py-3 text-center text-xs text-neutral-400';
             const input = document.createElement('input');
             input.type = 'radio';
@@ -205,6 +207,19 @@
             input.value = slot.start + '|' + slot.end;
             input.className = 'sr-only';
             input.disabled = !slot.available;
+            input.addEventListener('click', (event) => {
+                if (selectedSlotInput !== input) return;
+
+                event.preventDefault();
+                selectedSlotInput = null;
+                selectedStart = '';
+                selectedEnd = '';
+                start.value = '';
+                end.value = '';
+                window.setTimeout(() => {
+                    input.checked = false;
+                }, 0);
+            });
             const text = document.createElement('span');
             const time = document.createElement('span');
             time.className = 'block';
@@ -219,8 +234,12 @@
     dept.addEventListener('change', loadDoctors);
     doctor.addEventListener('change', loadDates);
     date.addEventListener('change', loadSlots);
+    date.addEventListener('click', () => {
+        if (typeof date.showPicker === 'function') date.showPicker();
+    });
     slots.addEventListener('change', (event) => {
         if (event.target.name !== 'profile_time_slot') return;
+        selectedSlotInput = event.target;
         [selectedStart, selectedEnd] = event.target.value.split('|');
         start.value = selectedStart;
         end.value = selectedEnd;

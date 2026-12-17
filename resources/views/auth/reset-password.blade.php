@@ -4,8 +4,9 @@
         <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{{ __('Choose a new password') }}</h1>
         <p class="mt-2 text-sm leading-6 text-slate-500">Choose a strong password you have not used before.</p>
     </div>
-    <form method="POST" action="{{ route('password.store') }}">
+    <form method="POST" action="{{ route('password.store') }}" data-recaptcha-action="password_reset">
         @csrf
+        <input type="hidden" name="recaptcha_token" value="">
 
         <input type="hidden" name="token" value="{{ $request->route('token') }}">
 
@@ -26,6 +27,7 @@
             <x-text-input id="password_confirmation" class="mt-1 w-full" type="password" name="password_confirmation" required autocomplete="new-password" placeholder="Re-enter your password" />
             <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
         </div>
+        <x-input-error :messages="$errors->get('recaptcha_token')" class="mb-4" />
         <x-primary-button class="w-full">{{ __('Reset password') }}</x-primary-button>
     </form>
 </x-guest-layout>

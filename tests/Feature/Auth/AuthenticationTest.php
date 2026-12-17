@@ -19,7 +19,8 @@ class AuthenticationTest extends TestCase
     {
         $response = $this->get('/login');
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertSee('rel="icon" type="image/svg+xml" href="'.asset('favicon.svg').'?v=3"', false);
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void
@@ -50,7 +51,12 @@ class AuthenticationTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee(route('guest.appointments.create'), false);
+            ->assertSee(route('guest.appointments.create'), false)
+            ->assertSee('rel="icon" type="image/svg+xml" href="'.asset('favicon.svg').'?v=3"', false);
+
+        $this->get('/role-administrator/dashboard')
+            ->assertOk()
+            ->assertSee('rel="icon" type="image/svg+xml" href="'.asset('favicon.svg').'?v=3"', false);
     }
 
     public function test_patients_are_redirected_to_public_home_and_use_profile_booking(): void
@@ -79,7 +85,8 @@ class AuthenticationTest extends TestCase
     {
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee(route('guest.appointments.create'), false);
+            ->assertSee(route('guest.appointments.create'), false)
+            ->assertSee('rel="icon" type="image/svg+xml" href="'.asset('favicon.svg').'?v=3"', false);
     }
 
     public function test_two_factor_setup_generates_a_qr_code_with_the_configured_renderer(): void

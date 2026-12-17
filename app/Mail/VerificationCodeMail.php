@@ -28,6 +28,6 @@ class VerificationCodeMail extends Mailable
     public function build()
     {
         return $this->subject('Your Email Verification Code')
-                    ->view('emails.verification');
+                    ->markdown('emails.verification');
     }
 }

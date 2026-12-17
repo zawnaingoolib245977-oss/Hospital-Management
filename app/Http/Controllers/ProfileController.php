@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Http\Requests\PatientBookingRequest;
 use App\Models\User;
+use App\Notifications\AppointmentConfirmedNotification;
 use App\Notifications\AppointmentRejectedNotification;
 use App\Models\Address;
 use App\Models\Country;
@@ -112,7 +113,10 @@ class ProfileController extends Controller
                 : 0,
             'patientUpcomingAppointments' => $upcomingAppointments,
             'appointmentNotifications' => $user->notifications()
-                ->where('type', AppointmentRejectedNotification::class)
+                ->whereIn('type', [
+                    AppointmentRejectedNotification::class,
+                    AppointmentConfirmedNotification::class,
+                ])
                 ->latest()
                 ->limit(20)
                 ->get(),
@@ -123,7 +127,10 @@ class ProfileController extends Controller
     {
         $request->user()->notifications()
             ->whereKey($notification)
-            ->where('type', AppointmentRejectedNotification::class)
+            ->whereIn('type', [
+                AppointmentRejectedNotification::class,
+                AppointmentConfirmedNotification::class,
+            ])
             ->firstOrFail()
             ->markAsRead();
 

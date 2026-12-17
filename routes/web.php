@@ -613,31 +613,31 @@ Route::middleware('guest')->prefix('guest-appointments')->name('guest.appointmen
         ->name('options');
 
     Route::post('/pending', [GuestAppointmentController::class, 'storePending'])
-        ->middleware('throttle:6,1')
+        ->middleware(['throttle:6,1', 'recaptcha:guest_booking_pending'])
         ->name('pending.store');
 
     Route::post('/otp/send', [GuestAppointmentController::class, 'send'])
-        ->middleware('throttle:3,1')
+        ->middleware(['throttle:3,1', 'recaptcha:guest_otp_send'])
         ->name('otp.send');
 
     Route::post('/otp/resend', [GuestAppointmentController::class, 'resend'])
-        ->middleware('throttle:3,1')
+        ->middleware(['throttle:3,1', 'recaptcha:guest_otp_resend'])
         ->name('otp.resend');
 
     Route::post('/otp/verify', [GuestAppointmentController::class, 'verify'])
-        ->middleware('throttle:12,1')
+        ->middleware(['throttle:12,1', 'recaptcha:guest_otp_verify'])
         ->name('otp.verify');
 
     Route::post('/otp/invalidate', [GuestAppointmentController::class, 'invalidate'])
-        ->middleware('throttle:6,1')
+        ->middleware(['throttle:6,1', 'recaptcha:guest_otp_invalidate'])
         ->name('otp.invalidate');
 
     Route::post('/complete', [GuestAppointmentController::class, 'complete'])
-        ->middleware('throttle:12,1')
+        ->middleware(['throttle:12,1', 'recaptcha:guest_booking_complete'])
         ->name('complete');
 
     Route::post('/booking/submit', [GuestAppointmentController::class, 'submit'])
-        ->middleware('throttle:6,1')
+        ->middleware(['throttle:6,1', 'recaptcha:guest_booking_submit'])
         ->name('booking.submit');
 });
 

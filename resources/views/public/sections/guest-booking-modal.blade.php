@@ -14,9 +14,9 @@
     #bookingModal .bk-aside { background: radial-gradient(70% 50% at 0% 0%, rgba(120,170,175,.38), transparent 70%), radial-gradient(60% 50% at 100% 100%, rgba(205,160,160,.38), transparent 70%), #0e0e0e; }
     #bookingModal .slot { position: relative; display: inline-block; animation: bookingPop .4s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i) * 25ms); }
     #bookingModal .slot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-    #bookingModal .slot span { display: block; border: 1px solid #e1e1e1; border-radius: 9999px; padding: .65rem .95rem; font-size: 12px; background: #fff; transition: background .25s ease, color .25s ease, border-color .25s ease, transform .25s ease; }
-    #bookingModal .slot:hover input:not(:disabled) + span { border-color: #117D73; }
-    #bookingModal .slot input:checked + span { background: #117D73; color: #fff; border-color: #117D73; transform: scale(1.05); }
+    #bookingModal .slot > span { display: block; border: 1px solid #e1e1e1; border-radius: 9999px; padding: .65rem .95rem; font-size: 12px; background: #fff; transition: background .25s ease, color .25s ease, border-color .25s ease, transform .25s ease; }
+    #bookingModal .slot:hover input:not(:disabled) + span { border-color: #e1e1e1; }
+    #bookingModal .slot input:checked + span { background: #0e0e0e; color: #fff; border-color: #0e0e0e; transform: scale(1.05); }
     #bookingModal .slot input:disabled { cursor: not-allowed; }
     #bookingModal .slot input:disabled + span { color: #9ca3af; background: #f3f4f6; border-color: #e5e7eb; }
     #bookingModal .slot input:disabled + span .slot-time { text-decoration: none; }
@@ -81,7 +81,7 @@
                             </div>
 
                             <label class="fg block"><span class="lbl">Available date</span>
-                                <input id="bkDate" name="date" type="date" class="field mt-1.5" />
+                                <input id="bkDate" name="date" type="date" class="field mt-1.5 cursor-pointer" />
                                 <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
                             </label>
 
@@ -179,6 +179,7 @@
     const guestResult = document.getElementById('guestResult');
 
     let bkTime = '';
+    let selectedSlotInput = null;
     let bkLastFocus = null;
     let bkCloseTimer = null;
     let pendingId = null;
@@ -371,6 +372,7 @@
     async function renderSlots() {
         bkSlots.innerHTML = '';
         bkTime = '';
+        selectedSlotInput = null;
         bkStart.value = '';
         bkEnd.value = '';
         updateSummary();
@@ -429,6 +431,19 @@
                 input.name = 'time_slot';
                 input.value = slot.start + '|' + slot.end;
                 input.disabled = !slot.available;
+                input.addEventListener('click', (event) => {
+                    if (selectedSlotInput !== input) return;
+
+                    event.preventDefault();
+                    selectedSlotInput = null;
+                    bkTime = '';
+                    bkStart.value = '';
+                    bkEnd.value = '';
+                    updateSummary();
+                    window.setTimeout(() => {
+                        input.checked = false;
+                    }, 0);
+                });
                 const text = document.createElement('span');
                 const time = document.createElement('span');
                 time.className = 'slot-time';
@@ -503,8 +518,11 @@
         if (bkLastFocus) bkLastFocus.focus();
     }
 
-    async function postJson(url, payload) {
+    async function postJson(url, payload, action) {
         try {
+            const recaptchaToken = typeof window.zenvoraRecaptchaToken === 'function'
+                ? await window.zenvoraRecaptchaToken(action)
+                : null;
             const response = await fetch(url, {
                 method: 'POST',
                 headers: {
@@ -513,7 +531,7 @@
                     'X-CSRF-TOKEN': csrf,
                     'X-Requested-With': 'XMLHttpRequest',
                 },
-                body: JSON.stringify(payload),
+                body: JSON.stringify(recaptchaToken ? { ...payload, recaptcha_token: recaptchaToken } : payload),
             });
             let body = {};
             try {
@@ -523,7 +541,11 @@
             }
             return { ok: response.ok, status: response.status, body };
         } catch (error) {
-            return { ok: false, status: 0, body: { message: 'The request could not be completed. Please try again.' } };
+            return {
+                ok: false,
+                status: 0,
+                body: { message: error instanceof Error ? error.message : 'The request could not be completed. Please try again.' },
+            };
         }
     }
 
@@ -572,7 +594,7 @@
             pending_booking_id: pendingId,
             public_token: publicToken,
             otp: bkOtp.value.trim(),
-        });
+        }, 'guest_booking_complete');
 
         if (!result.ok) {
             setErr(bkOtp, messageFrom(result.body, 'The verification code could not be confirmed.'));
@@ -615,8 +637,12 @@
         setErr(bkDate, '');
         renderSlots();
     });
+    bkDate.addEventListener('click', () => {
+        if (typeof bkDate.showPicker === 'function') bkDate.showPicker();
+    });
     bkSlots.addEventListener('change', (event) => {
         if (event.target.name !== 'time_slot') return;
+        selectedSlotInput = event.target;
         bkTime = event.target.value;
         [bkStart.value, bkEnd.value] = bkTime.split('|');
         setErr(bkSlots, '');
@@ -649,7 +675,7 @@
             full_name: bkName.value.trim(),
             email: bkEmail.value.trim(),
             phone: bkPhone.value.trim() || null,
-        });
+        }, 'guest_booking_submit');
 
         if (!result.ok) {
             showResult(messageFrom(result.body, 'The pending booking could not be created.'));
@@ -671,7 +697,7 @@
         const result = await postJson(resendUrl, {
             pending_booking_id: pendingId,
             public_token: publicToken,
-        });
+        }, 'guest_otp_resend');
         showResult(messageFrom(result.body, 'The verification code could not be resent.'), result.ok ? 'success' : 'error');
     });
 })();

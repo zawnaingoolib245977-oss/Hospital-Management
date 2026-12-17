@@ -1,0 +1,21 @@
+id,medicine_code,medicine_name,generic_name,brand_name,category,dosage_form,strength,unit_of_measure,reorder_level,description,is_active,created_at,updated_at
+1,MED-0001,Paracetamol 500 mg,Paracetamol,Panadol,Analgesic,Tablet,500 mg,tablet,200,For pain and fever relief,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+2,MED-0002,Ibuprofen 200 mg,Ibuprofen,Brufen,NSAID,Tablet,200 mg,tablet,100,Non-steroidal anti-inflammatory medicine,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+3,MED-0003,Amoxicillin 500 mg,Amoxicillin,Amoxil,Antibiotic,Capsule,500 mg,capsule,100,Penicillin-class antibiotic,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+4,MED-0004,Azithromycin 250 mg,Azithromycin,Zithromax,Antibiotic,Tablet,250 mg,tablet,60,Macrolide antibiotic,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+5,MED-0005,Cetirizine 10 mg,Cetirizine,Zyrtec,Antihistamine,Tablet,10 mg,tablet,80,Antihistamine medicine,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+6,MED-0006,Loratadine 10 mg,Loratadine,Clarityn,Antihistamine,Tablet,10 mg,tablet,80,Non-drowsy antihistamine,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+7,MED-0007,Omeprazole 20 mg,Omeprazole,Losec,Gastrointestinal,Capsule,20 mg,capsule,100,Proton pump inhibitor,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+8,MED-0008,Pantoprazole 40 mg,Pantoprazole,Protonix,Gastrointestinal,Tablet,40 mg,tablet,80,Proton pump inhibitor,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+9,MED-0009,Metformin 500 mg,Metformin,Glucophage,Antidiabetic,Tablet,500 mg,tablet,150,Oral antidiabetic medicine,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+10,MED-0010,Amlodipine 5 mg,Amlodipine,Norvasc,Cardiovascular,Tablet,5 mg,tablet,100,Calcium channel blocker,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+11,MED-0011,Losartan 50 mg,Losartan,Cozaar,Cardiovascular,Tablet,50 mg,tablet,100,Angiotensin II receptor blocker,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+12,MED-0012,Atorvastatin 10 mg,Atorvastatin,Lipitor,Lipid-lowering,Tablet,10 mg,tablet,80,Statin medicine,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+13,MED-0013,Salbutamol 2 mg/5 mL,Salbutamol,Ventolin,Respiratory,Syrup,2 mg/5 mL,bottle,40,Bronchodilator syrup,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+14,MED-0014,Salbutamol 100 mcg,Salbutamol,Ventolin,Respiratory,Inhaler,100 mcg/actuation,inhaler,20,Metered-dose inhaler,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+15,MED-0015,Dextromethorphan 15 mg/5 mL,Dextromethorphan,Robitussin,Respiratory,Syrup,15 mg/5 mL,bottle,40,Cough suppressant syrup,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+16,MED-0016,ORS Sachet,Oral rehydration salts,Hydralyte,Electrolyte,Powder,Standard sachet,sachet,100,Oral rehydration salts powder,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+17,MED-0017,Vitamin C 500 mg,Ascorbic acid,Redoxon,Vitamin,Tablet,500 mg,tablet,100,Vitamin C supplement,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+18,MED-0018,Ferrous sulfate 200 mg,Ferrous sulfate,Feosol,Supplement,Tablet,200 mg,tablet,100,Iron supplement,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+19,MED-0019,Hydrocortisone 1% Cream,Hydrocortisone,Cortizone-10,Topical,Cream,1%,tube,30,Topical corticosteroid cream,1,2026-12-17 00:00:00,2026-12-17 00:00:00
+20,MED-0020,Povidone-Iodine 10%,Povidone-iodine,Betadine,Antiseptic,Solution,10%,bottle,30,Topical antiseptic solution,1,2026-12-17 00:00:00,2026-12-17 00:00:00

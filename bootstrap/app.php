@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'resolve.role.dashboard' => ResolveRoleDashboard::class,
             'share.active.role' => ShareActiveRole::class,
             'password.changed' => \App\Http\Middleware\EnsurePasswordChanged::class,
+            'recaptcha' => \App\Http\Middleware\VerifyRecaptcha::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
