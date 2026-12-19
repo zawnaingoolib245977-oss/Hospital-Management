@@ -103,6 +103,19 @@
                                     <input id="bkPhone" name="phone" type="tel" autocomplete="tel" placeholder="+1 555 000 0000" class="field mt-1.5" />
                                     <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
                                 </label>
+                                <label class="fg block"><span class="lbl">Date of birth</span>
+                                    <input id="bkDateOfBirth" name="date_of_birth" type="date" max="{{ now()->toDateString() }}" autocomplete="bday" class="field mt-1.5" required />
+                                    <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
+                                </label>
+                                <label class="fg block"><span class="lbl">Gender</span>
+                                    <select id="bkGender" name="gender_option_id" class="field mt-1.5" required>
+                                        <option value="">Select gender</option>
+                                        @foreach ($guestBookingGenders as $gender)
+                                            <option value="{{ $gender->id }}">{{ $gender->label ?: $gender->value }}</option>
+                                        @endforeach
+                                    </select>
+                                    <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
+                                </label>
                             </div>
 
                             <label class="fg block"><span class="lbl">Email (required for OTP)</span>
@@ -170,6 +183,8 @@
     const bkName = document.getElementById('bkName');
     const bkEmail = document.getElementById('bkEmail');
     const bkPhone = document.getElementById('bkPhone');
+    const bkDateOfBirth = document.getElementById('bkDateOfBirth');
+    const bkGender = document.getElementById('bkGender');
     const bkReason = document.getElementById('bkReason');
     const bkOtp = document.getElementById('bkOtp');
     const bookingOtp = document.getElementById('bookingOtp');
@@ -341,8 +356,8 @@
     }
 
     async function loadDates() {
+        const requestedDate = bkDate.value;
         availableDates = [];
-        bkDate.value = '';
         bkSlots.innerHTML = '';
         bkTime = '';
         bkStart.value = '';
@@ -363,8 +378,15 @@
         if (availableDates.length) {
             bkDate.min = availableDates[0];
             bkDate.max = availableDates[availableDates.length - 1];
-            showHint('Choose an available date to see time slots.');
+            const preferredDate = availableDates.includes(bkDate.value)
+                ? bkDate.value
+                : availableDates.includes(requestedDate)
+                    ? requestedDate
+                    : availableDates[0];
+            bkDate.value = preferredDate;
+            await renderSlots();
         } else {
+            bkDate.value = '';
             showHint('No dates are available for this doctor in the next 30 days.');
         }
     }
@@ -563,6 +585,8 @@
         chk(bkDate, !bkDate.value || !availableDates.includes(bkDate.value), 'Please choose an available date.');
         chk(bkSlots, !bkTime, 'Please choose a time slot.');
         chk(bkName, bkName.value.trim().length < 2, 'Please enter your full name.');
+        chk(bkDateOfBirth, !bkDateOfBirth.value, 'Please enter your date of birth.');
+        chk(bkGender, !bkGender.value, 'Please select your gender.');
         chk(bkEmail, email === '' || !/^\S+@\S+\.\S+$/.test(email), 'Please enter a valid email address.');
         chk(bkPhone, phone !== '' && phone.replace(/\D/g, '').length < 7, 'Please enter a valid phone number.');
         chk(bkReason, bkReason.value.trim().length < 3, 'Please tell us the reason for your visit.');
@@ -648,7 +672,7 @@
         setErr(bkSlots, '');
         updateSummary();
     });
-    [bkName, bkEmail, bkPhone, bkReason, bkOtp].forEach((field) => {
+    [bkName, bkEmail, bkPhone, bkDateOfBirth, bkGender, bkReason, bkOtp].forEach((field) => {
         field.addEventListener('input', () => {
             if (field.classList.contains('invalid')) setErr(field, '');
         });
@@ -673,6 +697,8 @@
             end_time: bkEnd.value,
             reason: bkReason.value.trim() || null,
             full_name: bkName.value.trim(),
+            date_of_birth: bkDateOfBirth.value,
+            gender_option_id: Number(bkGender.value),
             email: bkEmail.value.trim(),
             phone: bkPhone.value.trim() || null,
         }, 'guest_booking_submit');

@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Contracts\DoctorProfileInterface;
 use App\Models\Appointment;
+use App\Models\Role;
 use App\Models\User;
 
 class AppointmentPolicy
@@ -23,13 +24,7 @@ class AppointmentPolicy
             return false;
         }
 
-        $doctor = $this->doctorProfiles->findByUserId((int) $user->getKey());
-
-        if ($doctor === null) {
-            return true;
-        }
-
-        return (int) $appointment->doctor_profile_id === (int) $doctor->getKey();
+        return $this->isAssignedDoctor($user, $appointment);
     }
 
     public function create(User $user): bool
@@ -39,16 +34,34 @@ class AppointmentPolicy
 
     public function update(User $user, Appointment $appointment): bool
     {
-        return $user->can('appointments.update');
+        return $user->can('appointments.update')
+            && $this->isAssignedDoctor($user, $appointment);
     }
 
     public function cancel(User $user, Appointment $appointment): bool
     {
-        return $user->can('appointments.cancel');
+        return $user->can('appointments.cancel')
+            && $this->isAssignedDoctor($user, $appointment);
     }
 
     public function checkIn(User $user, Appointment $appointment): bool
     {
-        return $user->can('visits.create');
+        return $user->can('visits.create')
+            && $this->isAssignedDoctor($user, $appointment);
+    }
+
+    private function isAssignedDoctor(User $user, Appointment $appointment): bool
+    {
+        $activeRole = request()->attributes->get('activeRole');
+        $roleName = strtolower((string) ($activeRole instanceof Role ? $activeRole->name : current_role()));
+
+        if (! str_contains($roleName, 'doctor')) {
+            return true;
+        }
+
+        $doctor = $this->doctorProfiles->findByUserId((int) $user->getKey());
+
+        return $doctor !== null
+            && (int) $appointment->doctor_profile_id === (int) $doctor->getKey();
     }
 }

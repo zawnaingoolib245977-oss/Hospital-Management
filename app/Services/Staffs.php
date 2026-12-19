@@ -54,8 +54,8 @@ class Staffs extends Common
     {
         $staff = $this->staff->getModelInstance()->newQuery();
         $staffRoleNames = request()->routeIs('role.staff.edit')
-            ? ['Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist']
-            : ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist'];
+            ? ['Doctor', 'Receptionist', 'Accountant', 'Pharmacist']
+            : ['Receptionist', 'Accountant', 'Pharmacist'];
 
         return [
             'departments' => Department::query()->active()->orderBy('name')->get(['id', 'name']),
@@ -110,7 +110,7 @@ class Staffs extends Common
             $role = Role::query()
                 ->whereKey($data['role_id'] ?? null)
                 ->where('guard_name', 'web')
-                ->whereIn('name', ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist'])
+                ->whereIn('name', ['Receptionist', 'Accountant', 'Pharmacist'])
                 ->firstOrFail();
 
             $data['user_id'] = null;

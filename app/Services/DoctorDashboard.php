@@ -112,6 +112,7 @@ class DoctorDashboard extends Common
                 'completed' => 0,
                 'cancelled' => 0,
                 'no_show' => 0,
+                'expired' => 0,
             ],
             'upcomingAppointments' => collect(),
             'visitCounts' => [

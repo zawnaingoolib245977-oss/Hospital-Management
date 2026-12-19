@@ -16,7 +16,7 @@ class InvoiceListRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', 'string', Rule::exists('master_data_items', 'key')->where(fn ($query) => $query->whereIn('master_data_category_id', \App\Models\MasterDataCategory::query()->where('key', 'invoice-status')->select('id')))],
+            'status' => ['nullable', Rule::in(['paid', 'unpaid'])],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ];

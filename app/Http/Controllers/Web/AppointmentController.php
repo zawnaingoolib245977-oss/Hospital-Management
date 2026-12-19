@@ -81,11 +81,13 @@ class AppointmentController extends Controller
         }
 
         return redirect()
-            ->route('role.appointments.show', [
+            ->route('role.patient-visits.index', [
                 'roleSlug' => $roleSlug,
-                'id' => $appointment->getKey(),
+                'visit_date' => $result->visit?->visit_date?->toDateString(),
+                'doctor_profile_id' => $result->visit?->doctor_profile_id,
+                'status' => 'waiting',
             ])
-            ->with('success', 'Patient checked in successfully.');
+            ->with('success', 'Patient checked in successfully and added to the waiting queue.');
     }
 
     public function show($id): View
@@ -102,6 +104,21 @@ class AppointmentController extends Controller
 
     public function index(?AppointmentListRequest $request = null)
     {
+        if ($this->service->isDoctorScopedRequest()) {
+            $modelClass = $this->service->getModelInstance()::class;
+            $this->authorize('viewAny', $modelClass);
+
+            $appointments = $this->service->allByRole(current_role() ?? 'guest');
+            $extraData = $this->service->getIndexData();
+            $viewData = array_merge([
+                strtolower(class_basename($this->service)) => $this->formatModelData($appointments),
+            ], $extraData);
+
+            return $this->isApiRequest()
+                ? $this->apiResponse($viewData)
+                : view($this->getBladePath(), $viewData);
+        }
+
         return parent::index();
     }
 

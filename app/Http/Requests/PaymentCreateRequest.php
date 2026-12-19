@@ -17,8 +17,7 @@ class PaymentCreateRequest extends FormRequest
         return [
             'invoice_id' => ['required', 'integer', 'exists:invoices,id'],
             'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
-            'payment_method_option_id' => ['required', 'integer', Rule::exists('master_data_items', 'id')->where(fn ($query) => $query->whereIn('key', ['cash', 'card', 'mobile-wallet', 'bank-transfer'])->whereIn('master_data_category_id', \App\Models\MasterDataCategory::query()->where('key', 'payment-method')->select('id')))],
-            'transaction_reference' => ['nullable', 'string', 'max:150', 'unique:payments,transaction_reference'],
+            'payment_method_option_id' => ['required', 'integer', Rule::exists('master_data_items', 'id')->where(fn ($query) => $query->where('key', 'cash')->whereIn('master_data_category_id', \App\Models\MasterDataCategory::query()->where('key', 'payment-method')->select('id')))],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }

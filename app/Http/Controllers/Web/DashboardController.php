@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DoctorDashboard;
+use App\Services\AccountantDashboard;
 use App\Services\PatientQueues;
 use App\Services\ReceptionistDashboard;
 use App\Support\AdminDashboardAccess;
@@ -22,6 +23,7 @@ class DashboardController
         private readonly DoctorDashboard $doctorDashboard,
         private readonly ReceptionistDashboard $receptionistDashboard,
         private readonly PatientQueues $patientQueues,
+        private readonly AccountantDashboard $accountantDashboard,
         private readonly GuestAppointmentInterface $guestAppointments,
     ) {
     }
@@ -46,8 +48,9 @@ class DashboardController
             return $this->renderReceptionistDashboard($user, $activeRole);
         }
 
-        if ($this->isNurseRole($activeRole)) {
-            return $this->renderNurseDashboard($user, $activeRole);
+
+        if ($this->isAccountantRole($activeRole)) {
+            return $this->renderAccountantDashboard($user, $activeRole);
         }
 
         $isSuperAdmin = AdminDashboardAccess::isSuperAdmin($user);
@@ -411,26 +414,26 @@ class DashboardController
             && Str::lower((string) $activeRole->name) === 'receptionist';
     }
 
-    private function isNurseRole(mixed $activeRole): bool
+    private function isAccountantRole(mixed $activeRole): bool
     {
         return $activeRole instanceof Role
-            && Str::lower((string) $activeRole->name) === 'nurse';
+            && Str::lower((string) $activeRole->name) === 'accountant';
     }
 
-    private function renderNurseDashboard(User $user, Role $activeRole): View
+    private function renderAccountantDashboard(User $user, Role $activeRole): View
     {
-        $queueData = $this->patientQueues->getIndexData($user);
-        $todayDate = $queueData['todayDate'];
-        $todayQueue = $this->patientQueues->getPaginatedQueue(
-            ['visit_date' => $todayDate],
-            $user,
-        );
+        $canViewInvoices = $user->can('invoices.view');
+        $canViewPayments = $user->can('payments.view');
+        abort_unless($canViewInvoices || $canViewPayments, 403);
 
-        return view('dashboard.nurse', [
+        return view('dashboard.accountant', [
             'activeRole' => $activeRole,
-            'todayDate' => $todayDate,
-            'todayQueue' => $todayQueue,
-            'queueSummary' => $queueData['queueSummary'],
+            'canViewInvoices' => $canViewInvoices,
+            'canViewPayments' => $canViewPayments,
+            ...$this->accountantDashboard->getDashboardData(
+                $canViewInvoices,
+                $canViewPayments,
+            ),
         ]);
     }
 

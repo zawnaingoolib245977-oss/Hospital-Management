@@ -111,37 +111,50 @@
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="text-sm font-medium text-slate-500 hover:text-[#07345F]">← Doctor Management</a>
-                <h2 class="mt-2 text-lg font-bold text-slate-900">Doctor Schedule History</h2>
+                <h2 class="text-lg font-bold text-slate-900">Doctor Schedule History</h2>
                 <p class="mt-1 text-sm text-slate-600">Schedule, blocked time, and leave changes across all Doctors.</p>
             </div>
-            <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Doctor Management</a>
+            @php
+                $scheduleDoctorId = $filters['doctor_profile_id'] ?: $filters['doctor'] ?: ($doctors[0]['id'] ?? null);
+            @endphp
+            @if ($scheduleDoctorId)
+                <a href="{{ route('role.doctors.schedules.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $scheduleDoctorId]) }}" class="btn-secondary">
+                    <x-icon name="arrow-left" class="h-4 w-4" />
+                    Back to Schedule
+                </a>
+            @else
+                <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
+                    <x-icon name="arrow-left" class="h-4 w-4" />
+                    Back to Doctors
+                </a>
+            @endif
         </div>
     </div>
 
-    <form method="GET" action="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <select name="doctor_profile_id" class="input-control" aria-label="Filter by doctor">
+    <form method="GET" action="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto p-4">
+        @if (! empty($filters['doctor']))
+            <input type="hidden" name="doctor" value="{{ $filters['doctor'] }}">
+        @endif
+        <select name="doctor_profile_id" class="input-control h-10 min-w-[10rem] flex-1" aria-label="Filter by doctor">
             <option value="">All Doctors</option>
             @foreach ($doctors as $doctor)
                 <option value="{{ $doctor['id'] }}" @selected((string) $filters['doctor_profile_id'] === (string) $doctor['id'])>{{ $doctor['name'] }}</option>
             @endforeach
         </select>
-        <select name="record_type" class="input-control" aria-label="Filter by record type">
+        <select name="record_type" class="input-control h-10 min-w-[10rem] flex-1" aria-label="Filter by record type">
             <option value="">All record types</option>
             @foreach (['schedule' => 'Schedule', 'schedule_override' => 'Date-Specific Schedule', 'break' => 'Break', 'unavailability' => 'Unavailability'] as $key => $label)
                 <option value="{{ $key }}" @selected($filters['record_type'] === $key)>{{ $label }}</option>
             @endforeach
         </select>
-        <select name="action" class="input-control" aria-label="Filter by action">
+        <select name="action" class="input-control h-10 min-w-[8rem] flex-1" aria-label="Filter by action">
             <option value="">All actions</option>
             @foreach (['created' => 'Created', 'updated' => 'Updated', 'deleted' => 'Deleted'] as $key => $label)
                 <option value="{{ $key }}" @selected($filters['action'] === $key)>{{ $label }}</option>
             @endforeach
         </select>
-        <div class="flex gap-2">
-            <button type="submit" class="btn-primary">Filter</button>
-            <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Clear</a>
-        </div>
+        <button type="submit" class="btn-primary h-10 shrink-0 whitespace-nowrap px-4">Filter</button>
+        <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary h-10 shrink-0 whitespace-nowrap px-4">Clear</a>
     </form>
 
     <section class="surface-card overflow-hidden">

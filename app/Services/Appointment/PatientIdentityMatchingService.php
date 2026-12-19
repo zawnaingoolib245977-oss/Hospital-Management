@@ -77,6 +77,14 @@ class PatientIdentityMatchingService extends Common
             $candidateIds = $candidates->modelKeys();
 
             if ($candidates->isEmpty()) {
+                $demographics = $pending->submittedDemographics();
+
+                // Older pending requests have no submitted demographics. Keep
+                // them for staff review rather than creating an incomplete Patient.
+                if (! isset($demographics['date_of_birth'], $demographics['gender_option_id'])) {
+                    return $this->storeManualReview($pending, []);
+                }
+
                 if (
                     $pending->matched_patient_id !== null
                     && $pending->match_status === GuestAppointmentPendingBooking::MATCH_STATUS_VERIFIED
@@ -86,6 +94,8 @@ class PatientIdentityMatchingService extends Common
 
                 $patient = $this->matching->createGuestPatient([
                     'full_name' => $pending->submitted_full_name,
+                    'date_of_birth' => $demographics['date_of_birth'],
+                    'gender_option_id' => $demographics['gender_option_id'],
                     'phone' => $this->decryptContact($pending->submitted_phone_encrypted),
                     'email' => $email,
                 ]);

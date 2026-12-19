@@ -42,6 +42,7 @@ final class AdminDashboardAccess
     {
         return $user->roles()
             ->where('guard_name', 'web')
+            ->whereRaw('LOWER(roles.name) <> ?', ['nurse'])
             ->orderBy('name')
             ->get(['roles.id', 'roles.name', 'roles.guard_name']);
     }

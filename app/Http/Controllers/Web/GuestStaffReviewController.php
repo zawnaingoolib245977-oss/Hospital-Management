@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\GuestStaffConfirmRequest;
 use App\Http\Requests\GuestStaffRejectRequest;
 use App\Models\GuestAppointmentPendingBooking;
+use App\Models\MasterDataItem;
 use App\Services\Appointment\GuestStaffReviewService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,11 @@ class GuestStaffReviewController extends Controller
             'submittedPhone' => $detail['submitted_phone'],
             'submittedEmail' => $detail['submitted_email'],
             'identityCandidates' => $detail['identity_candidates'],
+            'genderOptions' => MasterDataItem::query()
+                ->whereHas('category', fn ($query) => $query->where('key', 'gender'))
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->get(),
         ]);
     }
 

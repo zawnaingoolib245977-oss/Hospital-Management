@@ -5,6 +5,19 @@
             <p class="mt-2 text-sm leading-6 text-slate-500">A patient record is not linked to this account. Please contact the hospital for assistance.</p>
         </section>
     @else
+        @php
+            $patientMedicalSection = request()->query('section', 'medical-history');
+            $patientMedicalSection = in_array($patientMedicalSection, ['medical-history', 'prescriptions', 'appointments'], true)
+                ? $patientMedicalSection
+                : 'medical-history';
+        @endphp
+        <div class="flex justify-end">
+            <a href="{{ route('profile.edit', ['tab' => 'profile']) }}" class="btn-secondary inline-flex items-center gap-2">
+                <x-icon name="arrow-left" class="h-4 w-4" />
+                Back to Profile
+            </a>
+        </div>
+        @if ($patientMedicalSection === 'medical-history')
         <section class="surface-card overflow-hidden rounded-3xl">
             <div class="border-b border-neutral-100 px-5 py-5 sm:px-7">
                 <p class="text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-500">Electronic Medical Record</p>
@@ -37,8 +50,37 @@
                 <p class="px-5 py-7 text-sm text-neutral-500 sm:px-7">No personal medical information has been added to your record yet.</p>
             @endif
         </section>
+        @endif
 
-        <section class="surface-card rounded-3xl p-5 sm:p-7">
+        @if ($patientMedicalSection === 'appointments')
+        <section id="patient-appointment-history" class="surface-card rounded-3xl p-5 sm:p-7">
+            <div class="mb-5">
+                <p class="text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-500">Visits</p>
+                <h2 class="mt-1 text-lg font-semibold text-slate-900">Appointment History</h2>
+            </div>
+            <div class="space-y-3">
+                @forelse ($patientAppointmentHistory as $appointment)
+                    @php
+                        $appointmentDoctor = $appointment->doctorProfile?->staff?->user?->name
+                            ?: ($appointment->doctorProfile?->staff?->full_name ?: 'Doctor not recorded');
+                    @endphp
+                    <article class="rounded-2xl border border-neutral-200 p-4 sm:flex sm:items-center sm:justify-between sm:gap-5">
+                        <div>
+                            <h3 class="font-mono text-sm font-semibold text-slate-900">{{ $appointment->appointment_code }}</h3>
+                            <p class="mt-1 text-sm text-slate-600">{{ $appointment->appointment_date?->format('M d, Y') ?: 'Date not recorded' }} · {{ \Illuminate\Support\Carbon::parse($appointment->start_time)->format('g:i A') }}</p>
+                            <p class="mt-1 text-xs text-slate-500">{{ $appointmentDoctor }}</p>
+                        </div>
+                        <span class="mt-3 inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 sm:mt-0">{{ $appointment->statusOption?->label ?: $appointment->statusOption?->value ?: 'Status not recorded' }}</span>
+                    </article>
+                @empty
+                    <p class="rounded-2xl border border-dashed border-neutral-200 px-4 py-6 text-center text-sm text-neutral-500">No appointments are available.</p>
+                @endforelse
+            </div>
+        </section>
+        @endif
+
+        @if ($patientMedicalSection === 'medical-history')
+        <section id="patient-medical-history" class="surface-card rounded-3xl p-5 sm:p-7">
             <div class="mb-5">
                 <p class="text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-500">Clinical record</p>
                 <h2 class="mt-1 text-lg font-semibold text-slate-900">Diagnosis History</h2>
@@ -132,8 +174,10 @@
                 @endunless
             </div>
         </section>
+        @endif
 
-        <section class="surface-card rounded-3xl p-5 sm:p-7">
+        @if ($patientMedicalSection === 'prescriptions')
+        <section id="patient-prescription-history" class="surface-card rounded-3xl p-5 sm:p-7">
             <div class="mb-5">
                 <p class="text-[11px] font-medium uppercase tracking-[0.18em] text-neutral-500">Medication</p>
                 <h2 class="mt-1 text-lg font-semibold text-slate-900">Prescription History</h2>
@@ -164,5 +208,6 @@
                 @endunless
             </div>
         </section>
+        @endif
     @endif
 </div>

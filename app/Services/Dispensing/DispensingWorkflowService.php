@@ -55,7 +55,7 @@ class DispensingWorkflowService
         $completedStatus = $this->dispensingStatusResolver->resolveCompleted();
         $notes = $this->normalizedNotes($notes);
 
-        return $this->dispensings->transaction(function () use (
+        $result = $this->dispensings->transaction(function () use (
             $prescription,
             $dispenser,
             $notes,
@@ -218,6 +218,16 @@ class DispensingWorkflowService
                 $this->dispensings->findDetails((int) $dispensing->getKey()) ?? $dispensing
             );
         });
+
+        if ($result->successful && $result->dispensing !== null) {
+            try {
+                app(\App\Services\PharmacistNotifications::class)->dispensingCompleted($result->dispensing, $dispenser);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
     }
 
     private function generateDispensingCode(): string

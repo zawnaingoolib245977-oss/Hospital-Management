@@ -7,10 +7,17 @@
 @php
     $consultation = $prescription->consultation;
     $visit = $consultation?->patientVisit;
-    $patient = $visit?->patient;
+    $patient = $prescription->patient ?: $visit?->patient;
     $doctor = $prescription->doctorProfile;
+    $recordedBy = $prescription->creator;
+    $originalImage = $prescription->media()->first();
     $statusKey = $prescription->statusOption?->key;
     $statusLabel = $prescription->statusOption?->label ?: ucfirst(str_replace('-', ' ', (string) $statusKey));
+    $canDispense = auth()->user()?->hasRole('Pharmacist')
+        && auth()->user()?->can('prescriptions.dispense')
+        && $statusKey === 'pending'
+        && $prescription->items->isNotEmpty()
+        && ! $prescription->dispensing()->exists();
     $statusClasses = match ($statusKey) {
         'active' => 'bg-emerald-50 text-emerald-700',
         'inactive', 'archived' => 'bg-slate-100 text-slate-700',
@@ -25,18 +32,31 @@
 
 <div class="space-y-6">
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <a href="{{ route('role.prescriptions.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#117D73]">← Back to prescriptions</a>
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Prescription</p>
                 <h1 class="mt-1 font-mono text-lg font-bold text-slate-900">{{ $prescription->prescription_code }}</h1>
                 <p class="mt-1 text-sm text-slate-600">{{ $patient?->full_name ?: 'Unknown Patient' }}</p>
             </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ route('role.prescriptions.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Back to prescriptions</a>
             <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ $statusClasses }}">
                 {{ $statusLabel ?: '—' }}
             </span>
+            </div>
         </div>
     </div>
+
+    @if ($canDispense)
+        <form method="POST" action="{{ route('role.dispensings.store', ['roleSlug' => request()->route('roleSlug'), 'prescription' => $prescription->id]) }}" class="surface-card flex flex-wrap items-end justify-between gap-4 p-5">
+            @csrf
+            <div class="min-w-56 flex-1">
+                <label for="dispensing-notes" class="text-sm font-semibold text-slate-800">Dispensing notes <span class="font-normal text-slate-500">(optional)</span></label>
+                <textarea id="dispensing-notes" name="notes" rows="2" maxlength="5000" class="input-control mt-2" placeholder="Add any notes for this dispensing">{{ old('notes') }}</textarea>
+            </div>
+            <button type="submit" class="btn-primary inline-flex items-center justify-center">Dispense Prescription</button>
+        </form>
+    @endif
 
     <div class="grid gap-6 lg:grid-cols-3">
         <section class="surface-card p-6 lg:col-span-1">
@@ -64,6 +84,12 @@
                     <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Created By</dt>
                     <dd class="mt-1 text-sm text-slate-600">{{ $prescription->creator?->name ?: '—' }}</dd>
                 </div>
+                @if ($recordedBy?->hasRole('Pharmacist'))
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Handwritten Prescription Recorded By</dt>
+                        <dd class="mt-1 text-sm text-slate-600">{{ $recordedBy->name }}</dd>
+                    </div>
+                @endif
             </dl>
 
             @if ($consultation)
@@ -125,6 +151,15 @@
         <section class="surface-card p-6">
             <h2 class="text-base font-bold text-slate-900">Prescription Notes</h2>
             <p class="mt-3 whitespace-pre-line text-sm text-slate-700">{{ $prescription->notes }}</p>
+        </section>
+    @endif
+
+    @if ($originalImage)
+        <section class="surface-card p-6">
+            <h2 class="text-base font-bold text-slate-900">Original Handwritten Prescription</h2>
+            <a href="{{ route('role.prescriptions.original-image', ['roleSlug' => request()->route('roleSlug'), 'prescription' => $prescription->id]) }}" target="_blank" rel="noopener" class="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-[#117D73] hover:underline">
+                View original image: {{ $originalImage->original_filename ?: 'prescription image' }}
+            </a>
         </section>
     @endif
 </div>

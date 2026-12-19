@@ -19,6 +19,7 @@ class AppointmentStatusResolver
         'cancelled',
         'completed',
         'no_show',
+        'expired',
     ];
 
     public function resolveStatus(string $key): MasterDataItem

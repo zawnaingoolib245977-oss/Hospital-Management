@@ -7,13 +7,7 @@
     {{-- Page Header --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('role.departments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
-               class="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-                <x-icon name="arrow-left" class="h-4 w-4" />
-                Back to Departments
-            </a>
-
-            <h1 class="mt-4 text-xl font-bold tracking-tight text-slate-900">
+            <h1 class="text-xl font-bold tracking-tight text-slate-900">
                 Department Details
             </h1>
             <p class="mt-1 text-sm text-slate-500">
@@ -21,13 +15,11 @@
             </p>
         </div>
 
-        @can('departments.manage')
-            <a href="{{ route('role.departments.edit', ['roleSlug' => request()->route('roleSlug'), 'department' => $department->id]) }}"
-               class="btn-primary inline-flex items-center gap-2">
-                <x-icon name="pencil" class="h-4 w-4" />
-                Edit Department
-            </a>
-        @endcan
+        <a href="{{ route('role.departments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
+           class="btn-secondary inline-flex items-center gap-2">
+            <x-icon name="arrow-left" class="h-4 w-4" />
+            Back to Departments
+        </a>
     </div>
 
     {{-- Department Information --}}

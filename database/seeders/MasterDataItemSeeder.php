@@ -49,10 +49,6 @@ class MasterDataItemSeeder extends Seeder
 
             'payment-method' => [
                 ['key' => 'cash', 'value' => 'Cash', 'label' => 'Cash'],
-                ['key' => 'card', 'value' => 'Credit / Debit Card', 'label' => 'Card'],
-                ['key' => 'bank-transfer', 'value' => 'Bank Transfer', 'label' => 'Bank Transfer'],
-                ['key' => 'mobile-wallet', 'value' => 'Mobile Wallet', 'label' => 'Mobile Wallet'],
-                ['key' => 'online-payment', 'value' => 'Online Payment', 'label' => 'Online Payment'],
             ],
 
             'shipping-status' => [
@@ -103,6 +99,7 @@ class MasterDataItemSeeder extends Seeder
                 ['key' => 'cancelled', 'value' => 'Cancelled', 'label' => 'Cancelled'],
                 ['key' => 'completed', 'value' => 'Completed', 'label' => 'Completed'],
                 ['key' => 'no_show', 'value' => 'No Show', 'label' => 'No Show'],
+                ['key' => 'expired', 'value' => 'Expired', 'label' => 'Expired'],
             ],
 
             'visit-status' => [

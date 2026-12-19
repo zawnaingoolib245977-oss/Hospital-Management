@@ -75,7 +75,7 @@ class DoctorProfileController extends Controller
         return $this->doctorProfiles->findById($doctorId);
     }
 
-    public function deactivate(string $roleSlug, $doctor): RedirectResponse
+    public function deactivate(string $roleSlug, DoctorProfile $doctor): RedirectResponse
     {
         $this->authorize('update', $doctor);
 
@@ -86,7 +86,7 @@ class DoctorProfileController extends Controller
             ->with('success', 'Doctor deactivated.');
     }
 
-    public function reactivate(string $roleSlug, $doctor): RedirectResponse
+    public function reactivate(string $roleSlug, DoctorProfile $doctor): RedirectResponse
     {
         $this->authorize('update', $doctor);
 

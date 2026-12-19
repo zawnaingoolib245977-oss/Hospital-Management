@@ -92,11 +92,10 @@ class DepartmentController extends Controller
 
     public function update(Request $request, $roleSlug = null, $department = null): RedirectResponse
     {
+        $department = request()->route('department');
         $department = $department instanceof Department
             ? $department
-            : request()->route('department');
-
-        abort_unless($department instanceof Department, 404);
+            : Department::findOrFail((int) $department);
 
         $this->authorize('update', $department);
 

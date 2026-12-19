@@ -133,10 +133,12 @@ class AppointmentVisitDetailTest extends TestCase
             'name' => self::DOCTOR_ROLE_NAME,
             'guard_name' => 'web',
         ]);
-        $doctorRole->givePermissionTo(Permission::firstOrCreate([
-            'name' => 'appointments.view',
-            'guard_name' => 'web',
-        ]));
+        foreach (['appointments.view', 'appointments.update', 'appointments.cancel', 'visits.create'] as $permissionName) {
+            $doctorRole->givePermissionTo(Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]));
+        }
 
         $this->doctorUser->assignRole($doctorRole);
         $this->otherDoctorUser->assignRole($doctorRole);
@@ -228,6 +230,54 @@ class AppointmentVisitDetailTest extends TestCase
                 'id' => $appointment->id,
             ]))
             ->assertForbidden();
+    }
+
+    public function test_each_doctor_appointment_list_is_scoped_to_the_linked_doctor_profile(): void
+    {
+        $doctorAAppointment = $this->makeAppointment($this->doctor);
+        $doctorBAppointment = $this->makeAppointment($this->otherDoctor);
+
+        $this->actingAs($this->doctorUser)
+            ->get(route('role.appointments.index', ['roleSlug' => self::DOCTOR_SLUG]))
+            ->assertOk()
+            ->assertSeeText($doctorAAppointment->appointment_code)
+            ->assertDontSeeText($doctorBAppointment->appointment_code)
+            ->assertViewHas('appointments', fn ($appointments): bool => $appointments->getCollection()->modelKeys() === [$doctorAAppointment->id])
+            ->assertViewHas('appointmentSummaryCounts', fn (array $counts): bool => $counts['total_matching'] === 1);
+
+        $this->actingAs($this->otherDoctorUser)
+            ->get(route('role.appointments.index', ['roleSlug' => self::DOCTOR_SLUG]))
+            ->assertOk()
+            ->assertSeeText($doctorBAppointment->appointment_code)
+            ->assertDontSeeText($doctorAAppointment->appointment_code)
+            ->assertViewHas('appointments', fn ($appointments): bool => $appointments->getCollection()->modelKeys() === [$doctorBAppointment->id]);
+    }
+
+    public function test_doctor_cannot_change_another_doctors_appointment(): void
+    {
+        $appointment = $this->makeAppointment($this->otherDoctor);
+
+        $this->actingAs($this->doctorUser)
+            ->patch(route('role.appointments.confirm', [
+                'roleSlug' => self::DOCTOR_SLUG,
+                'appointment' => $appointment->id,
+            ]))
+            ->assertForbidden();
+
+        $this->patch(route('role.appointments.cancel', [
+            'roleSlug' => self::DOCTOR_SLUG,
+            'appointment' => $appointment->id,
+        ]), ['cancellation_reason' => 'Patient requested cancellation.'])
+            ->assertForbidden();
+
+        $this->patch(route('role.appointments.check-in', [
+            'roleSlug' => self::DOCTOR_SLUG,
+            'appointment' => $appointment->id,
+        ]))
+            ->assertForbidden();
+
+        $this->assertSame('confirmed', $appointment->fresh()->statusOption->key);
+        $this->assertDatabaseCount('patient_visits', 0);
     }
 
     public function test_other_authorized_roles_retain_existing_access(): void

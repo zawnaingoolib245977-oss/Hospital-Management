@@ -11,6 +11,7 @@ use App\Services\Dispensing\DispensingWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DispensingController extends Controller
 {
@@ -45,6 +46,29 @@ class DispensingController extends Controller
                 'total' => $dispensings->total(),
             ],
         ]);
+    }
+
+    public function history(string $roleSlug): View
+    {
+        $this->authorize('viewAny', Dispensing::class);
+
+        $dispensings = $this->dispensings->query()
+            ->with([
+                'prescription.consultation.patientVisit.patient',
+                'prescription.doctorProfile.staff.user',
+                'prescription.items.medicine',
+                'statusOption',
+                'dispenser',
+                'items.prescriptionItem.medicine',
+                'items.medicine',
+                'items.medicineBatch',
+            ])
+            ->orderByDesc('dispensed_at')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('dispensings.history', compact('dispensings'));
     }
 
     public function store(
@@ -89,9 +113,9 @@ class DispensingController extends Controller
         }
 
         return redirect()
-            ->route('role.dispensings.show', [
+            ->route('role.prescriptions.show', [
                 'roleSlug' => $roleSlug ?? $request->route('roleSlug'),
-                'dispensing' => $result->dispensing->getKey(),
+                'prescription' => $prescription->getKey(),
             ])
             ->with('success', 'Prescription dispensed successfully.');
     }

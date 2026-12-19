@@ -25,9 +25,9 @@
 <body class="min-h-screen bg-white font-sans text-[#0e0e0e] antialiased">
 
     <div
-        x-data="{ sidebarOpen: false, sidebarCollapsed: false, userMenuOpen: false }"
+        x-data="{ sidebarOpen: false, sidebarCollapsed: false, userMenuOpen: false, notificationMenuOpen: false }"
         x-init="sidebarCollapsed = localStorage.getItem('sidebar-collapsed') === 'true'"
-        @keydown.escape.window="sidebarOpen = false; userMenuOpen = false"
+        @keydown.escape.window="sidebarOpen = false; userMenuOpen = false; notificationMenuOpen = false"
         class="min-h-screen"
     >
         <a href="#main-content" class="sr-only z-50 rounded-full bg-white px-3 py-2 text-sm font-medium text-[#0e0e0e] focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:ring-2 focus:ring-[#0e0e0e]">
@@ -81,6 +81,8 @@
                         <x-icon name="sun" class="h-5 w-5" x-show="dark" />
                         <x-icon name="moon" class="h-5 w-5" x-show="!dark" />
                     </button> -->
+
+                    @include('components.notification-menu')
 
                     <!-- Profile Menu -->
                     <div class="relative">

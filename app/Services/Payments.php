@@ -34,10 +34,10 @@ class Payments extends Common
         return $this->payments->paymentMethods();
     }
 
-    public function createForInvoice(int $invoiceId, int $methodId, float $amount, ?string $reference, ?string $notes, User $actor): Payment
+    public function createForInvoice(int $invoiceId, int $methodId, float $amount, ?string $notes, User $actor): Payment
     {
         try {
-            return $this->payments->transaction(function () use ($invoiceId, $methodId, $amount, $reference, $notes, $actor): Payment {
+            $payment = $this->payments->transaction(function () use ($invoiceId, $methodId, $amount, $notes, $actor): Payment {
                 $invoice = $this->payments->lockInvoice($invoiceId);
                 if (! $invoice) {
                     throw ValidationException::withMessages(['invoice_id' => 'The invoice could not be found.']);
@@ -53,94 +53,56 @@ class Payments extends Common
                     throw ValidationException::withMessages(['invoice_id' => 'A successful payment is already recorded for this invoice.']);
                 }
                 if ($this->payments->hasPendingPayment($invoiceId)) {
-                    throw ValidationException::withMessages(['invoice_id' => 'This invoice already has a bank transfer awaiting verification.']);
+                    throw ValidationException::withMessages(['invoice_id' => 'This invoice has a legacy pending payment and requires review.']);
                 }
                 $amountCents = (int) round($amount * 100);
                 $dueCents = (int) round((float) $invoice->due_amount * 100);
                 if ($amountCents <= 0 || $amountCents !== $dueCents) {
                     throw ValidationException::withMessages(['amount' => 'Payment must equal the full outstanding invoice balance.']);
                 }
-                if ($method->key === 'bank-transfer' && blank($reference)) {
-                    throw ValidationException::withMessages(['transaction_reference' => 'A bank transfer reference is required.']);
+                if ($method->key !== 'cash') {
+                    throw ValidationException::withMessages(['payment_method_option_id' => 'Only cash payments are supported.']);
                 }
-                if ($reference && $this->payments->transactionReferenceExists($reference)) {
-                    throw ValidationException::withMessages(['transaction_reference' => 'This transaction reference has already been recorded.']);
-                }
-
-                $pending = $method->key === 'bank-transfer';
                 $payment = $this->payments->createPayment([
                     'payment_code' => $this->newPaymentCode(),
                     'invoice_id' => $invoice->getKey(),
-                    'successful_invoice_id' => $pending ? null : $invoice->getKey(),
-                    'pending_invoice_id' => $pending ? $invoice->getKey() : null,
+                    'successful_invoice_id' => $invoice->getKey(),
+                    'pending_invoice_id' => null,
                     'paid_at' => now(),
                     'amount' => $amountCents / 100,
                     'payment_method_option_id' => $method->getKey(),
-                    'transaction_reference' => $reference,
+                    'transaction_reference' => null,
                     'received_by' => $actor->getKey(),
-                    'status_option_id' => $this->paymentStatuses->resolve($pending ? 'pending' : 'paid')->getKey(),
-                    'verified_by' => $pending ? null : $actor->getKey(),
-                    'verified_at' => $pending ? null : now(),
-                    'verification_notes' => $pending ? null : 'Confirmed at payment entry.',
+                    'status_option_id' => $this->paymentStatuses->resolve('paid')->getKey(),
+                    'verified_by' => null,
+                    'verified_at' => null,
+                    'verification_notes' => null,
                     'notes' => $notes,
                 ]);
 
-                if ($pending) {
-                    $this->payments->updateInvoice($invoice, [
-                        'status_option_id' => $this->invoiceStatuses->resolve('pending_verification')->getKey(),
-                    ]);
-                } else {
-                    $this->confirmInvoice($invoice, $amountCents);
-                }
+                $this->confirmInvoice($invoice, $amountCents);
 
                 return $payment;
             });
+
+            try {
+                $notifier = app(AccountantNotifications::class);
+                $notifier->paymentReceived($payment);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+
+            return $payment;
         } catch (QueryException $exception) {
             $message = strtolower($exception->getMessage());
-            if (str_contains($message, 'transaction_reference') || str_contains($message, 'successful_invoice_id')) {
-                throw ValidationException::withMessages(['transaction_reference' => 'The transaction reference or successful invoice payment already exists.']);
+            if (str_contains($message, 'successful_invoice_id')) {
+                throw ValidationException::withMessages(['invoice_id' => 'A successful payment already exists for this invoice.']);
             }
             if (str_contains($message, 'pending_invoice_id')) {
-                throw ValidationException::withMessages(['invoice_id' => 'This invoice already has a bank transfer awaiting verification.']);
+                throw ValidationException::withMessages(['invoice_id' => 'This invoice has a legacy pending payment and requires review.']);
             }
             throw $exception;
         }
-    }
-
-    public function verifyBankTransfer(int $paymentId, string $decision, ?string $notes, User $actor): Payment
-    {
-        return $this->payments->transaction(function () use ($paymentId, $decision, $notes, $actor): Payment {
-            $payment = $this->payments->lockPayment($paymentId);
-            if (! $payment) {
-                throw ValidationException::withMessages(['payment' => 'The payment could not be found.']);
-            }
-            $invoice = $this->payments->lockInvoice((int) $payment->invoice_id);
-            if (! $invoice || $payment->statusOption()->value('key') !== 'pending'
-                || $payment->paymentMethodOption()->value('key') !== 'bank-transfer'
-                || $invoice->statusOption()->value('key') !== 'pending_verification') {
-                throw ValidationException::withMessages(['payment' => 'Only pending bank transfers can be verified.']);
-            }
-
-            $approved = $decision === 'approve';
-            $updated = $this->payments->updatePayment($payment, [
-                'status_option_id' => $this->paymentStatuses->resolve($approved ? 'paid' : 'failed')->getKey(),
-                'successful_invoice_id' => $approved ? $invoice->getKey() : null,
-                'pending_invoice_id' => null,
-                'verified_by' => $actor->getKey(),
-                'verified_at' => now(),
-                'verification_notes' => $notes,
-            ]);
-            if ($approved) {
-                $this->confirmInvoice($invoice, (int) round((float) $payment->amount * 100));
-            } else {
-                $this->payments->updateInvoice($invoice, [
-                    'paid_amount' => 0,
-                    'due_amount' => $invoice->total_amount,
-                    'status_option_id' => $this->invoiceStatuses->unpaid()->getKey(),
-                ]);
-            }
-            return $updated;
-        });
     }
 
     private function confirmInvoice($invoice, int $amountCents): void

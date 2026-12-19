@@ -26,7 +26,6 @@ class UserManagementRequest extends FormRequest
     private const HOSPITAL_ROLES = [
         'Hospital Admin',
         'Doctor',
-        'Nurse',
         'Receptionist',
         'Accountant',
         'Pharmacist',

@@ -15,7 +15,7 @@ class InvoiceStatusResolver
 
     public function resolve(string $key): MasterDataItem
     {
-        if (! in_array($key, ['unpaid', 'pending_verification', 'paid', 'cancelled'], true)) {
+        if (! in_array($key, ['unpaid', 'paid'], true)) {
             throw new RuntimeException("Unknown invoice status [{$key}].");
         }
 

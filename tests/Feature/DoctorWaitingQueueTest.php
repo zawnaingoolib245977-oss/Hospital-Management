@@ -102,23 +102,22 @@ class DoctorWaitingQueueTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->waitingStatus = MasterDataItem::create([
-            'master_data_category_id' => $visitCategory->id,
-            'key' => VisitStatusResolver::WAITING_KEY,
-            'value' => 'Waiting',
-            'label' => 'Waiting',
-            'sort_order' => 1,
-            'is_active' => true,
-        ]);
+        foreach (VisitStatusResolver::REQUIRED_KEYS as $index => $key) {
+            $status = MasterDataItem::create([
+                'master_data_category_id' => $visitCategory->id,
+                'key' => $key,
+                'value' => ucfirst(str_replace('_', ' ', $key)),
+                'label' => ucfirst(str_replace('_', ' ', $key)),
+                'sort_order' => $index + 1,
+                'is_active' => true,
+            ]);
 
-        $this->completedVisitStatus = MasterDataItem::create([
-            'master_data_category_id' => $visitCategory->id,
-            'key' => 'completed',
-            'value' => 'Completed',
-            'label' => 'Completed',
-            'sort_order' => 2,
-            'is_active' => true,
-        ]);
+            if ($key === VisitStatusResolver::WAITING_KEY) {
+                $this->waitingStatus = $status;
+            } elseif ($key === VisitStatusResolver::COMPLETED_KEY) {
+                $this->completedVisitStatus = $status;
+            }
+        }
 
         $department = Department::create([
             'department_code' => 'DEP-QUEUE-FEATURE',
@@ -148,10 +147,12 @@ class DoctorWaitingQueueTest extends TestCase
             'name' => self::DOCTOR_ROLE_NAME,
             'guard_name' => 'web',
         ]);
-        $doctorRole->givePermissionTo(Permission::firstOrCreate([
-            'name' => 'appointments.view',
-            'guard_name' => 'web',
-        ]));
+        foreach (['appointments.view', 'visits.view'] as $permissionName) {
+            $doctorRole->givePermissionTo(Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]));
+        }
 
         $this->doctorUser->assignRole($doctorRole);
         $this->otherDoctorUser->assignRole($doctorRole);
@@ -225,6 +226,38 @@ class DoctorWaitingQueueTest extends TestCase
             });
     }
 
+    public function test_no_show_appointments_are_excluded_from_active_waiting_queues(): void
+    {
+        $activeVisit = $this->makeVisit($this->doctor, $this->waitingStatus, 1, $this->today);
+        $noShowVisit = $this->makeVisit(
+            $this->doctor,
+            $this->waitingStatus,
+            2,
+            $this->today,
+            $this->appointmentStatuses['no_show'],
+        );
+        $expiredVisit = $this->makeVisit(
+            $this->doctor,
+            $this->waitingStatus,
+            3,
+            $this->today,
+            $this->appointmentStatuses['expired'],
+        );
+
+        $this->actingAs($this->doctorUser)
+            ->get(route('role.appointments.index', ['roleSlug' => self::DOCTOR_SLUG]))
+            ->assertOk()
+            ->assertViewHas('doctorWaitingQueue', fn (Collection $queue): bool => $queue->modelKeys() === [$activeVisit->id]);
+
+        $this->get(route('role.patient-visits.index', ['roleSlug' => self::DOCTOR_SLUG]))
+            ->assertOk()
+            ->assertSeeText($activeVisit->patient->full_name)
+            ->assertDontSeeText($noShowVisit->patient->full_name)
+            ->assertDontSeeText($expiredVisit->patient->full_name)
+            ->assertViewHas('patientqueues', fn ($queue): bool => $queue->getCollection()->modelKeys() === [$activeVisit->id])
+            ->assertViewHas('queueSummary', fn (array $summary): bool => $summary['total'] === 1 && $summary['waiting'] === 1);
+    }
+
     public function test_queue_is_ordered_by_queue_number(): void
     {
         $third = $this->makeVisit($this->doctor, $this->waitingStatus, 3, $this->today);
@@ -283,6 +316,7 @@ class DoctorWaitingQueueTest extends TestCase
         MasterDataItem $visitStatus,
         int $queueNumber,
         string $visitDate,
+        ?MasterDataItem $appointmentStatus = null,
     ): PatientVisit {
         $patient = Patient::create([
             'patient_code' => 'PT-QUEUE-'.str()->random(8),
@@ -296,7 +330,7 @@ class DoctorWaitingQueueTest extends TestCase
             'appointment_date' => $visitDate,
             'start_time' => '09:00:00',
             'end_time' => '09:30:00',
-            'status_option_id' => $this->appointmentStatuses['confirmed']->id,
+            'status_option_id' => ($appointmentStatus ?? $this->appointmentStatuses['confirmed'])->id,
             'booking_channel' => 'receptionist',
             'created_by' => $this->doctorUser->id,
         ]);

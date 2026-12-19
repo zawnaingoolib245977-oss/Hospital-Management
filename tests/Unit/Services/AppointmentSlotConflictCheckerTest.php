@@ -15,6 +15,7 @@ use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon as LaravelCarbon;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -38,6 +39,9 @@ class AppointmentSlotConflictCheckerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['hospital.timezone' => 'Asia/Yangon']);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-01-01 10:00:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-01-01 10:00:00', 'Asia/Yangon'));
 
         $this->checker = new AppointmentSlotConflictChecker;
 
@@ -58,6 +62,13 @@ class AppointmentSlotConflictCheckerTest extends TestCase
                 'is_active' => true,
             ]);
         }
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        LaravelCarbon::setTestNow();
+        parent::tearDown();
     }
 
     // -----------------------------------------------------------------
@@ -95,6 +106,29 @@ class AppointmentSlotConflictCheckerTest extends TestCase
         $this->makeAppointment($doctor, $patient, '10:00:00', '10:30:00', 'pending');
 
         $this->assertConflict($this->check($doctor, null), 'doctor_conflict');
+    }
+
+    public function test_pending_appointment_past_its_24_hour_request_cutoff_does_not_block(): void
+    {
+        $doctor = $this->makeDoctor();
+        $patient = $this->makePatient();
+        $appointment = $this->makeAppointment($doctor, $patient, '10:00:00', '10:30:00', 'pending');
+        $appointment->forceFill(['created_at' => CarbonImmutable::parse('2025-12-31 09:59:59', 'Asia/Yangon')])->save();
+
+        $this->assertClear($this->check($doctor, null));
+    }
+
+    public function test_pending_appointment_past_its_scheduled_end_does_not_block_before_24_hours(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-01-05 10:00:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-01-05 10:00:00', 'Asia/Yangon'));
+
+        $doctor = $this->makeDoctor();
+        $patient = $this->makePatient();
+        $appointment = $this->makeAppointment($doctor, $patient, '09:00:00', '09:30:00', 'pending');
+
+        $this->assertTrue($appointment->created_at->diffInHours(now()) < 24);
+        $this->assertClear($this->check($doctor, null));
     }
 
     public function test_confirmed_appointment_blocks(): void

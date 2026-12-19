@@ -72,6 +72,37 @@ class MedicineCatalogTest extends TestCase
             ->assertDontSeeText('Amoxicillin');
     }
 
+    public function test_doctor_can_view_medicine_catalog_read_only_for_prescription_workflow(): void
+    {
+        $doctorRole = Role::firstOrCreate(['name' => 'Doctor', 'guard_name' => 'web']);
+        $doctorRole->givePermissionTo(Permission::firstOrCreate([
+            'name' => 'medicines.view',
+            'guard_name' => 'web',
+        ]));
+        $doctor = User::factory()->create();
+        $doctor->assignRole($doctorRole);
+
+        Medicine::create([
+            'medicine_code' => 'MED-DOCTOR-CATALOG',
+            'medicine_name' => 'Catalog Test Medicine',
+            'category' => 'General',
+            'unit_of_measure' => 'tablet',
+            'reorder_level' => 5,
+            'is_active' => true,
+        ]);
+
+        $roleSlug = AdminDashboardAccess::slugFor($doctorRole);
+
+        $this->actingAs($doctor)
+            ->get(route('role.medicines.index', ['roleSlug' => $roleSlug]))
+            ->assertOk()
+            ->assertSeeText('Catalog Test Medicine');
+
+        $this->actingAs($doctor)
+            ->get(route('role.medicines.create', ['roleSlug' => $roleSlug]))
+            ->assertForbidden();
+    }
+
     public function test_medicine_can_be_created_shown_and_updated_with_generated_code(): void
     {
         $this->actingAs($this->pharmacist)

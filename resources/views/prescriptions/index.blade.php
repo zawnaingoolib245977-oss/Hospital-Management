@@ -11,7 +11,7 @@
         : $prescriptionPaginator;
 @endphp
 
-<div class="space-y-6">
+<!-- <div class="space-y-6">
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
         <div class="flex items-center gap-4">
             <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
@@ -22,7 +22,7 @@
                 <p class="mt-1 text-sm text-slate-600">Review prescription records and their prescribed medicines.</p>
             </div>
         </div>
-    </div>
+    </div> -->
 
     <form method="GET" action="{{ route('role.prescriptions.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
         <div class="relative min-w-0 flex-1">
@@ -32,7 +32,10 @@
 
         <div class="flex flex-wrap items-center gap-2">
             <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
-                <x-icon name="filter" class="h-4 w-4" /> Search
+                @if (request()->route('roleSlug') !== 'doctor')
+                    <x-icon name="filter" class="h-4 w-4" />
+                @endif
+                Search
             </button>
             <a href="{{ route('role.prescriptions.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
@@ -58,7 +61,7 @@
                         @foreach ($prescriptionRecords as $index => $prescription)
                             @php
                                 $visit = $prescription->consultation?->patientVisit;
-                                $patient = $visit?->patient;
+                                $patient = $prescription->patient ?: $visit?->patient;
                                 $doctor = $prescription->doctorProfile;
                                 $patientInitial = strtoupper(substr(trim($patient?->full_name ?: 'P'), 0, 1));
                                 $doctorName = $doctor?->staff?->user?->name

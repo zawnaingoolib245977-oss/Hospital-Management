@@ -337,6 +337,39 @@ class ReceptionistDashboardControllerTest extends TestCase
             ->assertDontSeeText('Recently Registered Patients');
     }
 
+    public function test_no_show_and_expired_appointment_visits_are_excluded_from_receptionist_active_queue(): void
+    {
+        $receptionist = $this->createUserWithRole('Receptionist', [
+            'dashboard.view',
+            'appointments.view',
+            'visits.view',
+        ]);
+        $noShowAppointment = $this->makeAppointment(
+            $this->doctorWithUser,
+            '2026-12-13',
+            'no_show',
+            now(),
+            'No Show Queue Patient',
+        );
+        $this->makeVisit($noShowAppointment, VisitStatusResolver::WAITING_KEY, 1);
+        $expiredAppointment = $this->makeAppointment(
+            $this->doctorWithUser,
+            '2026-12-13',
+            'expired',
+            now(),
+            'Expired Queue Patient',
+        );
+        $this->makeVisit($expiredAppointment, VisitStatusResolver::WAITING_KEY, 2);
+
+        $response = $this->actingAs($receptionist)
+            ->get(route('role.dashboard', ['roleSlug' => 'receptionist']))
+            ->assertOk();
+
+        $dashboard = $response->viewData('receptionistDashboard');
+        $this->assertSame(0, $dashboard['waitingCount']);
+        $this->assertCount(0, $dashboard['todayWaitingVisits']);
+    }
+
     public function test_multi_role_user_keeps_receptionist_and_hospital_admin_dashboards_isolated(): void
     {
         $receptionistRole = $this->makeRoleWithPermissions('Receptionist', [

@@ -449,14 +449,25 @@ class DoctorScheduleManagementTest extends TestCase
         $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-override-conflict');
         $this->makeConfirmedAppointment($this->doctor, 1, '09:00:00', '09:30:00');
         $appointment = \App\Models\Appointment::query()->where('doctor_profile_id', $this->doctor->id)->firstOrFail();
-        $this->actingAs($doctorUser)
+        $response = $this->actingAs($doctorUser)
             ->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), [
                 'dates' => [$appointment->appointment_date->toDateString()],
                 'start_time' => '10:00',
                 'end_time' => '12:00',
                 'slot_duration_minutes' => 30,
             ])
-            ->assertSessionHasErrors('start_time');
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('message_box', function (string $message): bool {
+                return str_contains($message, '9:00 AM to 9:30 AM')
+                    && str_ends_with($message, 'Existing appointments were not changed.');
+            });
+        $message = $response->getSession()->get('message_box');
+        $this->withSession(['message_box' => $message])
+            ->actingAs($doctorUser)
+            ->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertOk()
+            ->assertSee('role="alert"', false)
+            ->assertSee('9:00 AM to 9:30 AM');
         $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status_option_id' => $this->confirmedStatus->id, 'start_time' => '09:00:00']);
         $this->assertDatabaseMissing('doctor_schedule_overrides', ['doctor_profile_id' => $this->doctor->id, 'date' => $appointment->appointment_date->toDateString()]);
     }
@@ -582,8 +593,19 @@ class DoctorScheduleManagementTest extends TestCase
                 'break_end_time' => '11:30',
                 'label' => 'Conflict',
             ])
-            ->assertSessionHasErrors('break_start_time');
-        $this->assertStringContainsString('11:00 AM to 11:30 AM', implode(' ', session('errors')->get('break_start_time')));
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('message_box', function (string $message): bool {
+                return str_contains($message, '11:00 AM to 11:30 AM')
+                    && str_ends_with($message, 'Existing appointments were not changed.');
+            });
+        $this->assertSame(1, DoctorScheduleBreak::query()->where('doctor_schedule_id', $schedule->id)->count());
+        $message = $conflictResponse->getSession()->get('message_box');
+        $this->withSession(['message_box' => $message])
+            ->actingAs($doctorUser)
+            ->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))
+            ->assertOk()
+            ->assertSee('role="alert"', false)
+            ->assertSee('11:00 AM to 11:30 AM');
     }
 
     public function test_removing_a_break_preserves_another_overlapping_break_on_the_schedule(): void

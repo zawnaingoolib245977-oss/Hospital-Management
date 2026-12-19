@@ -121,12 +121,10 @@ class LocalRbacSeeder extends Seeder
         'invoices.create',
         'payments.view',
         'payments.create',
-        'payments.verify',
 
         // Dashboard and Reports
         'dashboard.view',
         'reports.view',
-        'reports.export',
     ];
 
     /**
@@ -196,11 +194,9 @@ class LocalRbacSeeder extends Seeder
         'invoices.view',
         'payments.view',
         'payments.create',
-        'payments.verify',
 
         // Reports
         'reports.view',
-        'reports.export',
     ];
 
     public const PASSWORD = 'LocalOnly!2026';
@@ -251,11 +247,15 @@ class LocalRbacSeeder extends Seeder
             'Doctor' => [
                 'dashboard.view',
                 'patients.view',
+                'patients.create',
                 'medical-records.view',
                 'medical-records.create',
                 'medical-records.update',
                 'appointments.view',
+                'appointments.create',
+                'appointments.update',
                 'visits.view',
+                'medicines.view',
                 'consultations.view',
                 'consultations.create',
                 'consultations.update',
@@ -265,17 +265,6 @@ class LocalRbacSeeder extends Seeder
                 'prescriptions.view',
                 'prescriptions.create',
                 'prescriptions.update',
-            ],
-
-            'Nurse' => [
-                'dashboard.view',
-                'patients.view',
-                'medical-records.view',
-                'appointments.view',
-                'visits.view',
-                'consultations.vitals.view',
-                'consultations.vitals.create',
-                'consultations.vitals.update',
             ],
 
             'Receptionist' => [
@@ -295,18 +284,17 @@ class LocalRbacSeeder extends Seeder
             'Accountant' => [
                 'dashboard.view',
                 'reports.view',
-                'reports.export',
                 'services.view',
                 'invoices.view',
                 'invoices.create',
                 'payments.view',
                 'payments.create',
-                'payments.verify',
             ],
 
             'Pharmacist' => [
                 'dashboard.view',
                 'prescriptions.view',
+                'prescriptions.create',
                 'prescriptions.dispense',
                 'medicines.view',
                 'medicines.manage',

@@ -13,13 +13,24 @@
 @endphp
 
 <div class="mx-auto max-w-4xl space-y-5">
-    <a href="{{ route($scheduleRoutePrefix.'.index', $indexRouteParams) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-        <x-icon name="arrow-left" class="h-4 w-4" /> Back to schedules
-    </a>
+    @if ($selfService)
+        <a href="{{ route($scheduleRoutePrefix.'.index', $indexRouteParams) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
+            <x-icon name="arrow-left" class="h-4 w-4" /> Back to schedules
+        </a>
+    @endif
 
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <h1 class="text-lg font-bold text-slate-900">Edit Schedule</h1>
-        <p class="mt-1 text-sm text-slate-600">{{ $doctorName }} · {{ $doctor->staff?->department?->name ?: 'No department' }}</p>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+                <h1 class="text-lg font-bold text-slate-900">Edit Schedule</h1>
+                <p class="mt-1 text-sm text-slate-600">{{ $doctorName }} · {{ $doctor->staff?->department?->name ?: 'No department' }}</p>
+            </div>
+            @unless ($selfService)
+                <a href="{{ route($scheduleRoutePrefix.'.index', $indexRouteParams) }}" class="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
+                    <x-icon name="arrow-left" class="h-4 w-4" /> Back to schedules
+                </a>
+            @endunless
+        </div>
     </div>
 
     @if ($errors->any())

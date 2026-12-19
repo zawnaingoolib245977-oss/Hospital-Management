@@ -15,22 +15,31 @@
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
-                <a href="{{ $selfService ? route('role.dashboard', ['roleSlug' => request()->route('roleSlug')]) : route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-                    <x-icon name="arrow-left" class="h-4 w-4" /> {{ $selfService ? 'Back to Dashboard' : 'Back to Doctor' }}
-                </a>
-                <h2 class="mt-3 text-lg font-bold text-slate-900">Schedules for {{ $doctorName }}</h2>
+                @unless ($selfService)
+                    <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
+                        <x-icon name="arrow-left" class="h-4 w-4" /> Back to Doctors
+                    </a>
+                @endunless
+                <h2 class="{{ $selfService ? '' : 'mt-3 ' }}text-lg font-bold text-slate-900">Schedules for {{ $doctorName }}</h2>
                 <p class="mt-1 text-sm text-slate-600">{{ $doctor->staff?->department?->name ?: 'No department' }} · {{ $doctor->license_number }}</p>
             </div>
-            @if ($selfService || auth()->user()?->can('doctors.manage'))
-                <a href="{{ route($scheduleRoutePrefix.'.create', $selfService ? ['roleSlug' => request()->route('roleSlug')] : ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-primary inline-flex items-center gap-2">
-                    <x-icon name="plus" class="h-4 w-4" /> Add Schedule
-                </a>
-            @endif
-            @if (! $selfService && auth()->user()?->can('doctors.manage'))
-                <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
-                    <x-icon name="activity" class="h-4 w-4" /> Schedule History
-                </a>
-            @endif
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($selfService)
+                    <a href="{{ route('role.dashboard', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                        <x-icon name="arrow-left" class="h-4 w-4" /> Back to Dashboard
+                    </a>
+                @endif
+                @if (! $selfService && auth()->user()?->can('doctors.manage'))
+                    <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-secondary inline-flex items-center gap-2">
+                        <x-icon name="activity" class="h-4 w-4" /> Schedule History
+                    </a>
+                @endif
+                @if ($selfService || auth()->user()?->can('doctors.manage'))
+                    <a href="{{ route($scheduleRoutePrefix.'.create', $selfService ? ['roleSlug' => request()->route('roleSlug')] : ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-primary inline-flex items-center gap-2">
+                        <x-icon name="plus" class="h-4 w-4" /> Add Schedule
+                    </a>
+                @endif
+            </div>
         </div>
     </div>
 
@@ -160,12 +169,12 @@
                     <label class="text-sm text-slate-600">Date<input type="date" name="dates[]" class="input-control mt-1" min="{{ now()->toDateString() }}" required></label>
                 </div>
                 <button type="button" id="add-override-date" class="text-sm font-semibold text-[#117D73]">+ Add another date</button>
-                <div class="grid gap-3 sm:grid-cols-3">
+                <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
                     <label class="text-sm text-slate-600">Start Time<input type="time" name="start_time" class="input-control mt-1" required></label>
                     <label class="text-sm text-slate-600">End Time<input type="time" name="end_time" class="input-control mt-1" required></label>
                     <label class="text-sm text-slate-600">Slot Duration (minutes)<input type="number" name="slot_duration_minutes" min="1" class="input-control mt-1" required></label>
+                    <button type="submit" class="btn-primary whitespace-nowrap">Save Date-Specific Schedule</button>
                 </div>
-                <button type="submit" class="btn-primary">Save Date-Specific Schedule</button>
             </form>
         @endif
         @if ($overrides->isNotEmpty())
@@ -209,5 +218,25 @@
             document.getElementById('override-dates').appendChild(label);
         });
     </script>
+@endif
+@if (session('message_box'))
+    <div
+        x-data="{ open: true }"
+        x-init="setTimeout(() => open = false, 7000)"
+        x-show="open"
+        x-transition
+        x-cloak
+        role="alert"
+        aria-live="assertive"
+        class="fixed right-4 top-4 z-[100] w-[calc(100%-2rem)] max-w-md rounded-xl border border-amber-200 bg-white p-4 text-amber-950 shadow-xl shadow-slate-900/15 sm:right-6 sm:top-6"
+    >
+        <div class="flex items-start gap-3">
+            <x-icon name="triangle-alert" class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <p class="flex-1 text-sm leading-6">{{ session('message_box') }}</p>
+            <button type="button" @click="open = false" class="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Dismiss message">
+                <x-icon name="x" class="h-4 w-4" />
+            </button>
+        </div>
+    </div>
 @endif
 @endsection

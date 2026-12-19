@@ -3,6 +3,7 @@
 @section('title', 'Review Guest Appointment Request')
 
 @section('content')
+@php($submittedDemographics = $pending->submittedDemographics())
 <div class="mx-auto max-w-4xl space-y-5">
     <div class="flex items-center justify-between">
         <div><h1 class="text-2xl font-bold text-slate-900">Guest Appointment Request</h1><p class="text-sm text-slate-600">Review before confirmation or rejection.</p></div>
@@ -72,6 +73,21 @@
 
         <div data-patient-new class="{{ old('patient_mode') === 'new' ? 'grid gap-3 md:grid-cols-2' : 'hidden grid gap-3 md:grid-cols-2' }}">
             <div><label class="text-sm">Full name</label><input name="full_name" value="{{ old('full_name', $pending->submitted_full_name) }}" class="mt-1 w-full rounded-lg border-slate-300"></div>
+            <div>
+                <label class="text-sm" for="new-patient-date-of-birth">Date of birth</label>
+                <input id="new-patient-date-of-birth" name="date_of_birth" type="date" max="{{ now()->toDateString() }}" value="{{ old('date_of_birth', $submittedDemographics['date_of_birth'] ?? '') }}" class="mt-1 w-full rounded-lg border-slate-300">
+                @error('date_of_birth')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label class="text-sm" for="new-patient-gender">Gender</label>
+                <select id="new-patient-gender" name="gender_option_id" class="mt-1 w-full rounded-lg border-slate-300">
+                    <option value="">Select gender</option>
+                    @foreach ($genderOptions as $gender)
+                        <option value="{{ $gender->id }}" @selected((string) old('gender_option_id', $submittedDemographics['gender_option_id'] ?? '') === (string) $gender->id)>{{ $gender->label ?: $gender->value }}</option>
+                    @endforeach
+                </select>
+                @error('gender_option_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            </div>
             <div><label class="text-sm">Phone</label><input name="phone" value="{{ old('phone', $submittedPhone) }}" class="mt-1 w-full rounded-lg border-slate-300"></div>
             <div><label class="text-sm">Email</label><input name="email" value="{{ old('email', $submittedEmail) }}" class="mt-1 w-full rounded-lg border-slate-300"></div>
         </div>
@@ -92,6 +108,10 @@
     const existing = document.querySelector('[data-patient-existing]');
     const createNew = document.querySelector('[data-patient-new]');
     const patientRadios = Array.from(document.querySelectorAll('input[name="patient_id"]'));
+    const demographicInputs = [
+        document.getElementById('new-patient-date-of-birth'),
+        document.getElementById('new-patient-gender'),
+    ].filter(Boolean);
 
     function sync() {
         const mode = (radios.find((radio) => radio.checked) || {}).value || 'existing';
@@ -101,6 +121,10 @@
         patientRadios.forEach((input) => {
             input.disabled = !isExisting;
             input.required = isExisting;
+        });
+        demographicInputs.forEach((input) => {
+            input.disabled = isExisting;
+            input.required = !isExisting;
         });
     }
 

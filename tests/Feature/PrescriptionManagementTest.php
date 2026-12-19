@@ -15,9 +15,11 @@ use App\Models\Prescription;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Notifications\InAppAlert;
 use App\Services\PrescriptionStatusResolver;
 use App\Services\VisitStatusResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PrescriptionManagementTest extends TestCase
@@ -256,6 +258,112 @@ class PrescriptionManagementTest extends TestCase
             ->assertOk()
             ->assertSee($prescription->prescription_code)
             ->assertSee('Prescription Feature Patient');
+    }
+
+    public function test_doctor_prescription_notifies_only_active_pharmacists_with_view_access(): void
+    {
+        $pharmacistRole = Role::firstOrCreate(['name' => 'Pharmacist', 'guard_name' => 'web']);
+        $viewPermission = Permission::firstOrCreate(['name' => 'prescriptions.view', 'guard_name' => 'web']);
+        $pharmacistRole->givePermissionTo($viewPermission);
+        $eligible = User::factory()->create(['is_active' => true]);
+        $eligible->assignRole($pharmacistRole);
+        $inactive = User::factory()->create(['is_active' => false]);
+        $inactive->assignRole($pharmacistRole);
+        $noViewRole = Role::firstOrCreate(['name' => 'Pharmacist No Prescription View', 'guard_name' => 'web']);
+        $noView = User::factory()->create(['is_active' => true]);
+        $noView->assignRole($noViewRole);
+        $unrelated = User::factory()->create(['is_active' => true]);
+        $unrelated->assignRole(Role::firstOrCreate(['name' => 'Nurse', 'guard_name' => 'web']));
+
+        $consultation = $this->makeConsultation($this->doctor, VisitStatusResolver::COMPLETED_KEY);
+        $this->actingAs($this->doctorUser)->post(route('role.prescriptions.store', [
+            'roleSlug' => self::ROLE_SLUG,
+            'consultation' => $consultation->id,
+        ]), ['notes' => 'Take after meals.', 'items' => [$this->validItemPayload($this->activeMedicine)]])->assertRedirect();
+
+        $prescription = Prescription::query()->with('items')->firstOrFail();
+        $alert = $eligible->notifications()->where('type', InAppAlert::class)->firstOrFail();
+        $this->assertSame('prescription:'.$prescription->id.':ready-for-dispensing', $alert->data['event_key']);
+        $this->assertSame('Prescription ready for dispensing', $alert->data['title']);
+        foreach ([$prescription->prescription_code, $this->patient->full_name, $this->doctorUser->name, 'Paracetamol', '1 tablet', '10'] as $detail) {
+            $this->assertStringContainsString($detail, $alert->data['message']);
+        }
+        $this->assertSame('/pharmacist/prescriptions/'.$prescription->id, $alert->data['action_url']);
+        $this->actingAs($eligible)->get($alert->data['action_url'])->assertOk();
+        $this->assertSame(0, $inactive->notifications()->count());
+        $this->assertSame(0, $noView->notifications()->count());
+        $this->assertSame(0, $unrelated->notifications()->count());
+        app(\App\Services\PharmacistNotifications::class)->prescriptionReady($prescription);
+        $this->assertSame(1, $eligible->notifications()->count());
+    }
+
+    public function test_create_form_exposes_searchable_catalog_terms_and_multi_medicine_actions(): void
+    {
+        $this->activeMedicine->update([
+            'generic_name' => 'Acetaminophen',
+            'brand_name' => 'Panadol',
+        ]);
+        $consultation = $this->makeConsultation($this->doctor, VisitStatusResolver::COMPLETED_KEY);
+
+        $this->actingAs($this->doctorUser)
+            ->get(route('role.prescriptions.create', [
+                'roleSlug' => self::ROLE_SLUG,
+                'consultation' => $consultation->id,
+            ]))
+            ->assertOk()
+            ->assertSee('Search by name, generic name, brand, or strength.')
+            ->assertSee('Acetaminophen')
+            ->assertSee('Panadol')
+            ->assertSee('500mg')
+            ->assertSee('Selected Medicines')
+            ->assertSee('Add Another Medicine')
+            ->assertSee('This medicine is already selected.')
+            ->assertSee('editMedicine(index)')
+            ->assertSee('removeItem(index)');
+    }
+
+    public function test_prescription_notification_is_not_persisted_when_creation_rolls_back(): void
+    {
+        $pharmacistRole = Role::firstOrCreate(['name' => 'Pharmacist', 'guard_name' => 'web']);
+        $pharmacistRole->givePermissionTo(Permission::firstOrCreate(['name' => 'prescriptions.view', 'guard_name' => 'web']));
+        $pharmacist = User::factory()->create(['is_active' => true]);
+        $pharmacist->assignRole($pharmacistRole);
+        $consultation = $this->makeConsultation($this->doctor, VisitStatusResolver::COMPLETED_KEY);
+
+        DB::beginTransaction();
+        try {
+            $result = app(\App\Services\Prescription\PrescriptionWorkflowService::class)->create(
+                $consultation,
+                ['items' => [$this->validItemPayload($this->activeMedicine)]],
+                $this->doctorUser,
+            );
+            $this->assertTrue($result->successful);
+            $this->assertSame(0, $pharmacist->notifications()->count());
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertSame(0, Prescription::query()->count());
+        $this->assertSame(0, $pharmacist->notifications()->count());
+    }
+
+    public function test_failed_or_ineligible_prescription_creation_does_not_notify_pharmacists(): void
+    {
+        $pharmacistRole = Role::firstOrCreate(['name' => 'Pharmacist', 'guard_name' => 'web']);
+        $pharmacistRole->givePermissionTo(Permission::firstOrCreate(['name' => 'prescriptions.view', 'guard_name' => 'web']));
+        $pharmacist = User::factory()->create(['is_active' => true]);
+        $pharmacist->assignRole($pharmacistRole);
+        $consultation = $this->makeConsultation($this->doctor, VisitStatusResolver::COMPLETED_KEY);
+
+        $result = app(\App\Services\Prescription\PrescriptionWorkflowService::class)->create(
+            $consultation,
+            ['items' => [$this->validItemPayload($this->inactiveMedicine)]],
+            $this->doctorUser,
+        );
+
+        $this->assertFalse($result->successful);
+        $this->assertSame(0, Prescription::query()->count());
+        $this->assertSame(0, $pharmacist->notifications()->count());
     }
 
     public function test_doctor_cannot_prescribe_or_view_another_doctors_prescription(): void

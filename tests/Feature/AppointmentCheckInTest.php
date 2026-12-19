@@ -86,14 +86,20 @@ class AppointmentCheckInTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->waitingStatus = MasterDataItem::create([
-            'master_data_category_id' => $visitCategory->id,
-            'key' => VisitStatusResolver::WAITING_KEY,
-            'value' => 'Waiting',
-            'label' => 'Waiting',
-            'sort_order' => 1,
-            'is_active' => true,
-        ]);
+        foreach (VisitStatusResolver::REQUIRED_KEYS as $index => $key) {
+            $visitStatus = MasterDataItem::create([
+                'master_data_category_id' => $visitCategory->id,
+                'key' => $key,
+                'value' => ucfirst(str_replace('_', ' ', $key)),
+                'label' => ucfirst(str_replace('_', ' ', $key)),
+                'sort_order' => $index + 1,
+                'is_active' => true,
+            ]);
+
+            if ($key === VisitStatusResolver::WAITING_KEY) {
+                $this->waitingStatus = $visitStatus;
+            }
+        }
 
         $department = Department::create([
             'department_code' => 'DEP-CHECKIN-FEATURE',
@@ -125,7 +131,7 @@ class AppointmentCheckInTest extends TestCase
             'guard_name' => 'web',
         ]);
 
-        foreach (['appointments.view', 'visits.create'] as $permissionName) {
+        foreach (['appointments.view', 'appointments.update', 'visits.create', 'visits.view'] as $permissionName) {
             $permission = Permission::firstOrCreate([
                 'name' => $permissionName,
                 'guard_name' => 'web',
@@ -146,11 +152,13 @@ class AppointmentCheckInTest extends TestCase
                 'roleSlug' => self::ROLE_SLUG,
                 'appointment' => $appointment->id,
             ]))
-            ->assertRedirect(route('role.appointments.show', [
+            ->assertRedirect(route('role.patient-visits.index', [
                 'roleSlug' => self::ROLE_SLUG,
-                'id' => $appointment->id,
+                'visit_date' => '2026-12-14',
+                'doctor_profile_id' => $this->doctor->id,
+                'status' => 'waiting',
             ]))
-            ->assertSessionHas('success');
+            ->assertSessionHas('success', 'Patient checked in successfully and added to the waiting queue.');
 
         $appointment->refresh();
 
@@ -169,6 +177,23 @@ class AppointmentCheckInTest extends TestCase
         $this->assertSame('2026-12-14', $visit->visit_date->toDateString());
         $this->assertNotNull($visit->checked_in_at);
         $this->assertDatabaseCount('patient_visits', 1);
+
+        $activeQueue = app(\App\Services\PatientQueues::class)->getPaginatedQueue(
+            ['visit_date' => '2026-12-14'],
+            $this->actor,
+        );
+        $this->assertSame([$visit->id], $activeQueue->getCollection()->modelKeys());
+
+        $this->get(route('role.patient-visits.index', [
+            'roleSlug' => self::ROLE_SLUG,
+            'visit_date' => '2026-12-14',
+            'doctor_profile_id' => $this->doctor->id,
+            'status' => 'waiting',
+        ]))
+            ->assertOk()
+            ->assertSeeText($this->patient->full_name)
+            ->assertSeeText($this->doctor->staff->full_name)
+            ->assertSeeText('Waiting');
     }
 
     public function test_user_without_visits_create_permission_cannot_check_in(): void
@@ -220,6 +245,60 @@ class AppointmentCheckInTest extends TestCase
         $this->assertDatabaseCount('patient_visits', 0);
     }
 
+    public function test_no_show_appointments_cannot_be_checked_in_or_added_to_the_waiting_queue(): void
+    {
+        $appointment = $this->makeAppointment($this->statuses['no_show']);
+
+        $this->actingAs($this->actor)
+            ->patch(route('role.appointments.check-in', [
+                'roleSlug' => self::ROLE_SLUG,
+                'appointment' => $appointment->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Only confirmed appointments can be checked in.');
+
+        $this->assertNull($appointment->fresh()->checked_in_at);
+        $this->assertDatabaseCount('patient_visits', 0);
+    }
+
+    public function test_expired_appointments_cannot_be_checked_in(): void
+    {
+        $appointment = $this->makeAppointment($this->statuses['expired']);
+
+        $this->actingAs($this->actor)
+            ->patch(route('role.appointments.check-in', [
+                'roleSlug' => self::ROLE_SLUG,
+                'appointment' => $appointment->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Only confirmed appointments can be checked in.');
+
+        $this->assertNull($appointment->fresh()->checked_in_at);
+        $this->assertDatabaseCount('patient_visits', 0);
+    }
+
+    public function test_checked_in_appointment_cannot_be_marked_no_show(): void
+    {
+        $appointment = $this->makeAppointment($this->statuses['confirmed']);
+
+        $this->actingAs($this->actor)
+            ->patch(route('role.appointments.check-in', [
+                'roleSlug' => self::ROLE_SLUG,
+                'appointment' => $appointment->id,
+            ]))
+            ->assertSessionHas('success');
+
+        $this->patch(route('role.appointments.no-show', [
+            'roleSlug' => self::ROLE_SLUG,
+            'appointment' => $appointment->id,
+        ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'A checked-in appointment cannot be marked as no show.');
+
+        $this->assertSame('confirmed', $appointment->fresh()->statusOption->key);
+        $this->assertDatabaseCount('patient_visits', 1);
+    }
+
     public function test_confirmed_appointment_cannot_be_checked_in_twice(): void
     {
         $appointment = $this->makeAppointment($this->statuses['confirmed']);
@@ -265,17 +344,23 @@ class AppointmentCheckInTest extends TestCase
             ->assertSee($checkInUrl, false);
 
         $confirmed->update(['checked_in_at' => now()]);
+        $noShowUrl = route('role.appointments.no-show', [
+            'roleSlug' => self::ROLE_SLUG,
+            'appointment' => $confirmed->id,
+        ]);
 
         $this->get(route('role.appointments.show', [
             'roleSlug' => self::ROLE_SLUG,
             'id' => $confirmed->id,
         ]))
             ->assertOk()
-            ->assertDontSee($checkInUrl, false);
+            ->assertDontSee($checkInUrl, false)
+            ->assertDontSee($noShowUrl, false);
 
         $this->get(route('role.appointments.index', ['roleSlug' => self::ROLE_SLUG]))
             ->assertOk()
-            ->assertDontSee($checkInUrl, false);
+            ->assertDontSee($checkInUrl, false)
+            ->assertDontSee($noShowUrl, false);
 
         $pending = $this->makeAppointment($this->statuses['pending']);
 

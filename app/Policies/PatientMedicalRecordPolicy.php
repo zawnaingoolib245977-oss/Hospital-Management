@@ -33,11 +33,8 @@ class PatientMedicalRecordPolicy
             return $user->hasRole('Doctor') && $this->doctorProfiles->findByUserId((int) $user->getKey()) !== null;
         }
 
-        if ($roleName === 'nurse') {
-            return $user->hasRole('Nurse');
-        }
-
-        return $roleName === null && $user->hasRole(['Doctor', 'Nurse']);
+        return $roleName === null && $user->hasRole('Doctor')
+            && $this->doctorProfiles->findByUserId((int) $user->getKey()) !== null;
     }
 
     public function view(User $user, Patient $patient): bool
@@ -84,16 +81,6 @@ class PatientMedicalRecordPolicy
                 ->exists();
         }
 
-        if ($permission !== 'medical-records.view') {
-            return false;
-        }
-
-        $isActiveNurse = $roleName === 'nurse'
-            ? $user->hasRole('Nurse')
-            : ($roleName === null && $user->hasRole('Nurse'));
-
-        return $isActiveNurse && PatientVisit::query()
-            ->where('patient_id', $patient->getKey())
-            ->exists();
+        return false;
     }
 }

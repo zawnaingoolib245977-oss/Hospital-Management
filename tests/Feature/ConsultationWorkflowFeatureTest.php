@@ -37,6 +37,10 @@ class ConsultationWorkflowFeatureTest extends TestCase
 
     private MasterDataItem $confirmedStatus;
 
+    private MasterDataItem $noShowAppointmentStatus;
+
+    private MasterDataItem $expiredAppointmentStatus;
+
     private MasterDataItem $waitingStatus;
 
     private MasterDataItem $inConsultationStatus;
@@ -82,6 +86,10 @@ class ConsultationWorkflowFeatureTest extends TestCase
 
             if ($key === 'confirmed') {
                 $this->confirmedStatus = $status;
+            } elseif ($key === 'no_show') {
+                $this->noShowAppointmentStatus = $status;
+            } elseif ($key === 'expired') {
+                $this->expiredAppointmentStatus = $status;
             }
         }
 
@@ -227,6 +235,42 @@ class ConsultationWorkflowFeatureTest extends TestCase
         $this->assertSame($this->completedVisitStatus->id, (int) $visit->status_option_id);
     }
 
+    public function test_no_show_appointment_visit_cannot_start_a_consultation(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $appointment->update(['status_option_id' => $this->noShowAppointmentStatus->id]);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'A no-show appointment cannot start a consultation.');
+
+        $this->assertDatabaseMissing('consultations', ['patient_visit_id' => $visit->id]);
+        $this->assertSame($this->waitingStatus->id, (int) $visit->fresh()->status_option_id);
+    }
+
+    public function test_expired_appointment_visit_cannot_start_a_consultation(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $appointment->update(['status_option_id' => $this->expiredAppointmentStatus->id]);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+
+        $this->actingAs($this->doctorUser)
+            ->post(route('role.consultations.start', [
+                'roleSlug' => self::ROLE_SLUG,
+                'patientVisit' => $visit->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('error', 'An expired appointment cannot start a consultation.');
+
+        $this->assertDatabaseMissing('consultations', ['patient_visit_id' => $visit->id]);
+        $this->assertSame($this->waitingStatus->id, (int) $visit->fresh()->status_option_id);
+    }
+
     public function test_nurse_records_vitals_before_doctor_starts_and_both_roles_lose_edit_access_after_completion(): void
     {
         $appointment = $this->makeAppointment($this->doctor);
@@ -271,7 +315,11 @@ class ConsultationWorkflowFeatureTest extends TestCase
             ->get(route('role.dashboard', ['roleSlug' => 'nurse']))
             ->assertOk()
             ->assertSeeText('Today’s Patient Queue')
+            ->assertSeeText('Pending Vital Signs')
+            ->assertSeeText('Completed Vital Signs')
+            ->assertSeeText('Appointment')
             ->assertSeeText($this->patient->full_name)
+            ->assertSeeText('Patient Queue')
             ->assertSee(route('role.patient-visits.vitals.show', [
                 'roleSlug' => 'nurse',
                 'patientVisit' => $visit->id,
@@ -281,6 +329,30 @@ class ConsultationWorkflowFeatureTest extends TestCase
             'roleSlug' => 'nurse',
             'patientVisit' => $visit->id,
         ]);
+        $restrictedUser = User::factory()->create();
+        $restrictedRole = Role::create(['name' => 'Vitals Read Only', 'guard_name' => 'web']);
+        foreach (['visits.view', 'consultations.vitals.view'] as $permissionName) {
+            $restrictedRole->givePermissionTo(Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]));
+        }
+        $restrictedUser->assignRole($restrictedRole);
+        $this->actingAs($restrictedUser)
+            ->withSession(['active_role_id' => $restrictedRole->id])
+            ->put(route('role.patient-visits.vitals.update', [
+                'roleSlug' => 'vitals-read-only',
+                'patientVisit' => $visit->id,
+            ]), ['pulse_rate' => 72])
+            ->assertForbidden();
+
+        $this->actingAs($nurse)
+            ->from($vitalsUrl)
+            ->put($vitalsUrl, ['oxygen_saturation' => 101])
+            ->assertRedirect($vitalsUrl)
+            ->assertSessionHasErrors('oxygen_saturation');
+        $this->assertDatabaseMissing('consultations', ['patient_visit_id' => $visit->id]);
+
         $this->actingAs($nurse)
             ->get($vitalsUrl)
             ->assertOk()
@@ -332,6 +404,17 @@ class ConsultationWorkflowFeatureTest extends TestCase
             ]))
             ->assertRedirect()
             ->assertSessionHas('success');
+
+        $this->actingAs($this->doctorUser)
+            ->withSession(['active_role_id' => $doctorRole->id])
+            ->get(route('role.consultations.show', [
+                'roleSlug' => 'doctor',
+                'consultation' => $consultation->id,
+            ]))
+            ->assertOk()
+            ->assertSee('value="120"', false)
+            ->assertSee('value="80"', false)
+            ->assertSee('value="98.00"', false);
 
         $consultation->refresh();
         $this->assertNotNull($consultation->consulted_at);

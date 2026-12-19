@@ -9,6 +9,7 @@ use App\Http\Controllers\Web\ConsultationController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DepartmentController;
 use App\Http\Controllers\Web\DispensingController;
+use App\Http\Controllers\Web\FinancialReportController;
 use App\Http\Controllers\Web\DoctorProfileController;
 use App\Http\Controllers\Web\DoctorScheduleController;
 use App\Http\Controllers\Web\GuestAppointmentController;
@@ -19,17 +20,18 @@ use App\Http\Controllers\Web\MasterDataItemController;
 use App\Http\Controllers\Web\MedicalRecordController;
 use App\Http\Controllers\Web\MedicineBatchController;
 use App\Http\Controllers\Web\MedicineController;
+use App\Http\Controllers\Web\NotificationController;
 use App\Http\Controllers\Web\MessageController;
 use App\Http\Controllers\Web\PatientController;
 use App\Http\Controllers\Web\PatientVisitController;
 use App\Http\Controllers\Web\PaymentManagementController;
-use App\Http\Controllers\Web\PaymentController;
 use App\Http\Controllers\Web\PermissionController;
 use App\Http\Controllers\Web\PrescriptionController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\StaffController;
 use App\Http\Controllers\Web\UserController;
 use App\Http\Controllers\Web\VitalSignsController;
+use App\Http\Middleware\PreventAuthenticatedResponseCaching;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -40,7 +42,7 @@ Route::get('/doctors/{doctor}/profile-image', [DoctorProfileController::class, '
     ->name('public.doctors.image');
 
 Route::get('/dashboard', DashboardController::class)
-    ->middleware(['auth', 'verified', 'can:access-admin-dashboard', 'password.changed'])
+    ->middleware(['auth', PreventAuthenticatedResponseCaching::class, 'verified', 'can:access-admin-dashboard', 'password.changed'])
     ->name('dashboard');
 
 Route::post('/active-role', function (Request $request) {
@@ -57,9 +59,9 @@ Route::post('/active-role', function (Request $request) {
     return redirect()->route('role.dashboard', [
         'roleSlug' => AdminDashboardAccess::slugFor($role),
     ]);
-})->middleware(['auth', 'password.changed'])->name('active-role.update');
+})->middleware(['auth', PreventAuthenticatedResponseCaching::class, 'password.changed'])->name('active-role.update');
 
-Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'password.changed'])
+Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'resolve.role.dashboard', 'share.active.role', 'password.changed'])
     ->prefix('{roleSlug}')
     ->where(['roleSlug' => '[A-Za-z0-9][A-Za-z0-9-]*'])
     ->name('role.')
@@ -70,6 +72,7 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
 
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::patch('/profile/staff-address', [ProfileController::class, 'updateStaffAddress'])->name('profile.staff-address.update');
         Route::post('/profile/image', [ProfileController::class, 'updateImage'])->name('profile.image.update');
         Route::delete('/profile/image', [ProfileController::class, 'deleteImage'])->name('profile.image.delete');
         Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -298,8 +301,12 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
             Route::get('/create', [PaymentManagementController::class, 'createPaymentPage'])->middleware('can:payments.create')->name('create');
             Route::post('/', [PaymentManagementController::class, 'recordPayment'])->middleware('can:payments.create')->name('store');
             Route::get('/{payment}', [PaymentManagementController::class, 'showPayment'])->middleware('can:payments.view')->name('show');
-            Route::patch('/{payment}/verify', [PaymentManagementController::class, 'verifyPayment'])->middleware('can:payments.verify')->name('verify');
+            Route::get('/{payment}/receipt', [PaymentManagementController::class, 'showReceipt'])->middleware('can:payments.view')->name('receipt');
         });
+
+        Route::get('/reports', [FinancialReportController::class, 'listing'])
+            ->middleware('can:reports.view')
+            ->name('reports.index');
 
         Route::prefix('patients/{patient}/medical-record')
             ->name('medical-records.')
@@ -395,6 +402,18 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
             ->middleware('can:prescriptions.view')
             ->name('prescriptions.index');
 
+        Route::get('/prescriptions/record', [PrescriptionController::class, 'recordPage'])
+            ->middleware('can:prescriptions.create')
+            ->name('prescriptions.record');
+
+        Route::post('/prescriptions/record', [PrescriptionController::class, 'record'])
+            ->middleware('can:prescriptions.create')
+            ->name('prescriptions.record.store');
+
+        Route::get('/prescriptions/{prescription}/original-image', [PrescriptionController::class, 'originalImage'])
+            ->middleware('can:prescriptions.view')
+            ->name('prescriptions.original-image');
+
         Route::get('/prescriptions/{prescription}', [PrescriptionController::class, 'show'])
             ->middleware('can:prescriptions.view')
             ->name('prescriptions.show');
@@ -402,6 +421,10 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
         Route::get('/dispensings', [DispensingController::class, 'index'])
             ->middleware('can:dispensings.view')
             ->name('dispensings.index');
+
+        Route::get('/dispensing-history', [DispensingController::class, 'history'])
+            ->middleware('can:dispensings.view')
+            ->name('dispensing-history.index');
 
         Route::post('/prescriptions/{prescription}/dispensings', [DispensingController::class, 'store'])
             ->middleware('can:prescriptions.dispense')
@@ -500,7 +523,7 @@ Route::middleware(['auth', 'resolve.role.dashboard', 'share.active.role', 'passw
 // Permission is assigned to roles through the existing RBAC system.
 // Keep these routes outside the {roleSlug} group because the generic
 // parent controller reads the first route parameter as the resource ID.
-Route::middleware(['auth', 'share.active.role', 'password.changed', 'can:manage master data'])->group(function () {
+Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'share.active.role', 'password.changed', 'can:manage master data'])->group(function () {
     Route::prefix('master-data-categories')
         ->name('master-data-categories.')
         ->group(function () {
@@ -527,16 +550,23 @@ Route::middleware(['auth', 'share.active.role', 'password.changed', 'can:manage 
 });
 
 Route::get('/profile/image/{user}', [ProfileController::class, 'image'])
-    ->middleware(['auth', 'password.changed'])
+    ->middleware(['auth', PreventAuthenticatedResponseCaching::class, 'password.changed'])
     ->name('profile.image');
 
-Route::middleware(['auth', 'share.active.role', 'password.changed'])->group(function () {
+Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'share.active.role', 'password.changed'])->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationController::class, 'list'])->name('index');
+    Route::patch('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+    Route::patch('/{notification}/read', [NotificationController::class, 'markRead'])->name('read');
+});
+
+Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'share.active.role', 'password.changed'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::get('/profile/booking-options', [ProfileController::class, 'bookingOptions'])->name('profile.booking.options');
     Route::post('/profile/booking', [ProfileController::class, 'storeBooking'])->name('profile.booking.store');
     Route::patch('/profile/notifications/{notification}/read', [ProfileController::class, 'markAppointmentNotificationRead'])
         ->name('profile.notifications.read');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/patient', [ProfileController::class, 'updatePatient'])->name('profile.patient.update');
     Route::post('/profile/image', [ProfileController::class, 'updateImage'])->name('profile.image.update');
     Route::delete('/profile/image', [ProfileController::class, 'deleteImage'])->name('profile.image.delete');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -561,13 +591,13 @@ foreach ([
         return redirect()->to($query ? "{$target}?{$query}" : $target, 307);
     })
         ->where('path', '.*')
-        ->middleware(['auth', 'share.active.role', 'password.changed', "can:{$permission}"])
+        ->middleware(['auth', PreventAuthenticatedResponseCaching::class, 'share.active.role', 'password.changed', "can:{$permission}"])
         ->name("legacy.{$resource}");
 }
 
 Route::prefix('messages')
     ->name('messages.')
-    ->middleware(['auth', 'can:manage messages'])
+    ->middleware(['auth', PreventAuthenticatedResponseCaching::class, 'can:manage messages'])
     ->group(function () {
         Route::get('/', [MessageController::class, 'index'])->name('index');
         Route::get('/create', [MessageController::class, 'create'])->name('create');
@@ -577,14 +607,7 @@ Route::prefix('messages')
         Route::delete('/{message}/{key}', [MessageController::class, 'destroy'])->name('destroy');
     });
 
-Route::middleware('auth')->group(function () {
-    Route::get('/payment/select', [PaymentController::class, 'showPaymentForm'])->name('payment.select');
-    Route::post('/payment/process', [PaymentController::class, 'processPayment'])->name('payment.process');
-    Route::get('/payment/success', [PaymentController::class, 'paymentSuccess'])->name('payment.success');
-    Route::get('/payment/cancel', [PaymentController::class, 'paymentCancel'])->name('payment.cancel');
-});
-
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', PreventAuthenticatedResponseCaching::class])->group(function () {
     Route::resource('addresses', AddressController::class)
         ->only(['index', 'create', 'store', 'edit', 'update', 'destroy']);
 
@@ -642,6 +665,6 @@ Route::middleware('guest')->prefix('guest-appointments')->name('guest.appointmen
 });
 
 Route::get('/guest-appointments/login-resume/{pendingId}/{nonce}', [GuestAppointmentController::class, 'resumeLogin'])
-    ->middleware(['auth', 'signed'])
+    ->middleware(['auth', PreventAuthenticatedResponseCaching::class, 'signed'])
     ->name('guest.appointments.login.resume');
 

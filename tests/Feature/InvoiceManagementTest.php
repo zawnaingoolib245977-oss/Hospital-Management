@@ -19,7 +19,10 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Notifications\InAppAlert;
+use App\Services\Invoices;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class InvoiceManagementTest extends TestCase
@@ -37,12 +40,26 @@ class InvoiceManagementTest extends TestCase
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $invoice = Invoice::query()->with('items')->firstOrFail();
+        $invoiceAlert = $accountant->notifications()->where('type', InAppAlert::class)->firstOrFail();
+        $this->assertSame('invoice:'.$invoice->id.':created', $invoiceAlert->data['event_key']);
+        $this->assertSame('Invoice created', $invoiceAlert->data['title']);
+        $this->assertStringContainsString($invoice->invoice_code, $invoiceAlert->data['message']);
+        $this->assertStringContainsString($patient->full_name, $invoiceAlert->data['message']);
+        $this->assertStringContainsString('125.50', $invoiceAlert->data['message']);
+        $this->assertSame('/accountant/invoices/'.$invoice->id, $invoiceAlert->data['action_url']);
         $this->assertEquals(125.50, (float) $invoice->subtotal);
         $this->assertEquals(125.50, (float) $invoice->total_amount);
         $this->assertEquals(0, (float) $invoice->paid_amount);
         $this->assertEquals(125.50, (float) $invoice->due_amount);
         $this->assertSame('unpaid', $invoice->statusOption->key);
         $this->assertEquals(125.50, (float) $invoice->items->first()->unit_price);
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $invoice->id]))
+            ->assertOk()
+            ->assertSee('125.50 MMK')
+            ->assertSee('Total Amount')
+            ->assertSee('Paid Amount')
+            ->assertDontSee('Due');
 
         $doctor->update(['consultation_fee' => 300]);
         $this->assertEquals(125.50, (float) $invoice->fresh()->items->first()->unit_price);
@@ -51,6 +68,7 @@ class InvoiceManagementTest extends TestCase
             'patient_visit_id' => $visit->id,
         ])->assertSessionHasErrors('patient_visit_id');
         $this->assertSame(1, Invoice::query()->count());
+        $this->assertSame(1, $accountant->notifications()->where('data->event_key', 'invoice:'.$invoice->id.':created')->count());
     }
 
     public function test_only_users_with_invoice_permissions_can_access_billing_pages(): void
@@ -80,6 +98,22 @@ class InvoiceManagementTest extends TestCase
             'patient_visit_id' => $visit->id,
         ])->assertSessionHasErrors('patient_visit_id');
         $this->assertSame(0, Invoice::query()->count());
+    }
+
+    public function test_invoice_notification_is_not_persisted_when_outer_transaction_rolls_back(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['invoices.view', 'invoices.create']);
+        $this->statusOption('invoice-status', 'unpaid');
+        [$patient, , $visit] = $this->completedConsultation(80);
+        DB::beginTransaction();
+        try {
+            app(Invoices::class)->createForVisit((int) $visit->id, $accountant);
+            $this->assertSame(0, $accountant->notifications()->where('type', InAppAlert::class)->count());
+        } finally {
+            DB::rollBack();
+        }
+        $this->assertSame(0, Invoice::query()->count());
+        $this->assertSame(0, $accountant->notifications()->where('type', InAppAlert::class)->count());
     }
 
     public function test_invoice_uses_completed_dispensing_values_and_ignores_undispensed_prescriptions(): void

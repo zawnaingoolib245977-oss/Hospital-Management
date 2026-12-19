@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MedicinesRequest;
+use App\Models\Consultation;
 use App\Models\Medicine;
+use App\Models\Prescription;
 use App\Services\Medicines;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -18,6 +21,7 @@ class MedicineController extends Controller
 
     public function index(): View
     {
+        $request = request();
         $this->authorize('viewAny', Medicine::class);
 
         $data = $this->medicines->getIndexData();
@@ -28,6 +32,33 @@ class MedicineController extends Controller
             ->distinct()
             ->orderBy('category')
             ->pluck('category');
+
+        $data['prescriptionReturnUrl'] = null;
+        $context = $request->query('prescription_context');
+
+        if (is_string($context) && $context !== '') {
+            try {
+                $parts = explode('|', decrypt($context));
+                [$userId, $roleSlug, $consultationId] = count($parts) === 3 ? $parts : [null, null, null];
+                $consultation = is_numeric($consultationId)
+                    ? Consultation::with('patientVisit.statusOption')->find((int) $consultationId)
+                    : null;
+
+                if (
+                    $consultation !== null
+                    && (int) $userId === (int) $request->user()->getKey()
+                    && hash_equals((string) request()->route('roleSlug'), (string) $roleSlug)
+                    && $request->user()->can('create', [Prescription::class, $consultation])
+                ) {
+                    $data['prescriptionReturnUrl'] = route('role.prescriptions.create', [
+                        'roleSlug' => $roleSlug,
+                        'consultation' => $consultation->getKey(),
+                    ]) . '#prescription-form';
+                }
+            } catch (DecryptException) {
+                // Direct catalog access and invalid contexts have no prescription return link.
+            }
+        }
 
         return view('medicines.index', $data);
     }

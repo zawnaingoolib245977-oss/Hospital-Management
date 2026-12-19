@@ -30,7 +30,7 @@
 
     @stack('styles')
 </head>
-<body class="synora-landing min-h-screen bg-white font-sans text-[#0e0e0e] antialiased" x-data="{ mobileOpen: false }">
+<body class="synora-landing min-h-screen bg-white font-sans text-[#0e0e0e] antialiased" x-data="{ mobileOpen: false, notificationMenuOpen: false, userMenuOpen: false }">
 
 <header id="siteNav" class="fixed top-0 inset-x-0 z-50 px-4 md:px-8 pt-4">
     <div @class([
@@ -54,6 +54,7 @@
                 <a href="{{ route('login') }}" class="nav-link-landing hidden md:inline-block text-[13px] mr-3">Login</a>
                 <a href="{{ route('register') }}" class="hidden md:inline-block text-[13px] font-medium rounded-full border border-neutral-300 px-4 py-2.5 mr-1 hover:bg-[#0e0e0e] hover:text-white transition">Register</a>
             @else
+                @include('components.notification-menu')
                 <div class="relative hidden md:block" x-data="{ profileOpen: false }" x-on:click.outside="profileOpen = false">
                     <button
                         type="button"
@@ -126,7 +127,7 @@
 </header>
 
 <main>
-    @if (session('success'))
+    @if (session('success') && ! request()->routeIs('profile.edit'))
         <div class="mx-auto mt-24 max-w-7xl px-5">
             <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
         </div>
@@ -140,6 +141,10 @@
 
     @yield('content')
 </main>
+
+@if (request()->routeIs('profile.edit'))
+    @include('components.flash-notification')
+@endif
 
 <footer class="bg-white text-[#0e0e0e]">
     <div class="relative z-10 max-w-[1400px] mx-auto px-5 md:px-10 py-8">

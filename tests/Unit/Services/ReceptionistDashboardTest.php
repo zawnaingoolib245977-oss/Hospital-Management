@@ -179,9 +179,10 @@ class ReceptionistDashboardTest extends TestCase
         $completedCheckedIn = $this->makeAppointment($this->doctorTwo, $today, 'completed', now()->subHour());
         $this->makeVisitForAppointment($completedCheckedIn, VisitStatusResolver::COMPLETED_KEY, 2);
 
-        // 1 cancelled and 1 no_show today
+        // 1 cancelled, 1 no_show, and 1 expired appointment today
         $this->makeAppointment($this->doctorOne, $today, 'cancelled');
         $this->makeAppointment($this->doctorTwo, $today, 'no_show');
+        $this->makeAppointment($this->doctorTwo, $today, 'expired');
 
         // Appointments outside today must not affect today's summary or check-in counts
         $this->makeAppointment($this->doctorOne, '2026-12-12', 'confirmed');
@@ -192,16 +193,18 @@ class ReceptionistDashboardTest extends TestCase
         $this->assertSame('2026-12-13', $data['today']);
         $this->assertSame('Asia/Yangon', $data['timezone']);
         $this->assertSame([
-            'total' => 7,
+            'total' => 8,
             'pending' => 1,
             'confirmed' => 3,
             'completed' => 1,
             'cancelled' => 1,
             'no_show' => 1,
+            'expired' => 1,
+            'rejected' => 0,
         ], $data['todayAppointmentSummary']);
         $this->assertSame(1, $data['awaitingCheckInCount']);
         $this->assertSame(3, $data['checkedInCount']);
-        $this->assertCount(7, $data['todayAppointments']);
+        $this->assertCount(8, $data['todayAppointments']);
         $this->assertTrue($data['todayAppointments']->contains('id', $awaiting->id));
         $this->assertSame([$tomorrowConfirmed->id], $data['upcomingAppointments']->pluck('id')->all());
         $this->assertSame(1, $data['upcomingAppointmentsCount']);

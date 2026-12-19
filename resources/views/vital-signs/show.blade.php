@@ -21,14 +21,19 @@
 
 <div class="mx-auto max-w-5xl space-y-6">
     <section class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <a href="{{ route('role.dashboard', ['roleSlug' => request()->route('roleSlug')]) }}" class="text-sm font-semibold text-[#117D73]">← Back to Dashboard</a>
-        <div class="mt-3 flex flex-wrap items-start justify-between gap-4">
+        <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Patient Visit · Queue {{ $patientVisit->queue_number ?: '—' }}</p>
                 <h1 class="mt-1 text-xl font-bold text-slate-900">{{ $patientVisit->patient?->full_name ?: 'Unknown Patient' }}</h1>
                 <p class="mt-1 text-sm text-slate-600">{{ $patientVisit->patient?->patient_code ?: '—' }} · {{ $patientVisit->doctorProfile?->staff?->name ?: $patientVisit->doctorProfile?->staff?->full_name ?: 'Unassigned doctor' }}</p>
             </div>
-            <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700">{{ $patientVisit->statusOption?->label ?: ucwords(str_replace('_', ' ', (string) $visitStatus)) }}</span>
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ route('role.patient-visits.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
+                    <x-icon name="arrow-left" class="h-4 w-4" />
+                    Back to Queue
+                </a>
+                <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700">{{ $patientVisit->statusOption?->label ?: ucwords(str_replace('_', ' ', (string) $visitStatus)) }}</span>
+            </div>
         </div>
     </section>
 
@@ -60,8 +65,7 @@
                         <input id="bmi_preview" type="text" value="{{ $bmi !== null ? number_format((float) $bmi, 2) : '' }}" class="input-control bg-slate-50" readonly>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <a href="{{ route('role.patient-visits.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Return to Queue</a>
+                <div class="flex flex-wrap items-center justify-end gap-3">
                     <button type="submit" class="btn-primary">Save Vital Signs</button>
                 </div>
             </form>
@@ -78,7 +82,6 @@
                     <dd class="mt-1 font-semibold text-slate-800">{{ $bmi !== null ? number_format((float) $bmi, 2) : '—' }}</dd>
                 </div>
             </dl>
-            <div class="mt-6"><a href="{{ route('role.patient-visits.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Return to Queue</a></div>
         @endif
     </section>
 </div>

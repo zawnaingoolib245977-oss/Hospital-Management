@@ -67,6 +67,12 @@ class rolesRequest extends FormRequest
                 return;
             }
 
+            if (strcasecmp(trim((string) $this->input('name')), 'Nurse') === 0) {
+                $validator->errors()->add('name', 'The Nurse role is no longer supported.');
+
+                return;
+            }
+
             $requestedPermissionIds = collect(
                 $this->input('permissions', [])
             )

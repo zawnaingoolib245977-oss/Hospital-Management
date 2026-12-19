@@ -276,6 +276,24 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect('/');
     }
 
+    public function test_authenticated_pages_and_logout_responses_are_not_cacheable(): void
+    {
+        $user = User::factory()->create();
+
+        $pageResponse = $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk();
+        $this->assertStringContainsString('no-store', $pageResponse->headers->get('Cache-Control'));
+        $this->assertSame('no-cache', $pageResponse->headers->get('Pragma'));
+        $this->assertSame('0', $pageResponse->headers->get('Expires'));
+
+        $logoutResponse = $this->post('/logout')->assertRedirect('/');
+        $this->assertStringContainsString('no-store', $logoutResponse->headers->get('Cache-Control'));
+
+        $this->assertGuest();
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+    }
+
     public function test_dashboard_requires_authentication(): void
     {
         $this->get(route('dashboard'))->assertRedirect(route('login'));

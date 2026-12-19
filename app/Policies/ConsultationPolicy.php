@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Contracts\DoctorProfileInterface;
 use App\Models\Consultation;
 use App\Models\PatientVisit;
+use App\Models\Role;
 use App\Models\User;
 
 class ConsultationPolicy
@@ -28,10 +29,18 @@ class ConsultationPolicy
             return true;
         }
 
+        $activeRole = request()->attributes->get('activeRole');
+        $roleName = strtolower((string) ($activeRole instanceof Role ? $activeRole->name : current_role()));
+        $isDoctor = str_contains($roleName, 'doctor');
+
+        if (! $isDoctor) {
+            return true;
+        }
+
         $doctor = $this->doctorProfiles->findByUserId((int) $user->getKey());
 
         if ($doctor === null) {
-            return true;
+            return false;
         }
 
         return (int) $consultation->doctor_profile_id === (int) $doctor->getKey();

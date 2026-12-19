@@ -5,20 +5,6 @@
 
 @section('content')
 <div class="space-y-6">
-    @unless(($activeRole ?? null)?->name === 'Doctor')
-        <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-            <div class="flex items-center gap-4">
-                <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
-                    <x-icon name="file-heart" class="h-6 w-6" />
-                </span>
-                <div>
-                    <h2 class="text-lg font-bold text-slate-900">Medical Records</h2>
-                    <p class="mt-1 text-sm text-slate-600">Find a patient to review their longitudinal record and clinical history.</p>
-                </div>
-            </div>
-        </div>
-    @endunless
-
     <form method="GET" action="{{ route('role.medical-records.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
         <div class="relative min-w-0 flex-1">
             <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

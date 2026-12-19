@@ -75,11 +75,7 @@ class ProfileTest extends TestCase
     {
         foreach ([
             'Hospital Admin',
-            'Doctor',
             'Nurse',
-            'Receptionist',
-            'Accountant',
-            'Pharmacist',
         ] as $index => $roleName) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
             $user = User::factory()->create([
@@ -152,32 +148,67 @@ class ProfileTest extends TestCase
         $this->assertSame('staff-unique-owner@example.test', $user->fresh()->email);
     }
 
-    public function test_doctor_and_receptionist_profile_tabs_only_show_my_profile(): void
+    public function test_doctor_pharmacist_and_receptionist_profiles_share_read_only_staff_design(): void
     {
-        foreach (['Doctor', 'Receptionist'] as $roleName) {
+        foreach (['Doctor', 'Pharmacist', 'Receptionist'] as $roleName) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
             $user = User::factory()->create(['name' => "{$roleName} Profile User"]);
             $user->assignRole($role);
             $url = route('role.profile', ['roleSlug' => AdminDashboardAccess::slugFor($role)]);
 
-            $this->actingAs($user)
+            $response = $this->actingAs($user)
                 ->get($url.'?tab=overview')
                 ->assertOk()
                 ->assertSee("activeTab: 'profile'", false)
-                ->assertSee('My Profile')
-                ->assertSee('Profile Information')
                 ->assertSee("{$roleName} Profile User")
-                ->assertSee('name="name"', false)
                 ->assertDontSee('Booking Appointment')
                 ->assertDontSee('Medical Records')
                 ->assertDontSee('Overview');
 
+            $response
+                ->assertSee('Personal Information and Address')
+                ->assertSee('This information is read only and managed by Hospital Administration.')
+                ->assertDontSee('name="name"', false)
+                ->assertDontSee('Profile Information');
+
             $this->actingAs($user)
                 ->patch($url, ['name' => "Updated {$roleName}", 'email' => $user->email])
-                ->assertRedirect($url)
-                ->assertSessionHasNoErrors();
-            $this->assertSame("Updated {$roleName}", $user->fresh()->name);
+                ->assertForbidden();
+            $this->assertSame("{$roleName} Profile User", $user->fresh()->name);
         }
+    }
+
+    public function test_accountant_personal_information_and_address_are_read_only(): void
+    {
+        $role = Role::firstOrCreate(['name' => 'Accountant', 'guard_name' => 'web']);
+        $user = User::factory()->create(['name' => 'Accountant Profile']);
+        $user->assignRole($role);
+        $profileUrl = route('role.profile', ['roleSlug' => AdminDashboardAccess::slugFor($role)]);
+
+        $this->actingAs($user)
+            ->get($profileUrl.'?tab=overview')
+            ->assertOk()
+            ->assertSee("activeTab: 'profile'", false)
+            ->assertSee('Personal Information and Address')
+            ->assertSee('This information is read only and managed by Hospital Administration.')
+            ->assertSee('Accountant Profile')
+            ->assertSee('No staff address has been added.')
+            ->assertDontSee('Profile Information')
+            ->assertDontSee('name="name"', false)
+            ->assertDontSee('name="address_line_1"', false)
+            ->assertDontSee('Booking Appointment')
+            ->assertDontSee('Medical Records')
+            ->assertDontSee('Overview')
+            ->assertDontSee('My addresses');
+
+        $this->actingAs($user)
+            ->patch($profileUrl, ['name' => 'Updated Accountant', 'email' => $user->email])
+            ->assertForbidden();
+        $this->assertSame('Accountant Profile', $user->fresh()->name);
+
+        $this->actingAs($user)
+            ->patch(route('role.profile.staff-address.update', ['roleSlug' => AdminDashboardAccess::slugFor($role)]))
+            ->assertForbidden();
     }
 
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged(): void

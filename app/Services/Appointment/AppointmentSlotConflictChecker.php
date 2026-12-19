@@ -9,6 +9,7 @@ use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonInterface;
 use DateTimeImmutable;
 use Illuminate\Contracts\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -34,9 +35,15 @@ class AppointmentSlotConflictChecker
 {
     private AppointmentStatusResolver $statusResolver;
 
-    public function __construct(?AppointmentStatusResolver $statusResolver = null)
+    private PendingAppointmentExpiration $expiration;
+
+    public function __construct(
+        ?AppointmentStatusResolver $statusResolver = null,
+        ?PendingAppointmentExpiration $expiration = null,
+    )
     {
         $this->statusResolver = $statusResolver ?? new AppointmentStatusResolver;
+        $this->expiration = $expiration ?? new PendingAppointmentExpiration;
     }
 
     public function check(
@@ -118,18 +125,18 @@ class AppointmentSlotConflictChecker
      * Status IDs that block a slot, resolved through the appointment status
      * resolver so no database IDs or status names are hardcoded.
      *
-     * @return array<int, int>
+     * @return array{pending: int, confirmed: int}
      */
     private function blockingStatusIds(): array
     {
-        return array_values(array_unique([
-            (int) $this->statusResolver->resolveStatus('pending')->getKey(),
-            (int) $this->statusResolver->resolveStatus('confirmed')->getKey(),
-        ]));
+        return [
+            'pending' => (int) $this->statusResolver->resolveStatus('pending')->getKey(),
+            'confirmed' => (int) $this->statusResolver->resolveStatus('confirmed')->getKey(),
+        ];
     }
 
     /**
-     * @param  array<int, int>  $blockingStatusIds
+     * @param  array{pending: int, confirmed: int}  $blockingStatusIds
      */
     private function hasDoctorConflict(
         DoctorProfile $doctor,
@@ -142,15 +149,15 @@ class AppointmentSlotConflictChecker
     ): bool {
         $appointments = $this->blockingAppointmentsQuery($date, $blockingStatusIds, $excludeAppointmentId, $useCurrentRead)
             ->where('doctor_profile_id', $doctor->getKey())
-            ->get(['id', 'start_time', 'end_time']);
+            ->get(['id', 'start_time', 'end_time', 'appointment_date', 'created_at', 'status_option_id']);
 
-        return $this->anyOverlaps($appointments, $startSeconds, $endSeconds);
+        return $this->anyOverlaps($this->activeBlockingAppointments($appointments, $blockingStatusIds), $startSeconds, $endSeconds);
     }
 
     /**
      * Patient conflicts are checked across all doctors.
      *
-     * @param  array<int, int>  $blockingStatusIds
+     * @param  array{pending: int, confirmed: int}  $blockingStatusIds
      */
     private function hasPatientConflict(
         int $patientId,
@@ -163,9 +170,9 @@ class AppointmentSlotConflictChecker
     ): bool {
         $appointments = $this->blockingAppointmentsQuery($date, $blockingStatusIds, $excludeAppointmentId, $useCurrentRead)
             ->where('patient_id', $patientId)
-            ->get(['id', 'start_time', 'end_time']);
+            ->get(['id', 'start_time', 'end_time', 'appointment_date', 'created_at', 'status_option_id']);
 
-        return $this->anyOverlaps($appointments, $startSeconds, $endSeconds);
+        return $this->anyOverlaps($this->activeBlockingAppointments($appointments, $blockingStatusIds), $startSeconds, $endSeconds);
     }
 
     private function hasGuestPendingConflict(
@@ -196,7 +203,7 @@ class AppointmentSlotConflictChecker
     }
 
     /**
-     * @param  array<int, int>  $blockingStatusIds
+     * @param  array{pending: int, confirmed: int}  $blockingStatusIds
      */
     private function blockingAppointmentsQuery(
         string $date,
@@ -208,12 +215,27 @@ class AppointmentSlotConflictChecker
         // appointments with a NULL booking channel still block slots.
         return Appointment::query()
             ->whereDate('appointment_date', $date)
-            ->whereIn('status_option_id', $blockingStatusIds)
+            ->whereIn('status_option_id', array_values($blockingStatusIds))
             ->when(
                 $excludeAppointmentId !== null,
                 fn (Builder $query) => $query->where('id', '!=', $excludeAppointmentId)
             )
             ->when($useCurrentRead, fn (Builder $query) => $query->lockForUpdate());
+    }
+
+    /**
+     * Confirmed appointments always reserve their slot. Pending appointments
+     * stop reserving it as soon as either shared expiration cutoff is reached.
+     *
+     * @param  array{pending: int, confirmed: int}  $blockingStatusIds
+     */
+    private function activeBlockingAppointments(Collection $appointments, array $blockingStatusIds): Collection
+    {
+        return $appointments->filter(fn (Appointment $appointment): bool =>
+            (int) $appointment->status_option_id === $blockingStatusIds['confirmed']
+            || ((int) $appointment->status_option_id === $blockingStatusIds['pending']
+                && ! $this->expiration->isExpired($appointment))
+        );
     }
 
     /**

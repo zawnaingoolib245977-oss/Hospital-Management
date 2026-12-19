@@ -63,18 +63,13 @@ class PaymentRepository extends BaseRepository implements PaymentInterface
     {
         return MasterDataItem::query()
             ->whereHas('category', fn ($category) => $category->where('key', 'payment-method'))
-            ->where('is_active', true)->whereIn('key', ['cash', 'card', 'mobile-wallet', 'bank-transfer'])
+            ->where('is_active', true)->where('key', 'cash')
             ->orderBy('sort_order')->get();
     }
 
     public function lockInvoice(int $invoiceId): ?Invoice
     {
         return Invoice::query()->whereKey($invoiceId)->lockForUpdate()->first();
-    }
-
-    public function lockPayment(int $paymentId): ?Payment
-    {
-        return Payment::query()->whereKey($paymentId)->lockForUpdate()->first();
     }
 
     public function hasPendingPayment(int $invoiceId): bool
@@ -94,11 +89,6 @@ class PaymentRepository extends BaseRepository implements PaymentInterface
         })->exists();
     }
 
-    public function transactionReferenceExists(string $reference): bool
-    {
-        return Payment::query()->where('transaction_reference', $reference)->exists();
-    }
-
     public function createPayment(array $attributes): Payment
     {
         return Payment::query()->create($attributes)->load([
@@ -112,9 +102,4 @@ class PaymentRepository extends BaseRepository implements PaymentInterface
         return $invoice->refresh()->load('statusOption');
     }
 
-    public function updatePayment(Payment $payment, array $attributes): Payment
-    {
-        $payment->fill($attributes)->save();
-        return $payment->refresh()->load(['invoice', 'statusOption', 'verifier']);
-    }
 }

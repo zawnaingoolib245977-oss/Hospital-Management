@@ -3,13 +3,24 @@
 @section('title', 'Medicine Catalog')
 
 @section('content')
+@php
+    $catalogClearParameters = ['roleSlug' => request()->route('roleSlug')];
+    if ($prescriptionReturnUrl) {
+        $catalogClearParameters['prescription_context'] = request('prescription_context');
+    }
+@endphp
 <div class="space-y-6">
+    @if ($prescriptionReturnUrl)
+        <a href="{{ $prescriptionReturnUrl }}" class="btn-secondary inline-flex items-center gap-2">
+            <x-icon name="arrow-left" class="h-4 w-4" /> Back to Prescription
+        </a>
+    @endif
     <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <!-- <div>
             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#117D73]">ZENVORA Administration</p>
             <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#07345F]">Medicine Catalog</h1>
             <p class="mt-1 text-sm text-slate-500">Manage medicines, categories, pricing reference levels, and availability.</p>
-        </div>
+        </div> -->
 
         @can('medicines.manage')
             <a href="{{ route('role.medicines.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2">
@@ -26,6 +37,9 @@
 
     <div class="surface-card p-5">
         <form method="GET" action="{{ route('role.medicines.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="grid gap-4 lg:grid-cols-12 lg:items-end">
+            @if ($prescriptionReturnUrl)
+                <input type="hidden" name="prescription_context" value="{{ request('prescription_context') }}">
+            @endif
             <div class="lg:col-span-5">
                 <label for="medicine-search" class="field-label">Search</label>
                 <input id="medicine-search" type="search" name="search" value="{{ request('search') }}" class="input-control" placeholder="Code, name, generic, brand, or category">
@@ -48,8 +62,8 @@
                 </select>
             </div>
             <div class="flex gap-2 lg:col-span-2">
-                <button type="submit" class="btn-primary w-full">Apply</button>
-                <a href="{{ route('role.medicines.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary w-full text-center">Clear</a>
+                <button type="submit" class="btn-primary w-full">Search</button>
+                <a href="{{ route('role.medicines.index', $catalogClearParameters) }}" class="btn-secondary w-full text-center">Clear</a>
             </div>
         </form>
     </div>

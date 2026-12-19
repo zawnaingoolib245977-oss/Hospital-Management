@@ -114,8 +114,8 @@
             </select>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" /> Apply Filters</button>
-            <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear Filters</a>
+            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" />Search</button>
+            <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
     </form>
 

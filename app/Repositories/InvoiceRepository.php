@@ -175,6 +175,7 @@ class InvoiceRepository extends BaseRepository implements InvoiceInterface
     {
         return MasterDataItem::query()
             ->whereHas('category', fn ($category) => $category->where('key', 'invoice-status'))
+            ->whereIn('key', ['paid', 'unpaid'])
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get();

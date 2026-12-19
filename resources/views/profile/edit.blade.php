@@ -13,32 +13,34 @@
 @section('content')
 @php
     $profileOnlyRole = ($roleDashboard ?? false)
-        && in_array(($activeRole ?? null)?->name, ['Doctor', 'Receptionist'], true);
+        && in_array(strtolower((string) ($activeRole ?? null)?->name), [
+            'doctor',
+            'receptionist',
+            'accountant',
+            'pharmacist',
+            'hospital admin',
+            'super-admin',
+            'user-administrator',
+            'role-administrator',
+            'permission-administrator',
+        ], true);
     $activeTab = $profileOnlyRole
         ? 'profile'
         : (in_array(request()->query('tab'), ['overview', 'booking', 'profile', 'medical-records'], true)
         ? request()->query('tab')
-        : 'overview');
+        : 'profile');
 @endphp
-<section class="mx-auto max-w-5xl px-4 pb-10 {{ ($activeRole ?? null)?->name === 'Doctor' ? 'pt-2 sm:pt-4' : 'pt-28' }} sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
+<section class="mx-auto max-w-5xl px-4 pb-10 {{ ($roleDashboard ?? false) ? 'pt-2 sm:pt-4' : 'pt-28' }} sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
     @unless(($activeRole ?? null)?->name === 'Doctor')
-        <div class="mb-7">
-            <p class="text-sm font-medium text-indigo-600">Account settings</p>
-            <h1 class="mt-1 text-2xl font-semibold tracking-tight text-slate-900">My profile</h1>
-            <p class="mt-2 text-sm text-slate-500">View and update your personal information and security settings.</p>
-        </div>
     @endunless
 
+    @unless($profileOnlyRole)
     <div class="mb-6 flex flex-wrap gap-2 rounded-full border border-neutral-200 bg-white p-1.5 text-[12px]">
-        @unless($profileOnlyRole)
+        <button type="button" x-on:click="activeTab = 'profile'" :class="activeTab === 'profile' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Profile</button>
         <button type="button" x-on:click="activeTab = 'overview'" :class="activeTab === 'overview' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Overview</button>
         <button type="button" x-on:click="activeTab = 'booking'" :class="activeTab === 'booking' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Booking Appointment</button>
-        @endunless
-        <button type="button" x-on:click="activeTab = 'profile'" :class="activeTab === 'profile' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">My Profile</button>
-        @unless($profileOnlyRole)
-        <button type="button" x-on:click="activeTab = 'medical-records'" :class="activeTab === 'medical-records' ? 'bg-[#0e0e0e] text-white' : 'text-neutral-600 hover:text-[#0e0e0e]'" class="rounded-full px-5 py-2.5 transition">Medical Records</button>
-        @endunless
     </div>
+    @endunless
 
     @unless($profileOnlyRole)
     @include('profile.partials.overview-tab')
@@ -78,8 +80,14 @@
                 </span>
             @endif
             <div class="min-w-0 flex-1">
-                <h2 class="truncate text-base font-semibold text-slate-900">{{ $user->name }}</h2>
+                <h2 class="truncate text-base font-semibold text-slate-900">{{ $isPatientProfile && $patient ? $patient->full_name : $user->name }}</h2>
                 <p class="truncate text-sm text-slate-500">{{ $user->email }}</p>
+                @if ($isPatientProfile)
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                        <span class="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">Patient Code: {{ $patient?->patient_code ?: 'Not linked' }}</span>
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $user->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700' }}">{{ $user->is_active ? 'Active' : 'Inactive' }}</span>
+                    </div>
+                @endif
                 <form method="POST" action="{{ ($roleDashboard ?? false) ? route('role.profile.image.update', ['roleSlug' => $roleSlugs[$activeRole->id]]) : route('profile.image.update') }}" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2">
                     @csrf
                     <label class="btn-secondary cursor-pointer px-3">
@@ -114,17 +122,45 @@
     </div>
 
 
-    @if (($activeRole ?? null)?->name === 'Doctor')
+    @if ($isPatientProfile)
+        @if ($patient)
+            @include('profile.partials.patient-profile')
+        @else
+            <section class="surface-card rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+                <x-icon name="contact-round" class="mx-auto h-8 w-8 text-slate-300" />
+                <h2 class="mt-3 text-base font-semibold text-slate-900">Patient record not linked</h2>
+                <p class="mt-1 text-sm text-slate-500">Contact the hospital to link your patient record to this account.</p>
+            </section>
+        @endif
+    @elseif (in_array(($activeRole ?? null)?->name, ['Doctor', 'Accountant', 'Pharmacist', 'Receptionist'], true))
         <section class="surface-card mb-6 p-5 sm:p-6">
-            <h2 class="text-base font-semibold text-slate-900">Staff address</h2>
-            <p class="mt-1 text-sm text-slate-500">This address is managed by Hospital Administration.</p>
-            @if ($staffAddress)
-                <p class="mt-4 text-sm leading-6 text-slate-700">
-                    {{ collect([$staffAddress->address_line_1, $staffAddress->address_line_2, $staffAddress->country?->name])->filter()->implode(', ') }}
-                </p>
-            @else
-                <p class="mt-4 text-sm text-slate-500">No staff address has been added.</p>
-            @endif
+            <h2 class="text-base font-semibold text-slate-900">Personal Information and Address</h2>
+            <p class="mt-1 text-sm text-slate-500">This information is read only and managed by Hospital Administration.</p>
+            <div class="mt-5 grid gap-6 sm:grid-cols-2">
+                <div>
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Personal Information</h3>
+                    <dl class="mt-3 space-y-3">
+                        <div>
+                            <dt class="text-xs text-slate-500">Name</dt>
+                            <dd class="mt-1 text-sm font-medium text-slate-800">{{ $user->name }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-slate-500">Email</dt>
+                            <dd class="mt-1 break-all text-sm font-medium text-slate-800">{{ $user->email }}</dd>
+                        </div>
+                    </dl>
+                </div>
+                <div>
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Address</h3>
+                    @if ($staffAddress)
+                        <p class="mt-3 text-sm leading-6 text-slate-700">
+                            {{ collect([$staffAddress->address_line_1, $staffAddress->address_line_2, $staffAddress->country?->name])->filter()->implode(', ') }}
+                        </p>
+                    @else
+                        <p class="mt-3 text-sm text-slate-500">No staff address has been added.</p>
+                    @endif
+                </div>
+            </div>
         </section>
     @else
     {{-- Saved addresses --}}
@@ -246,10 +282,12 @@
     </section>
     @endif
 
-    <div class="space-y-5">
+    <div class="space-y-5 {{ $isPatientProfile ? 'mt-6' : '' }}">
+        @if (! $isPatientProfile && ! in_array(($activeRole ?? null)?->name, ['Accountant', 'Doctor', 'Pharmacist', 'Receptionist'], true))
         <section class="surface-card p-5 sm:p-6">
             @include('profile.partials.update-profile-information-form', ['user' => $user])
         </section>
+        @endif
         {{-- <section class="surface-card p-5 sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>

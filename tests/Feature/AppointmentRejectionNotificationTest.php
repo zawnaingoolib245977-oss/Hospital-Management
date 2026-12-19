@@ -15,6 +15,7 @@ use App\Models\Staff;
 use App\Models\User;
 use App\Notifications\AppointmentConfirmedNotification;
 use App\Notifications\AppointmentRejectedNotification;
+use App\Notifications\InAppAlert;
 use App\Services\Appointment\AppointmentConfirmationNotifier;
 use App\Services\Appointment\AppointmentRejectionNotifier;
 use App\Services\Appointment\AppointmentStatusService;
@@ -285,6 +286,84 @@ class AppointmentRejectionNotificationTest extends TestCase
         $this->assertSame('cancelled', $appointment->fresh()->statusOption->key);
         $this->assertCount(0, $this->sentNotifications);
         $this->assertSame(0, $patient->user?->notifications()->count() ?? 0);
+    }
+
+    public function test_status_alerts_target_assigned_doctor_and_staff_and_include_reasons(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::firstOrCreate(['name' => 'Hospital Admin', 'guard_name' => 'web']));
+        $receptionist = User::factory()->create();
+        $receptionist->assignRole(Role::firstOrCreate(['name' => 'Receptionist', 'guard_name' => 'web']));
+        $doctorUser = User::factory()->create();
+        $this->doctor->staff()->update(['user_id' => $doctorUser->id]);
+
+        $confirmedPatientUser = User::factory()->create();
+        $confirmedPatient = $this->makePatient('Targeted Confirm Patient', 'targeted-confirm@example.test', $confirmedPatientUser);
+        $confirmedAppointment = $this->makeAppointment($confirmedPatient, 'patient');
+        $confirmed = app(AppointmentStatusService::class)->transition((int) $confirmedAppointment->id, 'confirmed', $this->reviewer);
+        $this->assertTrue($confirmed->transitioned);
+        foreach ([$admin, $receptionist] as $recipient) {
+            $this->assertSame(1, $recipient->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$confirmedAppointment->id.':staff-confirmed')->count());
+        }
+        $this->assertSame(1, $doctorUser->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$confirmedAppointment->id.':doctor-confirmed')->count());
+        $this->assertSame(1, $confirmedPatientUser->notifications()->where('type', AppointmentConfirmedNotification::class)->count());
+
+        $patientUser = User::factory()->create();
+        $patient = $this->makePatient('Targeted Reject Patient', 'targeted@example.test', $patientUser);
+        $appointment = $this->makeAppointment($patient, 'patient');
+        $result = app(AppointmentStatusService::class)->transition((int) $appointment->id, 'rejected', $this->reviewer, 'Doctor unavailable.');
+        $this->assertTrue($result->transitioned);
+
+        foreach ([$admin, $receptionist] as $recipient) {
+            $alert = $recipient->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$appointment->id.':staff-rejected')->firstOrFail();
+            $this->assertSame('appointment:'.$appointment->id.':staff-rejected', $alert->data['event_key']);
+            $this->assertStringContainsString('Doctor unavailable.', $alert->data['message']);
+        }
+        $doctorRejectAlert = $doctorUser->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$appointment->id.':doctor-rejected')->firstOrFail();
+        $this->assertSame('appointment:'.$appointment->id.':doctor-rejected', $doctorRejectAlert->data['event_key']);
+        $this->assertStringContainsString('Doctor unavailable.', $doctorRejectAlert->data['message']);
+        $this->assertSame(1, $patientUser->notifications()->where('type', AppointmentRejectedNotification::class)->count());
+        $this->assertSame(0, $patientUser->notifications()->where('type', InAppAlert::class)->count());
+
+        $cancelPatientUser = User::factory()->create();
+        $cancelPatient = $this->makePatient('Targeted Cancel Patient', 'cancel-target@example.test', $cancelPatientUser);
+        $cancelAppointment = $this->makeAppointment($cancelPatient, 'patient');
+        $cancelled = app(AppointmentStatusService::class)->transition((int) $cancelAppointment->id, 'cancelled', $this->reviewer, 'Patient requested it.');
+        $this->assertTrue($cancelled->transitioned);
+        $cancelAlert = $cancelPatientUser->notifications()->where('type', InAppAlert::class)->firstOrFail();
+        $this->assertSame('appointment:'.$cancelAppointment->id.':patient-cancelled', $cancelAlert->data['event_key']);
+        $this->assertStringContainsString('Patient requested it.', $cancelAlert->data['message']);
+        foreach ([$admin, $receptionist] as $recipient) {
+            $this->assertSame(1, $recipient->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$cancelAppointment->id.':staff-cancelled')->count());
+        }
+        $this->assertSame(1, $doctorUser->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$cancelAppointment->id.':doctor-cancelled')->count());
+        $again = app(AppointmentStatusService::class)->transition((int) $cancelAppointment->id, 'cancelled', $this->reviewer, 'Patient requested it.');
+        $this->assertFalse($again->transitioned);
+        $this->assertSame(1, $cancelPatientUser->notifications()->where('type', InAppAlert::class)->count());
+    }
+
+    public function test_status_alerts_are_not_saved_when_the_outer_transaction_rolls_back(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::firstOrCreate(['name' => 'Hospital Admin', 'guard_name' => 'web']));
+        $doctorUser = User::factory()->create();
+        $this->doctor->staff()->update(['user_id' => $doctorUser->id]);
+        $patient = $this->makePatient('Rollback Alert Patient', 'rollback-alert@example.test');
+        $appointment = $this->makeAppointment($patient, 'patient');
+
+        DB::beginTransaction();
+        try {
+            $result = app(AppointmentStatusService::class)->transition((int) $appointment->id, 'cancelled', $this->reviewer, 'Rollback this cancellation.');
+            $this->assertTrue($result->transitioned);
+            $this->assertSame(0, $admin->notifications()->where('type', InAppAlert::class)->count());
+            $this->assertSame(0, $doctorUser->notifications()->where('type', InAppAlert::class)->count());
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertSame('pending', $appointment->fresh()->statusOption->key);
+        $this->assertSame(0, $admin->notifications()->where('type', InAppAlert::class)->count());
+        $this->assertSame(0, $doctorUser->notifications()->where('type', InAppAlert::class)->count());
     }
 
     public function test_patient_can_mark_persistent_appointment_notification_as_read(): void

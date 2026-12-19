@@ -27,18 +27,22 @@ class GuestStaffReviewTest extends TestCase
 
     private DoctorProfile $doctor;
     private User $reviewer;
+    private MasterDataItem $genderOption;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        CarbonImmutable::setTestNow(CarbonImmutable::create(2026, 12, 9, 8, 30, 0, 'UTC'));
-        LaravelCarbon::setTestNow(LaravelCarbon::create(2026, 12, 9, 8, 30, 0, 'UTC'));
+        CarbonImmutable::setTestNow(CarbonImmutable::create(2026, 12, 9, 15, 0, 0, 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::create(2026, 12, 9, 15, 0, 0, 'Asia/Yangon'));
 
         $activeCategory = MasterDataCategory::create(['key' => 'status', 'name' => 'Status', 'sort_order' => 1, 'is_active' => true]);
         $active = MasterDataItem::create(['master_data_category_id' => $activeCategory->id, 'key' => 'active', 'value' => 'Active', 'label' => 'Active', 'sort_order' => 1, 'is_active' => true]);
 
-        $appointmentCategory = MasterDataCategory::create(['key' => 'appointment-status', 'name' => 'Appointment Status', 'sort_order' => 2, 'is_active' => true]);
+        $genderCategory = MasterDataCategory::create(['key' => 'gender', 'name' => 'Gender', 'sort_order' => 2, 'is_active' => true]);
+        $this->genderOption = MasterDataItem::create(['master_data_category_id' => $genderCategory->id, 'key' => 'female', 'value' => 'Female', 'label' => 'Female', 'sort_order' => 1, 'is_active' => true]);
+
+        $appointmentCategory = MasterDataCategory::create(['key' => 'appointment-status', 'name' => 'Appointment Status', 'sort_order' => 3, 'is_active' => true]);
         foreach (AppointmentStatusResolver::REQUIRED_KEYS as $index => $key) {
             MasterDataItem::create(['master_data_category_id' => $appointmentCategory->id, 'key' => $key, 'value' => ucfirst($key), 'label' => ucfirst($key), 'sort_order' => $index + 1, 'is_active' => true]);
         }
@@ -125,6 +129,7 @@ class GuestStaffReviewTest extends TestCase
 
         $expired = $this->pending('none');
         $expired->forceFill(['review_expires_at' => now()->subMinute()])->save();
+        $this->assertTrue($expired->fresh()->review_expires_at->isPast());
         $expiredResult = app(GuestStaffReviewService::class)->confirm($expired->id, ['patient_mode' => 'new', 'full_name' => 'Expired Patient'], $this->reviewer);
         $this->assertFalse($expiredResult->success);
         $this->assertSame('review_expired', $expiredResult->reasonCode);
@@ -428,6 +433,10 @@ class GuestStaffReviewTest extends TestCase
             'end_time' => '09:30:00',
             'reason' => 'Staff review test',
             'submitted_full_name' => $matchStatus === 'manual_review' ? 'Manual Review Hidden Patient' : 'Guest Review Patient',
+            'submitted_demographics_encrypted' => \Illuminate\Support\Facades\Crypt::encryptString(json_encode([
+                'date_of_birth' => '1990-01-01',
+                'gender_option_id' => $this->genderOption->id,
+            ], JSON_THROW_ON_ERROR)),
             'submitted_phone_encrypted' => null,
             'submitted_email_encrypted' => null,
             'normalized_phone_hmac' => null,

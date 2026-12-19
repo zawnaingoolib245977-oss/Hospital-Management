@@ -32,8 +32,8 @@
             <div><dt class="text-xs font-semibold uppercase text-slate-400">Batch Number</dt><dd class="mt-2 text-sm text-slate-800">{{ $batch->batch_number }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-400">Manufacturing Date</dt><dd class="mt-2 text-sm text-slate-800">{{ $batch->manufacturing_date?->format('M d, Y') ?: '—' }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-400">Expiry Date</dt><dd class="mt-2 text-sm text-slate-800">{{ $batch->expiry_date->format('M d, Y') }}</dd></div>
-            <div><dt class="text-xs font-semibold uppercase text-slate-400">Purchase Price</dt><dd class="mt-2 text-sm text-slate-800">{{ number_format((float) $batch->purchase_price, 2) }}</dd></div>
-            <div><dt class="text-xs font-semibold uppercase text-slate-400">Selling Price</dt><dd class="mt-2 text-sm text-slate-800">{{ number_format((float) $batch->selling_price, 2) }}</dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-slate-400">Purchase Price</dt><dd class="mt-2 text-sm text-slate-800"><x-currency-amount :amount="$batch->purchase_price" /></dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-slate-400">Selling Price</dt><dd class="mt-2 text-sm text-slate-800"><x-currency-amount :amount="$batch->selling_price" /></dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-400">Quantity Received</dt><dd class="mt-2 text-sm text-slate-800">{{ number_format((float) $batch->quantity_received, 3) }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-400">Remaining Quantity</dt><dd class="mt-2 text-sm text-slate-800">{{ number_format((float) $batch->quantity_remaining, 3) }}</dd></div>
         </dl>

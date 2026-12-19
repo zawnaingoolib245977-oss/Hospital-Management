@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 class PrescriptionRepository extends BaseRepository implements PrescriptionInterface
 {
     private const DETAIL_RELATIONS = [
+        'patient',
         'consultation.patientVisit.patient',
         'consultation.patientVisit.statusOption',
         'doctorProfile.staff.user',
@@ -56,6 +57,7 @@ class PrescriptionRepository extends BaseRepository implements PrescriptionInter
     public function paginatedPrescriptions(array $filters = [], ?int $doctorProfileId = null): mixed
     {
         $query = Prescription::query()->with([
+            'patient:id,patient_code,full_name',
             'consultation:id,consultation_code,patient_visit_id,doctor_profile_id,consulted_at',
             'consultation.patientVisit:id,visit_code,patient_id,doctor_profile_id,status_option_id,visit_date',
             'consultation.patientVisit.patient:id,patient_code,full_name',
@@ -79,6 +81,9 @@ class PrescriptionRepository extends BaseRepository implements PrescriptionInter
                     ->orWhereHas('consultation', fn ($consultation) => $consultation
                         ->where('consultation_code', 'like', '%'.$search.'%'))
                     ->orWhereHas('consultation.patientVisit.patient', fn ($patient) => $patient
+                        ->where('full_name', 'like', '%'.$search.'%')
+                        ->orWhere('patient_code', 'like', '%'.$search.'%'))
+                    ->orWhereHas('patient', fn ($patient) => $patient
                         ->where('full_name', 'like', '%'.$search.'%')
                         ->orWhere('patient_code', 'like', '%'.$search.'%'))
                     ->orWhereHas('doctorProfile.staff', fn ($staff) => $staff

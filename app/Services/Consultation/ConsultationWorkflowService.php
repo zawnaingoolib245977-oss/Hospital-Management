@@ -112,6 +112,22 @@ class ConsultationWorkflowService
                 );
             }
 
+            $appointmentStatusKey = $visit->appointment?->statusOption?->key;
+
+            if ($appointmentStatusKey === 'no_show') {
+                return ConsultationResult::failed(
+                    'appointment_no_show',
+                    'A no-show appointment cannot start a consultation.'
+                );
+            }
+
+            if ($appointmentStatusKey === 'expired') {
+                return ConsultationResult::failed(
+                    'appointment_expired',
+                    'An expired appointment cannot start a consultation.'
+                );
+            }
+
             $consultation = $this->consultations->findByPatientVisitId($patientVisitId);
 
             if ($consultation !== null && $consultation->consulted_at !== null) {

@@ -129,7 +129,7 @@
             <x-crud.field name="license_number" label="Medical License Number" :value="$doctor?->license_number" placeholder="Medical license number" maxlength="100" is-required />
             <x-crud.field name="specialization" label="Specialization" :value="$doctor?->specialization" placeholder="Cardiology" maxlength="150" />
             <x-crud.field name="qualification" label="Qualification" type="textarea" :value="$doctor?->qualification" placeholder="Medical qualifications" rows="4" />
-            <x-crud.field name="consultation_fee" label="Consultation Fee" type="number" :value="$doctor?->consultation_fee ?? 0" min="0" step="0.01" is-required />
+            <x-crud.field name="consultation_fee" label="Consultation Fee (MMK)" type="number" :value="$doctor?->consultation_fee ?? 0" min="0" step="0.01" is-required />
         </div>
     </section>
 @else
@@ -266,7 +266,7 @@
             <x-crud.field name="license_number" label="Medical License Number" :value="old('license_number', $doctor?->license_number)" placeholder="Medical license number" maxlength="100" is-required />
             <x-crud.field name="specialization" label="Specialization" :value="old('specialization', $doctor?->specialization)" placeholder="Cardiology" maxlength="150" />
             <x-crud.field name="qualification" label="Qualification" type="textarea" :value="old('qualification', $doctor?->qualification)" placeholder="Medical qualifications" rows="4" />
-            <x-crud.field name="consultation_fee" label="Consultation Fee" type="number" :value="old('consultation_fee', $doctor?->consultation_fee ?? 0)" min="0" step="0.01" is-required />
+            <x-crud.field name="consultation_fee" label="Consultation Fee (MMK)" type="number" :value="old('consultation_fee', $doctor?->consultation_fee ?? 0)" min="0" step="0.01" is-required />
         </div>
     </section>
 @endif

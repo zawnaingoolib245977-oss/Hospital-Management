@@ -15,11 +15,13 @@ use App\Models\PatientVisit;
 use App\Models\Prescription;
 use App\Models\Staff;
 use App\Models\User;
+use App\Repositories\DispensingRepository;
 use App\Services\Dispensing\DispensingWorkflowService;
 use App\Services\DispensingStatusResolver;
 use App\Services\PrescriptionStatusResolver;
 use App\Services\VisitStatusResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use RuntimeException;
 use Tests\TestCase;
 
 class DispensingWorkflowServiceTest extends TestCase
@@ -323,6 +325,72 @@ class DispensingWorkflowServiceTest extends TestCase
         $this->assertDatabaseCount('dispensing_items', 0);
         $this->assertEquals(3, (float) $batch->refresh()->quantity_remaining);
         $this->assertEquals(100, (float) $expiredBatch->refresh()->quantity_remaining);
+        $this->assertDatabaseHas('prescriptions', [
+            'id' => $prescription->id,
+            'status_option_id' => $this->pendingStatus()->id,
+        ]);
+    }
+
+    public function test_expired_batches_are_not_dispensed_or_deducted(): void
+    {
+        $prescription = $this->makePrescription($this->pendingStatus(), [
+            $this->itemPayload($this->medicine, 5),
+        ]);
+        $expiredBatch = $this->makeBatch(
+            $this->medicine,
+            'BATCH-ONLY-EXPIRED',
+            now()->subDay()->toDateString(),
+            10,
+        );
+
+        $result = $this->service->dispense($prescription, $this->dispenser);
+
+        $this->assertFalse($result->successful);
+        $this->assertSame('insufficient_stock', $result->reasonCode);
+        $this->assertDatabaseCount('dispensings', 0);
+        $this->assertDatabaseCount('dispensing_items', 0);
+        $this->assertEquals(10, (float) $expiredBatch->refresh()->quantity_remaining);
+        $this->assertDatabaseHas('prescriptions', [
+            'id' => $prescription->id,
+            'status_option_id' => $this->pendingStatus()->id,
+        ]);
+    }
+
+    public function test_database_failure_rolls_back_stock_dispensing_records_and_prescription_status(): void
+    {
+        $prescription = $this->makePrescription($this->pendingStatus(), [
+            $this->itemPayload($this->medicine, 5),
+        ]);
+        $batch = $this->makeBatch(
+            $this->medicine,
+            'BATCH-ROLLBACK',
+            now()->addDays(5)->toDateString(),
+            10,
+        );
+
+        $failingRepository = new class extends DispensingRepository
+        {
+            public function createWithItems(array $attributes, array $items): Dispensing
+            {
+                throw new RuntimeException('Simulated dispensing record insert failure.');
+            }
+        };
+        $service = new DispensingWorkflowService(
+            $failingRepository,
+            app(PrescriptionStatusResolver::class),
+            app(DispensingStatusResolver::class),
+        );
+
+        try {
+            $service->dispense($prescription, $this->dispenser);
+            $this->fail('Expected simulated dispensing persistence failure.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Simulated dispensing record insert failure.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('dispensings', 0);
+        $this->assertDatabaseCount('dispensing_items', 0);
+        $this->assertEquals(10, (float) $batch->refresh()->quantity_remaining);
         $this->assertDatabaseHas('prescriptions', [
             'id' => $prescription->id,
             'status_option_id' => $this->pendingStatus()->id,

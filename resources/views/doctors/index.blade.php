@@ -117,8 +117,8 @@
             </select>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" /> Apply Filters</button>
-            <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear Filters</a>
+            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" /> Search</button>
+            <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
     </form>
 
@@ -146,6 +146,7 @@
                             <td class="px-5 py-4"><div class="flex justify-end gap-1.5">
                                 <a href="{{ route('role.doctors.show', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="View doctor"><x-icon name="eye" class="h-4 w-4" /></a>
                                 @can('doctors.manage')
+                                    <a href="{{ route('role.doctors.schedules.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Manage schedule" aria-label="Manage schedule for {{ $name }}"><x-icon name="calendar-clock" class="h-4 w-4" /></a>
                                     <a href="{{ route('role.doctors.edit', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="icon-button" title="Edit doctor"><x-icon name="pencil" class="h-4 w-4" /></a>
                                     @if ($status === 'active')
                                         <x-crud.confirm-action-button

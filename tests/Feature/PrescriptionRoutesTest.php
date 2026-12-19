@@ -14,11 +14,17 @@ class PrescriptionRoutesTest extends TestCase
         $create = Route::getRoutes()->getByName('role.prescriptions.create');
         $store = Route::getRoutes()->getByName('role.prescriptions.store');
         $show = Route::getRoutes()->getByName('role.prescriptions.show');
+        $record = Route::getRoutes()->getByName('role.prescriptions.record');
+        $recordStore = Route::getRoutes()->getByName('role.prescriptions.record.store');
+        $originalImage = Route::getRoutes()->getByName('role.prescriptions.original-image');
 
         $this->assertNotNull($index);
         $this->assertNotNull($create);
         $this->assertNotNull($store);
         $this->assertNotNull($show);
+        $this->assertNotNull($record);
+        $this->assertNotNull($recordStore);
+        $this->assertNotNull($originalImage);
 
         $this->assertSame('{roleSlug}/prescriptions', $index->uri());
         $this->assertSame(['GET', 'HEAD'], $index->methods());
@@ -45,5 +51,19 @@ class PrescriptionRoutesTest extends TestCase
         $this->assertSame(['GET', 'HEAD'], $show->methods());
         $this->assertContains('can:prescriptions.view', $show->gatherMiddleware());
         $this->assertSame(PrescriptionController::class.'@show', $show->getActionName());
+
+        $this->assertSame('{roleSlug}/prescriptions/record', $record->uri());
+        $this->assertSame(['GET', 'HEAD'], $record->methods());
+        $this->assertContains('can:prescriptions.create', $record->gatherMiddleware());
+        $this->assertSame(PrescriptionController::class.'@recordPage', $record->getActionName());
+
+        $this->assertSame('{roleSlug}/prescriptions/record', $recordStore->uri());
+        $this->assertSame(['POST'], $recordStore->methods());
+        $this->assertContains('can:prescriptions.create', $recordStore->gatherMiddleware());
+        $this->assertSame(PrescriptionController::class.'@record', $recordStore->getActionName());
+
+        $this->assertSame('{roleSlug}/prescriptions/{prescription}/original-image', $originalImage->uri());
+        $this->assertContains('can:prescriptions.view', $originalImage->gatherMiddleware());
+        $this->assertSame(PrescriptionController::class.'@originalImage', $originalImage->getActionName());
     }
 }

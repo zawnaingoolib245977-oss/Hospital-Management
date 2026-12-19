@@ -6,6 +6,7 @@ use App\Contracts\DepartmentInterface;
 use App\Models\Department;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +19,34 @@ class Departments extends Common
         parent::__construct($department);
 
         $this->department = $department;
+    }
+
+    public function create(array $data): Model
+    {
+        unset($data['department_code'], $data['status_option_id']);
+
+        $activeStatus = $this->statusOptionByKey('active');
+
+        if (! $activeStatus) {
+            throw ValidationException::withMessages([
+                'status_option_id' => 'The Active status is not configured in Master Data.',
+            ]);
+        }
+
+        $data['status_option_id'] = $activeStatus->getKey();
+
+        return app(DepartmentCodeGenerator::class)->withNextCode(function (string $code) use ($data): Model {
+            $data['department_code'] = $code;
+
+            return parent::create($data);
+        });
+    }
+
+    public function update(int $id, array $data): Model
+    {
+        unset($data['department_code']);
+
+        return parent::update($id, $data);
     }
 
     public function allByRole(?string $role = null)

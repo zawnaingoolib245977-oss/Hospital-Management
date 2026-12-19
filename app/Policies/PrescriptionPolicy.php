@@ -19,6 +19,12 @@ class PrescriptionPolicy
         return $user->can('prescriptions.view');
     }
 
+    public function recordHandwritten(User $user): bool
+    {
+        return $user->hasRole('Pharmacist')
+            && $user->can('prescriptions.create');
+    }
+
     public function view(User $user, Prescription $prescription): bool
     {
         if (! $user->can('prescriptions.view')) {

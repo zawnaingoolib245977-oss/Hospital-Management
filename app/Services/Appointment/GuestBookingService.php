@@ -188,12 +188,23 @@ class GuestBookingService extends Common
             );
         }
 
-        return GuestBookingResult::success(
+        $submitted = GuestBookingResult::success(
             'request_submitted',
             null,
             $match->status,
             'Your appointment request was submitted and is awaiting hospital review.',
         );
+
+        try {
+            $pending = $this->guestAppointments->findPendingById($pendingId);
+            if ($pending !== null) {
+                app(AppointmentInAppNotifier::class)->guestRequestSubmitted($pending);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return $submitted;
     }
 
     private function isBound(?GuestAppointmentPendingBooking $pending, string $publicToken, string $sessionBindingHash): bool
@@ -255,6 +266,7 @@ class GuestBookingService extends Common
         return [
             'departments' => $departments,
             'doctors' => $doctors,
+            'genders' => $this->appointments->genderOptions(),
             'availableDates' => $availableDates,
             'availableSlots' => $availableSlots,
             'selectedDepartmentId' => $departmentId,

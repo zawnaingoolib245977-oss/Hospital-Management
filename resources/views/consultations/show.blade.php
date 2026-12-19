@@ -48,13 +48,16 @@
 
 <div class="space-y-6">
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <a href="{{ route('role.appointments.show', ['roleSlug' => request()->route('roleSlug'), 'id' => $visit?->appointment_id]) }}" class="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#117D73]">← Back to appointment</a>
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Consultation</p>
                 <h1 class="mt-1 font-mono text-lg font-bold text-slate-900">{{ $consultation->consultation_code }}</h1>
             </div>
 
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ route('role.consultations.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                    <x-icon name="arrow-left" class="h-4 w-4" /> Back to Consultation Records
+                </a>
             @if ($visitStatus === 'in_consultation')
                 <span class="inline-flex rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">In Consultation</span>
             @elseif ($visitStatus === 'completed')
@@ -62,6 +65,7 @@
             @elseif ($visitStatus)
                 <span class="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{{ $visit->statusOption?->label ?: ucwords(str_replace('_', ' ', $visitStatus)) }}</span>
             @endif
+            </div>
         </div>
     </div>
 

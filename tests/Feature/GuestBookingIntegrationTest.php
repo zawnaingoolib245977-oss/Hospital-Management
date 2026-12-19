@@ -15,6 +15,7 @@ use App\Models\Patient;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Notifications\InAppAlert;
 use App\Services\Appointment\GuestBookingService;
 use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonImmutable;
@@ -22,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon as LaravelCarbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
 class GuestBookingIntegrationTest extends TestCase
@@ -35,6 +37,8 @@ class GuestBookingIntegrationTest extends TestCase
     private DoctorProfile $doctor;
 
     private MasterDataItem $activeStatus;
+
+    private MasterDataItem $genderOption;
 
     /** @var array<string, MasterDataItem> */
     private array $appointmentStatuses = [];
@@ -59,6 +63,21 @@ class GuestBookingIntegrationTest extends TestCase
             'key' => 'active',
             'value' => 'Active',
             'label' => 'Active',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        $genderCategory = MasterDataCategory::create([
+            'key' => 'gender',
+            'name' => 'Gender',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+        $this->genderOption = MasterDataItem::create([
+            'master_data_category_id' => $genderCategory->id,
+            'key' => 'female',
+            'value' => 'Female',
+            'label' => 'Female',
             'sort_order' => 1,
             'is_active' => true,
         ]);
@@ -169,6 +188,37 @@ class GuestBookingIntegrationTest extends TestCase
         ]);
     }
 
+    public function test_guest_review_alerts_are_saved_once_only_after_otp_verification(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::firstOrCreate(['name' => 'Hospital Admin', 'guard_name' => 'web']));
+        $receptionist = User::factory()->create();
+        $receptionist->assignRole(Role::firstOrCreate(['name' => 'Receptionist', 'guard_name' => 'web']));
+        $doctorUser = User::factory()->create();
+        $this->doctor->staff()->update(['user_id' => $doctorUser->id]);
+
+        [$pendingId, $token] = $this->submitGuestBooking('notify.guest@example.test', '0910000017');
+        $this->assertSame(0, $admin->notifications()->count());
+        $this->assertSame(0, $receptionist->notifications()->count());
+        $this->assertSame(0, $doctorUser->notifications()->count());
+
+        $payload = ['pending_booking_id' => $pendingId, 'public_token' => $token, 'otp' => '000000'];
+        $this->postJson(route('guest.appointments.complete'), $payload)->assertUnprocessable();
+        $this->assertSame(0, $admin->notifications()->count());
+
+        $payload['otp'] = $this->capturedOtp();
+        $this->postJson(route('guest.appointments.complete'), $payload)->assertOk();
+        $this->postJson(route('guest.appointments.complete'), $payload)->assertOk();
+
+        foreach ([$admin, $receptionist, $doctorUser] as $recipient) {
+            $this->assertSame(1, $recipient->notifications()->where('type', InAppAlert::class)->count());
+            $alert = $recipient->notifications()->where('type', InAppAlert::class)->firstOrFail();
+            $this->assertSame('guest-request:'.$pendingId.':review', $alert->data['event_key']);
+            $this->assertSame('Guest appointment request needs review', $alert->data['title']);
+        }
+        $this->assertSame(0, User::query()->whereNotIn('id', [$admin->id, $receptionist->id, $doctorUser->id])->withCount('notifications')->get()->sum('notifications_count'));
+    }
+
     public function test_otp_creates_guest_patient_but_never_creates_a_conflicting_appointment(): void
     {
         [$pendingId, $token] = $this->submitGuestBooking('rollback.guest@example.test', '0910000002');
@@ -234,6 +284,15 @@ class GuestBookingIntegrationTest extends TestCase
             'phone' => '0910000004',
             'email' => 'matched.guest@example.test',
             'user_id' => null,
+            'date_of_birth' => '1985-01-01',
+            'gender_option_id' => MasterDataItem::create([
+                'master_data_category_id' => $this->genderOption->master_data_category_id,
+                'key' => 'male',
+                'value' => 'Male',
+                'label' => 'Male',
+                'sort_order' => 2,
+                'is_active' => true,
+            ])->id,
         ]);
 
         [$pendingId, $token] = $this->submitGuestBooking('matched.guest@example.test', '0910000004');
@@ -255,6 +314,8 @@ class GuestBookingIntegrationTest extends TestCase
         $this->assertSame($patient->id, $pending->matched_patient_id);
         $this->assertNull($pending->created_patient_id);
         $this->assertDatabaseCount('patients', 1);
+        $this->assertSame('1985-01-01', $patient->fresh()->date_of_birth?->format('Y-m-d'));
+        $this->assertNotSame($this->genderOption->id, $patient->fresh()->gender_option_id);
     }
 
     public function test_existing_patient_is_not_linked_when_email_otp_is_incorrect(): void
@@ -322,11 +383,76 @@ class GuestBookingIntegrationTest extends TestCase
             'end_time' => '09:30:00',
             'full_name' => 'Phone Only Guest',
             'phone' => '0910000047',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'email' => null,
             'idempotency_key' => bin2hex(random_bytes(32)),
         ])->assertUnprocessable()->assertJsonValidationErrors('email');
 
         $this->assertDatabaseCount('guest_appointment_pending_bookings', 0);
+    }
+
+    public function test_guest_booking_requires_date_of_birth_and_gender(): void
+    {
+        $this->get(route('guest.appointments.create'))
+            ->assertOk()
+            ->assertSee('Personal Information')
+            ->assertSee('name="date_of_birth"', false)
+            ->assertSee('name="gender_option_id"', false)
+            ->assertSee('Female');
+
+        $payload = [
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'full_name' => 'Incomplete Guest Patient',
+            'phone' => '0910000050',
+            'email' => 'incomplete.guest@example.test',
+            'gender_option_id' => $this->genderOption->id,
+            'idempotency_key' => bin2hex(random_bytes(32)),
+        ];
+
+        $this->postJson(route('guest.appointments.booking.submit'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('date_of_birth');
+
+        $payload['date_of_birth'] = '1990-01-01';
+        unset($payload['gender_option_id']);
+        $payload['idempotency_key'] = bin2hex(random_bytes(32));
+
+        $this->postJson(route('guest.appointments.booking.submit'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('gender_option_id');
+
+        $this->assertDatabaseCount('guest_appointment_pending_bookings', 0);
+        $this->assertDatabaseCount('patients', 0);
+    }
+
+    public function test_public_home_guest_booking_modal_shows_required_demographics_and_active_gender_options(): void
+    {
+        $inactiveGender = MasterDataItem::create([
+            'master_data_category_id' => $this->genderOption->master_data_category_id,
+            'key' => 'inactive-gender',
+            'value' => 'Inactive Gender',
+            'label' => 'Inactive Gender',
+            'sort_order' => 2,
+            'is_active' => false,
+        ]);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('<form id="bookingForm"', false)
+            ->assertSee('id="bkDateOfBirth" name="date_of_birth" type="date"', false)
+            ->assertSee('id="bkGender" name="gender_option_id"', false)
+            ->assertSee('autocomplete="bday" class="field mt-1.5" required', false)
+            ->assertSee('id="bkGender" name="gender_option_id" class="field mt-1.5" required', false)
+            ->assertSee('Female')
+            ->assertDontSee('value="'.$inactiveGender->id.'">Inactive Gender', false)
+            ->assertSee('chk(bkDateOfBirth, !bkDateOfBirth.value', false)
+            ->assertSee('chk(bkGender, !bkGender.value', false)
+            ->assertSee('date_of_birth: bkDateOfBirth.value', false)
+            ->assertSee('gender_option_id: Number(bkGender.value)', false);
     }
 
     public function test_multiple_patients_with_verified_email_are_left_for_manual_review(): void
@@ -455,6 +581,8 @@ class GuestBookingIntegrationTest extends TestCase
             'end_time' => '09:30:00',
             'reason' => 'Competing request',
             'full_name' => 'Second Guest',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'phone' => '0910000085',
             'email' => 'second-reservation@example.test',
             'idempotency_key' => bin2hex(random_bytes(32)),
@@ -504,7 +632,54 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertOk()
             ->assertSee('Booked')
             ->assertSee('line-through', false)
-            ->assertSee('name="slot" value="09:00:00|09:30:00" class="peer sr-only" disabled', false);
+            ->assertSee('name="slot" value="09:00:00|09:30:00" class="peer sr-only" required disabled', false);
+    }
+
+    public function test_guest_modal_loads_initial_available_date_and_reloads_when_switching_dates(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::create(2026, 12, 14, 1, 0, 0, 'UTC'));
+        LaravelCarbon::setTestNow(LaravelCarbon::create(2026, 12, 14, 1, 0, 0, 'UTC'));
+        DoctorSchedule::create([
+            'doctor_profile_id' => $this->doctor->id,
+            'day_of_week' => 2,
+            'start_time' => '09:00:00',
+            'end_time' => '10:00:00',
+            'slot_duration_minutes' => 30,
+            'is_active' => true,
+        ]);
+
+        $options = [
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+        ];
+        $dates = $this->getJson(route('guest.appointments.options', $options))
+            ->assertOk()
+            ->json('dates');
+
+        $this->assertSame(self::DATE, $dates[0]);
+        $this->assertSame('2026-12-15', $dates[1]);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('const preferredDate =', false)
+            ->assertSee('bkDate.value = preferredDate;', false)
+            ->assertSee('await renderSlots();', false);
+
+        $todaySlots = $this->getJson(route('guest.appointments.options', $options + [
+            'appointment_date' => self::DATE,
+        ]))->assertOk()->json('slots');
+        $tomorrowSlots = $this->getJson(route('guest.appointments.options', $options + [
+            'appointment_date' => '2026-12-15',
+        ]))->assertOk()->json('slots');
+        $todaySlotsAfterReturn = $this->getJson(route('guest.appointments.options', $options + [
+            'appointment_date' => self::DATE,
+        ]))->assertOk()->json('slots');
+
+        $this->assertCount(2, $todaySlots);
+        $this->assertCount(2, $tomorrowSlots);
+        $this->assertSame($todaySlots, $todaySlotsAfterReturn);
+        $this->assertTrue($todaySlots[0]['available']);
+        $this->assertTrue($tomorrowSlots[0]['available']);
     }
 
     public function test_otp_verified_guest_pending_request_shows_disabled_slot_after_page_refresh(): void
@@ -549,6 +724,8 @@ class GuestBookingIntegrationTest extends TestCase
             'end_time' => '09:30:00',
             'reason' => 'Blocked slot test',
             'full_name' => 'Blocked Guest Patient',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'phone' => '0910000999',
             'email' => 'blocked.guest@example.test',
             'idempotency_key' => bin2hex(random_bytes(32)),
@@ -574,11 +751,18 @@ class GuestBookingIntegrationTest extends TestCase
         $this->assertDatabaseCount('appointments', 0);
 
         $pending = GuestAppointmentPendingBooking::findOrFail($pendingId);
+        $this->assertSame([
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
+        ], json_decode(Crypt::decryptString($pending->submitted_demographics_encrypted), true, flags: JSON_THROW_ON_ERROR));
         $this->assertSame(GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING, $pending->review_status);
         $this->assertNotNull($pending->otp_verified_at);
         $this->assertNotNull($pending->created_patient_id);
         $this->assertNull($pending->matched_patient_id);
         $this->assertNull($pending->appointment_id);
+        $patient = Patient::query()->findOrFail($pending->created_patient_id);
+        $this->assertSame('1990-01-01', $patient->date_of_birth?->format('Y-m-d'));
+        $this->assertSame($this->genderOption->id, $patient->gender_option_id);
     }
 
     public function test_otp_completion_does_not_create_appointment_when_slot_conflicts(): void
@@ -715,6 +899,8 @@ class GuestBookingIntegrationTest extends TestCase
             'end_time' => '09:30:00',
             'reason' => 'Duplicate guest slot attempt',
             'full_name' => 'Guest Integration Patient',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'phone' => '0910000098',
             'email' => 'duplicate-slot@example.test',
             'idempotency_key' => bin2hex(random_bytes(32)),
@@ -745,6 +931,8 @@ class GuestBookingIntegrationTest extends TestCase
             'patient_code' => 'PT-BOOKING-OWNER',
             'full_name' => 'Booking Patient',
             'user_id' => $user->id,
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
         ]);
         $otherPatient = Patient::create([
             'patient_code' => 'PT-BOOKING-OTHER',
@@ -907,6 +1095,8 @@ class GuestBookingIntegrationTest extends TestCase
             'full_name' => 'Guest Integration Patient',
             'phone' => $phone,
             'email' => $email,
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'idempotency_key' => bin2hex(random_bytes(32)),
         ]);
 

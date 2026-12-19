@@ -22,8 +22,4 @@ class PaymentPolicy
         return $user->can('payments.create');
     }
 
-    public function verify(User $user, Payment $payment): bool
-    {
-        return $user->can('payments.verify');
-    }
 }

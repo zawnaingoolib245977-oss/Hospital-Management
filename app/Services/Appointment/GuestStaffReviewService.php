@@ -105,10 +105,22 @@ class GuestStaffReviewService
                         );
                     }
                 } else {
+                    $demographics = $pending->submittedDemographics();
+                    $dateOfBirth = $data['date_of_birth'] ?? $demographics['date_of_birth'] ?? null;
+                    $genderOptionId = $data['gender_option_id'] ?? $demographics['gender_option_id'] ?? null;
+
+                    if (! filled($dateOfBirth) || ! filled($genderOptionId)) {
+                        return GuestStaffReviewResult::failure(
+                            'patient_demographics_required',
+                            'Date of birth and gender are required to create a new Patient.',
+                            $pending,
+                        );
+                    }
+
                     $patient = $this->guestAppointments->createGuestPatient([
                         'full_name' => $data['full_name'],
-                        'date_of_birth' => $data['date_of_birth'] ?? null,
-                        'gender_option_id' => $data['gender_option_id'] ?? null,
+                        'date_of_birth' => $dateOfBirth,
+                        'gender_option_id' => $genderOptionId,
                         'phone' => $data['phone'] ?? $this->decryptContact($pending->submitted_phone_encrypted),
                         'email' => $data['email'] ?? $this->decryptContact($pending->submitted_email_encrypted),
                         'residential_address_id' => $data['residential_address_id'] ?? null,

@@ -9,6 +9,7 @@ use App\Models\Media;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Services\DepartmentCodeGenerator;
 use App\Services\StaffEmployeeCodeGenerator;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -50,26 +51,26 @@ class DoctorShowcaseSeeder extends Seeder
 
         $departmentRecords = [];
         foreach ($departments as $code => [$name, $description]) {
-            $departmentCode = 'DEPT-'.$code;
-            $departmentByName = Department::query()->where('name', $name)->first();
-            $departmentByCode = Department::query()->where('department_code', $departmentCode)->first();
-            $department = $departmentByName ?? $departmentByCode;
+            $department = Department::query()->where('name', $name)->first();
 
-            if (! $department) {
-                $department = new Department(['department_code' => $departmentCode]);
-            } elseif (! Department::query()
-                ->where('department_code', $departmentCode)
-                ->where('id', '!=', $department->getKey())
-                ->exists()) {
-                $department->department_code = $departmentCode;
+            if ($department) {
+                $department->fill([
+                    'description' => $description,
+                    'location' => 'Main Hospital',
+                    'status_option_id' => $activeStatus->getKey(),
+                ])->save();
+            } else {
+                $department = app(DepartmentCodeGenerator::class)->withNextCode(
+                    fn (string $departmentCode) => Department::query()->create([
+                        'department_code' => $departmentCode,
+                        'name' => $name,
+                        'description' => $description,
+                        'location' => 'Main Hospital',
+                        'status_option_id' => $activeStatus->getKey(),
+                    ])
+                );
             }
 
-            $department->fill([
-                'name' => $name,
-                'description' => $description,
-                'location' => 'Main Hospital',
-                'status_option_id' => $activeStatus->getKey(),
-            ])->save();
             $departmentRecords[$code] = $department;
         }
 

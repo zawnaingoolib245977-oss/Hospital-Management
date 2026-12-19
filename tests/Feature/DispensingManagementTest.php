@@ -17,11 +17,15 @@ use App\Models\Prescription;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Notifications\InAppAlert;
 use App\Services\DispensingStatusResolver;
 use App\Services\PrescriptionStatusResolver;
 use App\Services\VisitStatusResolver;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DispensingManagementTest extends TestCase
@@ -227,13 +231,19 @@ class DispensingManagementTest extends TestCase
         ]);
 
         $pharmacistRole = $this->makeRole('Pharmacist', [
+            'dashboard.view',
             'dispensings.view',
+            'prescriptions.view',
+            'prescriptions.create',
             'prescriptions.dispense',
+            'medicines.view',
+            'medicines.manage',
+            'medicines.expiry.view',
         ]);
         $viewerRole = $this->makeRole('Dispensing Viewer', ['dispensings.view']);
         $prescriptionRole = $this->makeRole('Prescription User', ['prescriptions.view']);
 
-        $this->pharmacist = User::factory()->create();
+        $this->pharmacist = User::factory()->create(['email_verified_at' => now()]);
         $this->pharmacist->assignRole($pharmacistRole);
 
         $this->dispensingViewer = User::factory()->create();
@@ -249,6 +259,17 @@ class DispensingManagementTest extends TestCase
 
     public function test_pharmacist_can_dispense_a_pending_prescription(): void
     {
+        $doctor = $this->prescription->doctorProfile->staff->user;
+        $doctor->assignRole($this->makeRole('Doctor', ['prescriptions.view']));
+        $this->actingAs($this->pharmacist)
+            ->get(route('role.prescriptions.show', [
+                'roleSlug' => $this->pharmacistSlug,
+                'prescription' => $this->prescription->id,
+            ]))
+            ->assertOk()
+            ->assertSee('Dispense Prescription')
+            ->assertSee($this->storeUrl(), false);
+
         $response = $this->actingAs($this->pharmacist)
             ->post($this->storeUrl(), [
                 'notes' => 'Dispensed at the pharmacy counter.',
@@ -256,18 +277,35 @@ class DispensingManagementTest extends TestCase
 
         $dispensing = Dispensing::query()->firstOrFail();
 
-        $response
-            ->assertRedirect(route('role.dispensings.show', [
+        $prescriptionUrl = route('role.prescriptions.show', [
                 'roleSlug' => $this->pharmacistSlug,
-                'dispensing' => $dispensing->id,
-            ]))
-            ->assertSessionHas('success');
+                'prescription' => $this->prescription->id,
+            ]);
+
+        $response
+            ->assertRedirect($prescriptionUrl)
+            ->assertSessionHas('success', 'Prescription dispensed successfully.');
+
+        $this->actingAs($this->pharmacist)
+            ->get($prescriptionUrl)
+            ->assertOk()
+            ->assertSee('Prescription dispensed successfully.')
+            ->assertSee('Dispensed')
+            ->assertDontSee('Dispense Prescription');
 
         $this->assertMatchesRegularExpression('/^DSP-[A-Z0-9]{10}$/', $dispensing->dispensing_code);
         $this->assertSame($this->prescription->id, (int) $dispensing->prescription_id);
         $this->assertSame($this->pharmacist->id, (int) $dispensing->dispensed_by);
         $this->assertSame($this->dispensingCompletedStatus->id, (int) $dispensing->status_option_id);
         $this->assertSame('Dispensed at the pharmacy counter.', $dispensing->notes);
+        $doctorAlert = $doctor->notifications()->where('type', InAppAlert::class)->firstOrFail();
+        $this->assertSame('dispensing:'.$dispensing->id.':completed', $doctorAlert->data['event_key']);
+        $this->assertSame('Prescription dispensed', $doctorAlert->data['title']);
+        $this->assertStringContainsString($this->prescription->prescription_code, $doctorAlert->data['message']);
+        $this->assertStringContainsString('Dispensing HTTP Patient', $doctorAlert->data['message']);
+        $this->assertSame('/doctor/prescriptions/'.$this->prescription->id, $doctorAlert->data['action_url']);
+        $this->assertSame(0, $this->pharmacist->notifications()->where('type', InAppAlert::class)->count());
+        $this->actingAs($doctor)->get($doctorAlert->data['action_url'])->assertOk();
 
         $this->assertDatabaseHas('prescriptions', [
             'id' => $this->prescription->id,
@@ -282,6 +320,234 @@ class DispensingManagementTest extends TestCase
             'subtotal' => 50,
         ]);
         $this->assertEquals(10, (float) $this->batch->refresh()->quantity_remaining);
+    }
+
+    public function test_dashboard_low_stock_count_uses_updated_batch_quantity_after_dispensing(): void
+    {
+        $this->medicine->update(['reorder_level' => 15]);
+
+        $response = $this->actingAs($this->pharmacist)
+            ->post($this->storeUrl());
+        $response->assertRedirect();
+        $this->assertEquals(10, (float) $this->batch->refresh()->quantity_remaining);
+
+        $this->actingAs($this->pharmacist)
+            ->get(route('role.dashboard', ['roleSlug' => $this->pharmacistSlug]))
+            ->assertOk()
+            ->assertSeeTextInOrder(['Low Stock Medicines', '1']);
+    }
+
+    public function test_doctor_alert_and_stock_changes_roll_back_with_failed_outer_transaction(): void
+    {
+        $doctor = $this->prescription->doctorProfile->staff->user;
+        $doctor->assignRole($this->makeRole('Doctor', ['prescriptions.view']));
+        $quantityBefore = (float) $this->batch->quantity_remaining;
+
+        DB::beginTransaction();
+        try {
+            $result = app(\App\Services\Dispensing\DispensingWorkflowService::class)
+                ->dispense($this->prescription, $this->pharmacist);
+            $this->assertTrue($result->successful);
+            $this->assertSame(0, $doctor->notifications()->where('type', InAppAlert::class)->count());
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertSame(0, Dispensing::query()->count());
+        $this->assertEquals($quantityBefore, (float) $this->batch->fresh()->quantity_remaining);
+        $this->assertSame(0, $doctor->notifications()->where('type', InAppAlert::class)->count());
+    }
+
+    public function test_pharmacist_can_record_a_handwritten_prescription_dispense_it_and_view_history(): void
+    {
+        Storage::fake('private');
+
+        $patient = $this->prescription->consultation->patientVisit->patient;
+        $recordUrl = route('role.prescriptions.record', ['roleSlug' => $this->pharmacistSlug]);
+
+        $this->actingAs($this->pharmacist)
+            ->get($recordUrl)
+            ->assertOk()
+            ->assertSee('Prescription Recording')
+            ->assertSee('Prescription List')
+            ->assertSee('Dispensing History')
+            ->assertSee('Medicine Management')
+            ->assertSee($this->prescription->consultation->patientVisit->patient->full_name)
+            ->assertSee('Never guess unclear handwriting');
+
+        $response = $this->actingAs($this->pharmacist)
+            ->post(route('role.prescriptions.record.store', ['roleSlug' => $this->pharmacistSlug]), [
+                'patient_id' => $patient->id,
+                'doctor_profile_id' => $this->prescription->doctor_profile_id,
+                'prescribed_at' => now()->subDay()->toDateString(),
+                'clarification_confirmed' => '1',
+                'items' => [[
+                    'medicine_id' => $this->medicine->id,
+                    'dosage' => '1 tablet',
+                    'frequency' => 'Once daily',
+                    'duration_days' => 5,
+                    'quantity' => 5,
+                    'instructions' => 'Take after meals.',
+                ]],
+                'original_image' => UploadedFile::fake()->image('handwritten-prescription.png'),
+            ]);
+
+        $recorded = Prescription::query()->where('created_by', $this->pharmacist->id)->latest('id')->firstOrFail();
+        $showUrl = route('role.prescriptions.show', [
+            'roleSlug' => $this->pharmacistSlug,
+            'prescription' => $recorded->id,
+        ]);
+
+        $response->assertRedirect($showUrl)->assertSessionHas('success');
+        $this->assertSame(0, $this->pharmacist->notifications()->where('type', InAppAlert::class)->count(), 'The pharmacist must not be notified about their own handwritten prescription.');
+        $this->assertSame($this->pharmacist->id, (int) $recorded->created_by);
+        $this->assertNull($recorded->consultation_id);
+        $this->assertSame($patient->id, (int) $recorded->patient_id);
+        $this->assertSame($this->prescription->doctor_profile_id, (int) $recorded->doctor_profile_id);
+        $this->assertSame(now()->subDay()->toDateString(), $recorded->prescribed_at->toDateString());
+        $this->assertDatabaseHas('prescription_items', [
+            'prescription_id' => $recorded->id,
+            'medicine_id' => $this->medicine->id,
+            'dosage' => '1 tablet',
+            'frequency' => 'Once daily',
+            'duration_days' => 5,
+            'quantity' => 5,
+        ]);
+        $media = $recorded->media()->firstOrFail();
+        Storage::disk('private')->assertExists($media->url);
+
+        $this->actingAs($this->pharmacist)
+            ->get(route('role.prescriptions.original-image', [
+                'roleSlug' => $this->pharmacistSlug,
+                'prescription' => $recorded->id,
+            ]))
+            ->assertOk();
+
+        $this->actingAs($this->pharmacist)
+            ->post(route('role.dispensings.store', [
+                'roleSlug' => $this->pharmacistSlug,
+                'prescription' => $recorded->id,
+            ]))
+            ->assertRedirect($showUrl)
+            ->assertSessionHas('success');
+
+        $dispensing = Dispensing::query()->where('prescription_id', $recorded->id)->firstOrFail();
+        $this->assertDatabaseHas('dispensing_items', [
+            'dispensing_id' => $dispensing->id,
+            'prescription_item_id' => $recorded->items()->firstOrFail()->id,
+            'medicine_id' => $this->medicine->id,
+            'medicine_batch_id' => $this->batch->id,
+            'quantity_dispensed' => 5,
+        ]);
+        $this->assertEquals(15, (float) $this->batch->refresh()->quantity_remaining);
+
+        $this->actingAs($this->pharmacist)
+            ->get(route('role.dispensing-history.index', ['roleSlug' => $this->pharmacistSlug]))
+            ->assertOk()
+            ->assertSee($recorded->prescription_code)
+            ->assertSee($dispensing->dispensing_code)
+            ->assertSee('Paracetamol')
+            ->assertSee('BATCH-DISPENSING-HTTP');
+    }
+
+    public function test_only_a_pharmacist_can_access_handwritten_prescription_recording(): void
+    {
+        $doctorRecorderRole = $this->makeRole('Prescription Recorder', [
+            'prescriptions.view',
+            'prescriptions.create',
+        ]);
+        $doctorRecorder = User::factory()->create();
+        $doctorRecorder->assignRole($doctorRecorderRole);
+        $slug = AdminDashboardAccess::slugFor($doctorRecorderRole);
+
+        $this->actingAs($doctorRecorder)
+            ->get(route('role.prescriptions.record', ['roleSlug' => $slug]))
+            ->assertForbidden();
+
+        $this->actingAs($doctorRecorder)
+            ->get(route('role.prescriptions.index', ['roleSlug' => $slug]))
+            ->assertOk()
+            ->assertDontSee('Prescription Recording');
+    }
+
+    public function test_handwritten_prescription_requires_confirmation_of_doctor_clarification(): void
+    {
+        $this->actingAs($this->pharmacist)
+            ->from(route('role.prescriptions.record', ['roleSlug' => $this->pharmacistSlug]))
+            ->post(route('role.prescriptions.record.store', ['roleSlug' => $this->pharmacistSlug]), [
+                'consultation_id' => $this->prescription->consultation_id,
+                'prescribed_at' => now()->toDateString(),
+                'items' => [[
+                    'medicine_id' => $this->medicine->id,
+                    'dosage' => '1 tablet',
+                    'frequency' => 'Once daily',
+                    'quantity' => 5,
+                ]],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('clarification_confirmed');
+
+        $this->assertSame(1, Prescription::query()->count());
+        $this->assertDatabaseCount('dispensings', 0);
+        $this->assertEquals(20, (float) $this->batch->refresh()->quantity_remaining);
+    }
+
+    public function test_prescription_viewer_without_dispense_permission_does_not_see_dispense_action(): void
+    {
+        $prescriptionViewerRole = $this->makeRole('Prescription Viewer', ['prescriptions.view']);
+        $prescriptionViewer = User::factory()->create();
+        $prescriptionViewer->assignRole($prescriptionViewerRole);
+        $prescriptionViewerSlug = AdminDashboardAccess::slugFor($prescriptionViewerRole);
+
+        $this->actingAs($prescriptionViewer)
+            ->get(route('role.prescriptions.show', [
+                'roleSlug' => $prescriptionViewerSlug,
+                'prescription' => $this->prescription->id,
+            ]))
+            ->assertOk()
+            ->assertDontSee('Dispense Prescription');
+    }
+
+    public function test_dispense_action_is_hidden_for_non_pending_or_empty_prescriptions(): void
+    {
+        $statusCategory = MasterDataCategory::query()
+            ->where('key', PrescriptionStatusResolver::CATEGORY_KEY)
+            ->firstOrFail();
+        $pendingStatus = MasterDataItem::query()
+            ->where('master_data_category_id', $statusCategory->id)
+            ->where('key', PrescriptionStatusResolver::PENDING_KEY)
+            ->firstOrFail();
+        $cancelledStatus = MasterDataItem::create([
+            'master_data_category_id' => $statusCategory->id,
+            'key' => PrescriptionStatusResolver::CANCELLED_KEY,
+            'value' => 'Cancelled',
+            'label' => 'Cancelled',
+            'sort_order' => 3,
+            'is_active' => true,
+        ]);
+
+        foreach ([$this->prescriptionDispensedStatus, $cancelledStatus] as $status) {
+            $this->prescription->update(['status_option_id' => $status->id]);
+
+            $this->actingAs($this->pharmacist)
+                ->get(route('role.prescriptions.show', [
+                    'roleSlug' => $this->pharmacistSlug,
+                    'prescription' => $this->prescription->id,
+                ]))
+                ->assertOk()
+                ->assertDontSee('Dispense Prescription');
+        }
+
+        $this->prescription->update(['status_option_id' => $pendingStatus->id]);
+        $this->prescription->items()->delete();
+
+        $this->actingAs($this->pharmacist)
+            ->get(route('role.prescriptions.show', [
+                'roleSlug' => $this->pharmacistSlug,
+                'prescription' => $this->prescription->id,
+            ]))
+            ->assertOk()
+            ->assertDontSee('Dispense Prescription');
     }
 
     public function test_client_supplied_stock_batch_price_subtotal_and_status_are_ignored(): void
@@ -353,6 +619,33 @@ class DispensingManagementTest extends TestCase
         $this->assertEquals(20, (float) $this->batch->refresh()->quantity_remaining);
     }
 
+    public function test_non_pharmacist_with_dispense_permission_cannot_see_or_use_dispense_action(): void
+    {
+        $role = $this->makeRole('Dispense Permission Only', [
+            'prescriptions.view',
+            'prescriptions.dispense',
+        ]);
+        $user = User::factory()->create();
+        $user->assignRole($role);
+        $slug = AdminDashboardAccess::slugFor($role);
+
+        $this->actingAs($user)
+            ->get(route('role.prescriptions.show', [
+                'roleSlug' => $slug,
+                'prescription' => $this->prescription->id,
+            ]))
+            ->assertOk()
+            ->assertDontSee('Dispense Prescription');
+
+        $this->post(route('role.dispensings.store', [
+            'roleSlug' => $slug,
+            'prescription' => $this->prescription->id,
+        ]))->assertForbidden();
+
+        $this->assertDatabaseCount('dispensings', 0);
+        $this->assertEquals(20, (float) $this->batch->refresh()->quantity_remaining);
+    }
+
     public function test_user_without_dispensings_view_permission_cannot_list_or_view_dispensings(): void
     {
         $dispensing = $this->dispenseAsPharmacist();
@@ -386,11 +679,20 @@ class DispensingManagementTest extends TestCase
     public function test_workflow_failure_is_returned_as_a_validation_style_error(): void
     {
         $this->batch->update(['quantity_remaining' => 3]);
+        $prescriptionUrl = route('role.prescriptions.show', [
+            'roleSlug' => $this->pharmacistSlug,
+            'prescription' => $this->prescription->id,
+        ]);
 
         $this->actingAs($this->pharmacist)
-            ->from('/')
+            ->get($prescriptionUrl)
+            ->assertOk()
+            ->assertSee('Dispense Prescription');
+
+        $this->actingAs($this->pharmacist)
+            ->from($prescriptionUrl)
             ->post($this->storeUrl())
-            ->assertRedirect('/')
+            ->assertRedirect($prescriptionUrl)
             ->assertSessionHas('error', 'Available stock is insufficient to dispense the full prescribed quantity.');
 
         $this->assertDatabaseCount('dispensings', 0);

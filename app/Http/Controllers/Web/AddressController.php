@@ -48,16 +48,30 @@ class AddressController extends Controller
         $this->assertAddressManagementAllowed($request);
 
         $data = $this->validatedData($request);
+        $user = $request->user();
+        $patient = null;
+        if ($user->hasRole('Patient')) {
+            $patientRelation = $user->patientRecord();
+            abort_unless($patientRelation->count() === 1, 403);
+            $patient = $patientRelation->first();
+        }
 
-        DB::transaction(function () use ($request, &$data): void {
+        DB::transaction(function () use ($user, $patient, &$data): void {
             if ($data['is_default'] ?? false) {
-                $request->user()->addresses()->update(['is_default' => false]);
+                $user->addresses()->update(['is_default' => false]);
             }
 
-            $request->user()->addresses()->create($data);
+            $address = $user->addresses()->create($data);
+            if ($patient) {
+                $patient->forceFill(['residential_address_id' => $address->getKey()])->save();
+            }
         });
 
-        return redirect('/profile')->with('success', 'Address saved.');
+        $profileUrl = $user->hasRole('Patient')
+            ? route('profile.edit', ['tab' => 'profile'])
+            : '/profile';
+
+        return redirect($profileUrl)->with('success', 'Address saved.');
     }
 
     public function edit(Request $request, Address $address): View
@@ -93,7 +107,11 @@ class AddressController extends Controller
             $address->update($data);
         });
 
-        return redirect('/profile')->with('success', 'Address updated.');
+        $profileUrl = $request->user()->hasRole('Patient')
+            ? route('profile.edit', ['tab' => 'profile'])
+            : '/profile';
+
+        return redirect($profileUrl)->with('success', 'Address updated.');
     }
 
     public function destroy(Request $request, Address $address): RedirectResponse

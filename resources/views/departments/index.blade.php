@@ -115,15 +115,6 @@
                   action="{{ route('role.departments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
                   class="p-5">
 
-                @if (request('search') || request('status'))
-                    <div class="mb-4 flex justify-end">
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E5F5F3] px-3 py-1 text-xs font-medium text-[#117D73]">
-                            <span class="h-1.5 w-1.5 rounded-full bg-[#117D73]"></span>
-                            Filters applied
-                        </span>
-                    </div>
-                @endif
-
                 <div class="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-end">
 
                     <div class="lg:col-span-6">
@@ -166,13 +157,11 @@
 
                     <div class="flex flex-col gap-2 sm:flex-row lg:col-span-3">
                         <button type="submit" class="btn-primary inline-flex w-full items-center justify-center gap-2">
-                            <x-icon name="filter" class="h-4 w-4" />
-                            Apply
+                            Search
                         </button>
 
                         <a href="{{ route('role.departments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
                            class="btn-secondary inline-flex w-full items-center justify-center gap-2">
-                            <x-icon name="x" class="h-4 w-4" />
                             Clear
                         </a>
                     </div>
@@ -195,7 +184,7 @@
             <a href="{{ route('role.departments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
                class="inline-flex items-center gap-1.5 text-sm font-medium text-[#117D73] hover:text-[#07345F]">
                 <x-icon name="x" class="h-4 w-4" />
-                Reset filters
+                Clear
             </a>
         @endif
     </div>
@@ -453,7 +442,7 @@
                     <a href="{{ route('role.departments.index', ['roleSlug' => request()->route('roleSlug')]) }}"
                        class="btn-secondary inline-flex items-center gap-2">
                         <x-icon name="x" class="h-4 w-4" />
-                        Clear Filters
+                        Clear
                     </a>
                 @endif
 

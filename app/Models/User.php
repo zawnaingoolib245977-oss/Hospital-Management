@@ -18,13 +18,12 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     private const TEMPORARY_PASSWORD_ROLES = [
-        'Hospital Admin', 'Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist',
+        'Hospital Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist',
     ];
 
     private const HOSPITAL_STAFF_ROLES = [
         'Hospital Admin',
         'Doctor',
-        'Nurse',
         'Receptionist',
         'Accountant',
         'Pharmacist',

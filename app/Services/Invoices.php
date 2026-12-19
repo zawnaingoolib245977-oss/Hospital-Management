@@ -41,7 +41,7 @@ class Invoices extends Common
     public function createForVisit(int $visitId, User $actor): Invoice
     {
         try {
-            return $this->invoices->transaction(function () use ($visitId, $actor): Invoice {
+            $invoice = $this->invoices->transaction(function () use ($visitId, $actor): Invoice {
                 $visit = $this->invoices->lockCompletedVisit($visitId);
                 if (! $visit) {
                     throw ValidationException::withMessages(['patient_visit_id' => 'Only completed visits can be invoiced.']);
@@ -93,6 +93,14 @@ class Invoices extends Common
                     'created_by' => $actor->getKey(),
                 ], $items);
             });
+
+            try {
+                app(AccountantNotifications::class)->invoiceCreated($invoice);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+
+            return $invoice;
         } catch (QueryException $exception) {
             $message = strtolower($exception->getMessage());
             if (str_contains($message, 'invoice_items_consultation_id_unique')

@@ -171,6 +171,7 @@ class ReceptionistDashboard extends Common
         $excludedStatusIds = [
             (int) $statuses->get('cancelled')->getKey(),
             (int) $statuses->get('no_show')->getKey(),
+            (int) $statuses->get('expired')->getKey(),
         ];
 
         $awaitingCheckInCount = $this->appointments->query()
@@ -302,6 +303,11 @@ class ReceptionistDashboard extends Common
             ->with($relations)
             ->whereDate('visit_date', $visitDate)
             ->where('status_option_id', $statusOptionId)
+            ->where(function ($query): void {
+                $query->whereNull('appointment_id')
+                    ->orWhereHas('appointment', fn ($appointmentQuery) => $appointmentQuery
+                        ->whereDoesntHave('statusOption', fn ($statusQuery) => $statusQuery->whereIn('key', ['no_show', 'expired'])));
+            })
             ->orderBy('checked_in_at')
             ->orderBy('queue_number')
             ->orderBy('id')
@@ -375,9 +381,11 @@ class ReceptionistDashboard extends Common
             'total' => 0,
             'pending' => 0,
             'confirmed' => 0,
+            'rejected' => 0,
             'completed' => 0,
             'cancelled' => 0,
             'no_show' => 0,
+            'expired' => 0,
         ];
     }
 

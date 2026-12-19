@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -147,6 +148,45 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             'creator:id,first_name,middle_name,last_name,email',
         ]);
 
+        $this->applyAppointmentFilters($query, $filters);
+
+        return $query
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('start_time')
+            ->paginate(10)
+            ->withQueryString();
+    }
+
+    public function appointmentSummaryCounts(array $filters = []): array
+    {
+        $query = Appointment::query();
+        $this->applyAppointmentFilters($query, $filters);
+
+        $counts = $query
+            ->leftJoin('master_data_items as appointment_status', 'appointment_status.id', '=', 'appointments.status_option_id')
+            ->selectRaw('COUNT(appointments.id) as total_matching')
+            ->selectRaw("COALESCE(SUM(CASE WHEN appointment_status.key = 'pending' THEN 1 ELSE 0 END), 0) as pending")
+            ->selectRaw("COALESCE(SUM(CASE WHEN appointment_status.key = 'confirmed' THEN 1 ELSE 0 END), 0) as confirmed")
+            ->selectRaw("COALESCE(SUM(CASE WHEN appointment_status.key = 'completed' THEN 1 ELSE 0 END), 0) as completed")
+            ->selectRaw("COALESCE(SUM(CASE WHEN appointment_status.key IN ('rejected', 'cancelled', 'no_show', 'expired') THEN 1 ELSE 0 END), 0) as closed")
+            ->first();
+
+        return [
+            'total_matching' => (int) $counts->total_matching,
+            'pending' => (int) $counts->pending,
+            'confirmed' => (int) $counts->confirmed,
+            'completed' => (int) $counts->completed,
+            'closed' => (int) $counts->closed,
+        ];
+    }
+
+    private function applyAppointmentFilters(Builder $query, array $filters): void
+    {
+
+        if (array_key_exists('doctor_profile_id', $filters) && $filters['doctor_profile_id'] !== null) {
+            $query->where('doctor_profile_id', (int) $filters['doctor_profile_id']);
+        }
+
         if (($filters['search'] ?? '') !== '') {
             $search = trim((string) $filters['search']);
             $query->where(function ($appointmentQuery) use ($search) {
@@ -182,12 +222,6 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             $query->whereHas('statusOption', fn ($status) => $status
                 ->where('key', (string) $filters['status']));
         }
-
-        return $query
-            ->orderByDesc('appointment_date')
-            ->orderByDesc('start_time')
-            ->paginate(10)
-            ->withQueryString();
     }
 
     public function appointmentStatuses(): Collection
@@ -271,6 +305,7 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             'completed' => (int) ($statusCounts['completed'] ?? 0),
             'cancelled' => (int) ($statusCounts['cancelled'] ?? 0),
             'no_show' => (int) ($statusCounts['no_show'] ?? 0),
+            'expired' => (int) ($statusCounts['expired'] ?? 0),
         ];
     }
 

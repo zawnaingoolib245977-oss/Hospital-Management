@@ -249,6 +249,21 @@ class AppointmentAvailabilityServiceTest extends TestCase
         }
     }
 
+    public function test_overdue_pending_appointment_slot_is_available_before_expiration_scheduler_runs(): void
+    {
+        $doctor = $this->makeDoctor();
+        $patient = $this->makePatient();
+        $this->makeSchedule($doctor, 1, '09:00:00', '09:30:00', 30);
+        $appointment = $this->makeAppointment($doctor, $patient, '09:00:00', '09:30:00', 'pending');
+        $appointment->forceFill([
+            'created_at' => CarbonImmutable::parse('2026-01-04 06:59:59', 'Asia/Yangon'),
+        ])->save();
+
+        $this->assertSame([
+            ['start_time' => '09:00:00', 'end_time' => '09:30:00'],
+        ], $this->service->availableSlots($doctor, CarbonImmutable::parse(self::MONDAY)));
+    }
+
     public function test_slot_options_include_booked_and_schedule_unavailable_slots_with_status(): void
     {
         $doctor = $this->makeDoctor();

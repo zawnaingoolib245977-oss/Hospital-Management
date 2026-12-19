@@ -25,7 +25,6 @@
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
-                <a href="{{ route('role.appointments.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-[#117D73]">← Back to appointments</a>
                 <div class="flex items-center gap-3">
                     <span class="font-mono text-lg font-bold text-slate-900">{{ $appointment->appointment_code }}</span>
                     <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ $statusClasses }}">{{ $statusLabel }}</span>
@@ -41,6 +40,11 @@
                         </form>
                     @endcan
                 @endif
+
+                <a href="{{ route('role.appointments.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
+                    <x-icon name="arrow-left" class="h-4 w-4" />
+                    Back to Appointments
+                </a>
 
                 @if ($visit?->consultation)
                     @can('view', $visit->consultation)
@@ -85,11 +89,13 @@
                             @method('PATCH')
                             <button type="submit" class="btn-primary">Complete</button>
                         </form>
-                        <form method="POST" action="{{ route('role.appointments.no-show', ['roleSlug' => request()->route('roleSlug'), 'appointment' => $appointment->id]) }}">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit" class="btn-secondary">No Show</button>
-                        </form>
+                        @if (! $appointment->checked_in_at && ! $visit)
+                            <form method="POST" action="{{ route('role.appointments.no-show', ['roleSlug' => request()->route('roleSlug'), 'appointment' => $appointment->id]) }}">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit" class="btn-secondary">No Show</button>
+                            </form>
+                        @endif
                     @endcan
                 @endif
 

@@ -384,6 +384,46 @@ class DoctorProfileEditTest extends TestCase
         $this->assertNull(Staff::query()->where('full_name', 'Dr No Address')->firstOrFail()->residential_address_id);
     }
 
+    public function test_hospital_admin_can_deactivate_and_reactivate_doctor_profiles(): void
+    {
+        $statusCategory = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $inactiveStatus = MasterDataItem::create([
+            'master_data_category_id' => $statusCategory->id,
+            'key' => 'inactive',
+            'value' => 'Inactive',
+            'label' => 'Inactive',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $activeStatus = MasterDataItem::create([
+            'master_data_category_id' => $statusCategory->id,
+            'key' => 'active',
+            'value' => 'Active',
+            'label' => 'Active',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+        $doctor = $this->createDoctor(['full_name' => 'Doctor Status Test']);
+        $doctor->staff->update(['employment_status_option_id' => $activeStatus->id]);
+
+        $this->actingAs($this->admin)
+            ->patch($this->roleRoute('role.doctors.deactivate', 'hospital-admin', ['doctor' => $doctor->id]))
+            ->assertRedirect($this->roleRoute('role.doctors.index', 'hospital-admin'))
+            ->assertSessionHas('success', 'Doctor deactivated.');
+        $this->assertSame($inactiveStatus->id, $doctor->staff->fresh()->employment_status_option_id);
+
+        $this->actingAs($this->admin)
+            ->patch($this->roleRoute('role.doctors.reactivate', 'hospital-admin', ['doctor' => $doctor->id]))
+            ->assertRedirect($this->roleRoute('role.doctors.index', 'hospital-admin'))
+            ->assertSessionHas('success', 'Doctor reactivated.');
+        $this->assertSame($activeStatus->id, $doctor->staff->fresh()->employment_status_option_id);
+    }
+
     public function test_staff_and_doctor_creation_use_one_shared_employee_code_sequence(): void
     {
         $nurseRole = Role::firstOrCreate(['name' => 'Nurse', 'guard_name' => 'web']);

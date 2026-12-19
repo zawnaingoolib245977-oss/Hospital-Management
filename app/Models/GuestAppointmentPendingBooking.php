@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 
 class GuestAppointmentPendingBooking extends BaseModel
 {
@@ -28,6 +30,7 @@ class GuestAppointmentPendingBooking extends BaseModel
         'end_time',
         'reason',
         'submitted_full_name',
+        'submitted_demographics_encrypted',
         'submitted_phone_encrypted',
         'submitted_email_encrypted',
         'normalized_phone_hmac',
@@ -53,6 +56,7 @@ class GuestAppointmentPendingBooking extends BaseModel
         'public_token_hash',
         'submitted_phone_encrypted',
         'submitted_email_encrypted',
+        'submitted_demographics_encrypted',
         'normalized_phone_hmac',
         'normalized_email_hmac',
         'ip_hash',
@@ -77,6 +81,33 @@ class GuestAppointmentPendingBooking extends BaseModel
     public function doctorProfile(): BelongsTo
     {
         return $this->belongsTo(DoctorProfile::class, 'doctor_profile_id');
+    }
+
+    /** @return array{date_of_birth?: string, gender_option_id?: int} */
+    public function submittedDemographics(): array
+    {
+        if (! is_string($this->submitted_demographics_encrypted) || $this->submitted_demographics_encrypted === '') {
+            return [];
+        }
+
+        try {
+            $demographics = json_decode(Crypt::decryptString($this->submitted_demographics_encrypted), true);
+        } catch (DecryptException) {
+            return [];
+        }
+
+        if (! is_array($demographics)) {
+            return [];
+        }
+
+        return array_filter([
+            'date_of_birth' => is_string($demographics['date_of_birth'] ?? null)
+                ? $demographics['date_of_birth']
+                : null,
+            'gender_option_id' => is_numeric($demographics['gender_option_id'] ?? null)
+                ? (int) $demographics['gender_option_id']
+                : null,
+        ], static fn ($value): bool => $value !== null);
     }
 
     public function matchedPatient(): BelongsTo

@@ -5,12 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Prescription extends BaseModel
 {
     protected $fillable = [
         'prescription_code',
         'consultation_id',
+        'patient_id',
         'doctor_profile_id',
         'prescribed_at',
         'notes',
@@ -28,6 +30,10 @@ class Prescription extends BaseModel
     {
         return $this->belongsTo(DoctorProfile::class);
     }
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
     public function statusOption(): BelongsTo
     {
         return $this->belongsTo(MasterDataItem::class, 'status_option_id');
@@ -43,5 +49,10 @@ class Prescription extends BaseModel
     public function dispensing(): HasOne
     {
         return $this->hasOne(Dispensing::class);
+    }
+
+    public function media(): MorphMany
+    {
+        return $this->morphMany(Media::class, 'mediable');
     }
 }

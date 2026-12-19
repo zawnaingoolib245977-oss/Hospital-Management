@@ -11,14 +11,16 @@
     $appointmentRecords = method_exists($appointmentPaginator, 'getCollection')
         ? $appointmentPaginator->getCollection()
         : $appointmentPaginator;
+    $appointmentSummaryCounts = $appointmentSummaryCounts ?? [];
 
     $totalAppointments = method_exists($appointmentPaginator, 'total')
         ? (int) $appointmentPaginator->total()
         : $appointmentRecords->count();
-    $pendingCount = $appointmentRecords->filter(fn ($item) => $item->statusOption?->key === 'pending')->count();
-    $confirmedCount = $appointmentRecords->filter(fn ($item) => $item->statusOption?->key === 'confirmed')->count();
-    $completedCount = $appointmentRecords->filter(fn ($item) => $item->statusOption?->key === 'completed')->count();
-    $closedCount = $appointmentRecords->filter(fn ($item) => in_array($item->statusOption?->key, ['rejected', 'cancelled', 'no_show'], true))->count();
+    $totalAppointments = (int) ($appointmentSummaryCounts['total_matching'] ?? $totalAppointments);
+    $pendingCount = (int) ($appointmentSummaryCounts['pending'] ?? 0);
+    $confirmedCount = (int) ($appointmentSummaryCounts['confirmed'] ?? 0);
+    $completedCount = (int) ($appointmentSummaryCounts['completed'] ?? 0);
+    $closedCount = (int) ($appointmentSummaryCounts['closed'] ?? 0);
 
     $hasActiveFilters = $search !== '' || $selectedDateFrom !== '' || $selectedDateTo !== '' || $selectedStatus !== '';
     $user = auth()->user();
@@ -79,36 +81,17 @@
     {{-- Appointment Page Content --}}
     <div class="relative z-10 space-y-5">
 
-        @unless(($activeRole ?? null)?->name === 'Doctor')
-            {{-- Page Header --}}
-            <section class="relative isolate overflow-hidden rounded-2xl bg-gradient-to-r from-[#07345F] to-[#0B496B] px-5 py-4 shadow-md shadow-[#07345F]/10 sm:px-6 sm:py-5">
-                <div class="pointer-events-none absolute -right-10 -top-16 h-44 w-44 rounded-full border-[24px] border-white/[0.06]"></div>
-                <div class="pointer-events-none absolute -bottom-20 right-32 h-40 w-40 rounded-full bg-[#117D73]/25 blur-3xl"></div>
+        @can('appointments.create')
+            <div class="flex justify-end">
+                <a href="{{ route('role.appointments.create', ['roleSlug' => $roleSlug]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
+                    <x-icon name="plus" class="h-4 w-4" />
+                    Create Appointment
+                </a>
+            </div>
+        @endcan
 
-                <div class="relative flex flex-wrap items-center justify-between gap-4">
-                    <div class="flex min-w-0 items-center gap-4">
-                        <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-teal-200 shadow-sm">
-                            <x-icon name="calendar-check" class="h-5 w-5" />
-                        </span>
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-200/90">ZENVORA Healthcare</p>
-                            <h2 class="mt-0.5 text-lg font-bold tracking-tight text-white sm:text-xl">Appointment Management</h2>
-                            <p class="mt-0.5 text-xs text-blue-100/80 sm:text-sm">Review scheduled, confirmed, completed, cancelled, and no-show appointments.</p>
-                        </div>
-                    </div>
-
-                    @can('appointments.create')
-                        <a href="{{ route('role.appointments.create', ['roleSlug' => $roleSlug]) }}"
-                           class="inline-flex min-h-[2.5rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-[#117D73] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0C6963] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#07345F]">
-                            <x-icon name="plus" class="h-4 w-4" />
-                            Create Appointment
-                        </a>
-                    @endcan
-                </div>
-            </section>
-
-            {{-- Compact Appointment Summary Cards --}}
-            <section aria-label="Appointment summary" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {{-- Compact Appointment Summary Cards --}}
+        <section aria-label="Appointment summary" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                 @foreach ([
                     [
                         'label' => 'Total Matching',
@@ -163,8 +146,7 @@
                         </span>
                     </article>
                 @endforeach
-            </section>
-        @endunless
+        </section>
 
         {{-- Doctor Waiting Queue --}}
         @if ($doctorWaitingQueue !== null && ($activeRole ?? null)?->name !== 'Doctor')
@@ -225,16 +207,6 @@
 
         {{-- Search & Filter Section --}}
         <section class="surface-card overflow-hidden" aria-label="Filter appointments">
-            <div class="flex flex-col gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-
-                @if ($hasActiveFilters)
-                    <span class="inline-flex items-center gap-1.5 self-start rounded-full bg-[#E5F5F3] px-3 py-1 text-xs font-medium text-[#117D73]">
-                        <span class="h-1.5 w-1.5 rounded-full bg-[#117D73]"></span>
-                        Filters applied
-                    </span>
-                @endif
-            </div>
-
             <form method="GET" action="{{ route('role.appointments.index', ['roleSlug' => $roleSlug]) }}" class="p-4 sm:p-5">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
                     <div class="min-w-0 sm:col-span-2 lg:col-span-4">
@@ -267,8 +239,12 @@
 
                     <div class="flex gap-2 sm:col-span-2 lg:col-span-2">
                         <button type="submit" class="btn-primary flex-1 px-3">
-                            <x-icon name="filter" class="h-4 w-4" />
-                            Filter
+                            @if ($roleSlug === 'doctor')
+                                Search
+                            @else
+                                <x-icon name="filter" class="h-4 w-4" />
+                                Filter
+                            @endif
                         </button>
                         <a href="{{ route('role.appointments.index', ['roleSlug' => $roleSlug]) }}" class="btn-secondary flex-1 px-3">
                             Clear
@@ -340,6 +316,7 @@
                                         'completed' => 'border-emerald-200 bg-emerald-50 text-emerald-700',
                                         'cancelled', 'rejected' => 'border-rose-200 bg-rose-50 text-rose-700',
                                         'no_show' => 'border-violet-200 bg-violet-50 text-violet-700',
+                                        'expired' => 'border-slate-300 bg-slate-100 text-slate-600',
                                         default => 'border-slate-200 bg-slate-100 text-slate-700',
                                     };
                                     $statusDotClass = match ($statusKey) {
@@ -348,13 +325,14 @@
                                         'completed' => 'bg-emerald-500',
                                         'cancelled', 'rejected' => 'bg-rose-500',
                                         'no_show' => 'bg-violet-500',
+                                        'expired' => 'bg-slate-500',
                                         default => 'bg-slate-400',
                                     };
 
                                     $showConfirm = $statusKey === 'pending' && $canUpdateAppointment;
                                     $showCheckIn = $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canCheckInVisit;
                                     $showComplete = $statusKey === 'confirmed' && $canUpdateAppointment;
-                                    $showNoShow = $statusKey === 'confirmed' && $canUpdateAppointment;
+                                    $showNoShow = $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canUpdateAppointment;
                                     $showCancel = in_array($statusKey, ['pending', 'confirmed'], true) && $canCancelAppointment;
                                     $hasStatusActions = $showConfirm || $showCheckIn || $showComplete || $showNoShow || $showCancel;
                                     $hasManageActions = $canViewAppointment || $hasStatusActions;

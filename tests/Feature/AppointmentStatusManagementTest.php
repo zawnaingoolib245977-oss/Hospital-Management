@@ -14,7 +14,9 @@ use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
 use App\Services\AppointmentStatusResolver;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon as LaravelCarbon;
 use Tests\TestCase;
 
 class AppointmentStatusManagementTest extends TestCase
@@ -35,6 +37,10 @@ class AppointmentStatusManagementTest extends TestCase
         $_SERVER['APP_KEY'] = 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
         parent::setUp();
+
+        config(['hospital.timezone' => 'Asia/Yangon']);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-13 10:00:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-12-13 10:00:00', 'Asia/Yangon'));
 
         $statusCategory = MasterDataCategory::create([
             'key' => 'status',
@@ -122,6 +128,13 @@ class AppointmentStatusManagementTest extends TestCase
             'booking_channel' => 'receptionist',
             'created_by' => $this->actor->id,
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        LaravelCarbon::setTestNow();
+        parent::tearDown();
     }
 
     public function test_authorized_user_can_confirm_appointment(): void

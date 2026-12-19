@@ -38,9 +38,6 @@ class PatientVisitPolicy
                 return true;
             }
 
-            if ($activeRoleName === 'nurse') {
-                return $user->hasRole('Nurse');
-            }
         }
 
         if ($user->hasRole('Receptionist') && ! $user->hasRole('Doctor')) {
@@ -85,10 +82,6 @@ class PatientVisitPolicy
 
         $role = $this->activeClinicalRole($user);
 
-        if ($role === 'nurse') {
-            return true;
-        }
-
         if ($role !== 'doctor') {
             return false;
         }
@@ -109,12 +102,6 @@ class PatientVisitPolicy
             ? $patientVisit->consultation !== null
             : $patientVisit->consultation()->exists();
 
-        if ($role === 'nurse') {
-            return $hasConsultation
-                ? $user->can('consultations.vitals.update')
-                : $user->can('consultations.vitals.create');
-        }
-
         if ($role === 'doctor') {
             return $hasConsultation
                 ? $user->can('consultations.vitals.update')
@@ -131,16 +118,12 @@ class PatientVisitPolicy
             ? Str::lower((string) $activeRole->name)
             : null;
 
-        if ($roleName === 'nurse') {
-            return $user->hasRole('Nurse') ? 'nurse' : null;
-        }
-
         if ($roleName === 'doctor') {
             return $user->hasRole('Doctor') ? 'doctor' : null;
         }
 
         if ($roleName === null) {
-            return $user->hasRole('Nurse') ? 'nurse' : ($user->hasRole('Doctor') ? 'doctor' : null);
+            return $user->hasRole('Doctor') ? 'doctor' : null;
         }
 
         return null;

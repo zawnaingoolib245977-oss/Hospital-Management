@@ -1,49 +1,74 @@
 <div x-cloak x-show="activeTab === 'booking'" x-transition.opacity class="mx-auto max-w-[760px]">
     @if ($canPatientBook)
         <div class="mb-6">
-            <p class="text-[11px] uppercase tracking-[0.18em] text-neutral-500">Booking Appointment</p>
-            <h2 class="mt-3 text-3xl font-medium tracking-tight">Book your next visit</h2>
-            <p class="mt-3 text-sm leading-6 text-neutral-600">Choose a department, doctor and available time from this profile page.</p>
+            <p class="mb-2 text-xs uppercase tracking-wide text-neutral-500">Patient booking</p>
+            <h2 class="text-2xl font-medium tracking-tight text-[#0e0e0e] md:text-[30px]">Book your next visit</h2>
+            <p class="mt-2 text-[13px] leading-6 text-neutral-600">Choose a department, doctor and available time from this profile page.</p>
         </div>
 
-        <form id="profileBookingForm" class="grid gap-4 rounded-3xl border border-neutral-200 bg-white p-6 sm:grid-cols-2 sm:p-8">
+        <form id="profileBookingForm" class="space-y-5 rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
             @csrf
             <input type="hidden" id="profileBookingStart" name="start_time">
             <input type="hidden" id="profileBookingEnd" name="end_time">
 
-            <label class="block">
-                <span class="text-[11px] uppercase tracking-wide text-neutral-500">Department</span>
-                <select id="profileDept" name="department_id" class="mt-2 w-full rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-[#0e0e0e]" disabled>
-                    <option value="">Loading departments...</option>
-                </select>
-            </label>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <label class="block">
+                    <span class="text-[11px] uppercase tracking-wide text-neutral-500">Department</span>
+                    <select id="profileDept" name="department_id" class="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] text-neutral-800 outline-none transition focus:border-[#0e0e0e] focus:ring-4 focus:ring-neutral-100 disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400" disabled>
+                        <option value="">Loading departments...</option>
+                    </select>
+                </label>
 
-            <label class="block">
-                <span class="text-[11px] uppercase tracking-wide text-neutral-500">Doctor</span>
-                <select id="profileDoctor" name="doctor_profile_id" class="mt-2 w-full rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-[#0e0e0e]" disabled>
-                    <option value="">Select a department first</option>
-                </select>
-            </label>
+                <label class="block">
+                    <span class="text-[11px] uppercase tracking-wide text-neutral-500">Doctor</span>
+                    <select id="profileDoctor" name="doctor_profile_id" class="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] text-neutral-800 outline-none transition focus:border-[#0e0e0e] focus:ring-4 focus:ring-neutral-100 disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400" disabled>
+                        <option value="">Select a department first</option>
+                    </select>
+                </label>
+            </div>
 
             <label class="block">
                 <span class="text-[11px] uppercase tracking-wide text-neutral-500">Available date</span>
-                <input id="profileDate" name="appointment_date" type="date" class="mt-2 w-full cursor-pointer rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-[#0e0e0e]">
+                <input id="profileDate" name="appointment_date" type="date" class="mt-1.5 w-full cursor-pointer rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] text-neutral-800 outline-none transition focus:border-[#0e0e0e] focus:ring-4 focus:ring-neutral-100">
             </label>
 
-            <div class="block sm:col-span-2">
+            @if (($patient && ! $patient->date_of_birth) || ($patient && ! $patient->gender_option_id))
+                <div class="grid gap-4 sm:grid-cols-2">
+                    @if ($patient && ! $patient->date_of_birth)
+                        <label class="block">
+                            <span class="text-[11px] uppercase tracking-wide text-neutral-500">Date of birth</span>
+                            <input id="profileDateOfBirth" name="date_of_birth" type="date" max="{{ now()->toDateString() }}" required class="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] text-neutral-800 outline-none transition focus:border-[#0e0e0e] focus:ring-4 focus:ring-neutral-100">
+                        </label>
+                    @endif
+
+                    @if ($patient && ! $patient->gender_option_id)
+                        <label class="block">
+                            <span class="text-[11px] uppercase tracking-wide text-neutral-500">Gender</span>
+                            <select id="profileGender" name="gender_option_id" required class="mt-1.5 w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] text-neutral-800 outline-none transition focus:border-[#0e0e0e] focus:ring-4 focus:ring-neutral-100">
+                                <option value="">Select gender</option>
+                                @foreach ($genderOptions as $gender)
+                                    <option value="{{ $gender->id }}">{{ $gender->label ?: $gender->value }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
+                </div>
+            @endif
+
+            <div>
                 <span class="text-[11px] uppercase tracking-wide text-neutral-500">Available time slots</span>
-                <p id="profileSlotHint" class="mt-2 rounded-xl bg-neutral-50 px-4 py-3 text-xs text-neutral-500">Choose a department, doctor and date to see available times.</p>
+                <p id="profileSlotHint" class="mt-2.5 rounded-xl bg-neutral-50 px-4 py-3 text-[12px] text-neutral-500">Choose a department, doctor and date to see available times.</p>
                 <div id="profileSlots" class="mt-3 flex flex-wrap gap-2"></div>
             </div>
 
-            <label class="block sm:col-span-2">
+            <label class="block">
                 <span class="text-[11px] uppercase tracking-wide text-neutral-500">Reason for visit</span>
-                <textarea id="profileReason" name="reason" rows="3" class="mt-2 w-full resize-y rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-[#0e0e0e]" placeholder="Optional"></textarea>
+                <textarea id="profileReason" name="reason" rows="3" class="mt-1.5 w-full min-h-[90px] resize-y rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] text-neutral-800 outline-none transition focus:border-[#0e0e0e] focus:ring-4 focus:ring-neutral-100" placeholder="Optional"></textarea>
             </label>
 
-            <div id="profileBookingResult" class="hidden rounded-xl border px-4 py-3 text-sm sm:col-span-2"></div>
+            <div id="profileBookingResult" class="hidden rounded-xl border px-4 py-3 text-[13px]"></div>
 
-            <button type="submit" class="btn-syn rounded-full bg-[#0e0e0e] py-4 text-[11px] font-medium uppercase tracking-wide text-white sm:col-span-2">Confirm appointment</button>
+            <button type="submit" class="btn-syn w-full rounded-full bg-[#0e0e0e] py-4 text-[11px] font-medium uppercase tracking-wide text-white transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0">Confirm appointment</button>
         </form>
     @else
         <div class="rounded-3xl border border-dashed border-neutral-300 px-6 py-14 text-center">
@@ -70,6 +95,8 @@
     const start = document.getElementById('profileBookingStart');
     const end = document.getElementById('profileBookingEnd');
     const reason = document.getElementById('profileReason');
+    const dateOfBirth = document.getElementById('profileDateOfBirth');
+    const gender = document.getElementById('profileGender');
     const result = document.getElementById('profileBookingResult');
     let availableDates = [];
     let selectedStart = '';
@@ -277,6 +304,8 @@
                 start_time: selectedStart,
                 end_time: selectedEnd,
                 reason: reason.value.trim() || null,
+                ...(dateOfBirth ? { date_of_birth: dateOfBirth.value } : {}),
+                ...(gender ? { gender_option_id: gender.value } : {}),
             }),
         });
 

@@ -129,7 +129,7 @@ class AppointmentService
             );
         }
 
-        return DB::transaction(function () use (
+        $result = DB::transaction(function () use (
             $doctor,
             $patient,
             $appointmentDate,
@@ -233,6 +233,16 @@ class AppointmentService
 
             return AppointmentCreationResult::created($appointment);
         });
+
+        if ($result->created && $result->appointment !== null) {
+            try {
+                app(AppointmentInAppNotifier::class)->created($result->appointment);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
     }
 
     private function lockDoctor(DoctorProfile $doctor): ?DoctorProfile

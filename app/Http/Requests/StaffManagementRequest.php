@@ -11,7 +11,6 @@ use Illuminate\Validation\Rule;
 class StaffManagementRequest extends FormRequest
 {
     private const STAFF_ROLE_NAMES = [
-        'Nurse',
         'Receptionist',
         'Accountant',
         'Pharmacist',
@@ -19,7 +18,6 @@ class StaffManagementRequest extends FormRequest
 
     private const UPDATABLE_STAFF_ROLE_NAMES = [
         'Doctor',
-        'Nurse',
         'Receptionist',
         'Accountant',
         'Pharmacist',

@@ -20,7 +20,6 @@ class users extends common
     private const HOSPITAL_ROLE_NAMES = [
         'Hospital Admin',
         'Doctor',
-        'Nurse',
         'Receptionist',
         'Accountant',
         'Pharmacist',
@@ -39,6 +38,12 @@ class users extends common
     {
         $user = User::find($userId);
         $role = Role::find($roleId);
+
+        if ($user && $role && strcasecmp($role->name, 'Nurse') === 0) {
+            throw ValidationException::withMessages([
+                'roles' => 'The Nurse role is no longer supported.',
+            ]);
+        }
 
         if ($user && $role && strcasecmp($role->name, 'Patient') !== 0) {
             if ($user->isPatientAccount() && in_array($role->name, self::HOSPITAL_ROLE_NAMES, true)) {

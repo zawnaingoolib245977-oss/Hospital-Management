@@ -4,7 +4,7 @@
 @section('content')
 <div class="space-y-6">
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5"><h2 class="text-lg font-bold text-slate-900">Create Invoice</h2><p class="mt-1 text-sm text-slate-600">Only completed consultations and completed dispensing records are available.</p></div>
-    <form method="GET" class="surface-card flex flex-wrap gap-3 p-4"><input class="input-control min-w-60 flex-1" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Patient name, patient code or visit code"><input class="input-control" type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}"><input class="input-control" type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}"><button class="btn-primary">Search</button></form>
+    <form method="GET" class="surface-card flex items-end gap-3 p-4"><input class="input-control min-w-0 flex-1" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Patient name, patient code or visit code" aria-label="Search"><input class="input-control w-40 shrink-0" type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" aria-label="From date"><input class="input-control w-40 shrink-0" type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" aria-label="To date"><button class="btn-primary shrink-0" type="submit">Search</button></form>
     <div class="surface-card divide-y divide-slate-100">
         @forelse($visits as $visit)
             @php($unbilledConsultation = $visit->consultation && !$visit->consultation->invoiceItem)

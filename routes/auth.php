@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Middleware\PreventAuthenticatedResponseCaching;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
@@ -69,7 +70,7 @@ Route::middleware('guest')->group(function () {
 |--------------------------------------------------------------------------
 | Routes that only logged-in users can access
 */
-Route::middleware(['auth', 'password.changed'])->group(function () {
+Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'password.changed'])->group(function () {
 
     // ðŸ” Email verification
     Route::get('verify-email', EmailVerificationPromptController::class)->name('verification.notice');

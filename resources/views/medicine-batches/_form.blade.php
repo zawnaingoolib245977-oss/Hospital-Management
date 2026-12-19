@@ -18,8 +18,8 @@
     <x-crud.field name="manufacturing_date" label="Manufacturing Date" type="date" :value="$batch?->manufacturing_date?->format('Y-m-d')" />
     <x-crud.field name="expiry_date" label="Expiry Date" type="date" :value="$batch?->expiry_date?->format('Y-m-d')" is-required />
 
-    <x-crud.field name="purchase_price" label="Purchase Price" type="number" :value="$batch?->purchase_price ?? 0" min="0" step="0.01" is-required />
-    <x-crud.field name="selling_price" label="Selling Price" type="number" :value="$batch?->selling_price ?? 0" min="0" step="0.01" is-required />
+    <x-crud.field name="purchase_price" label="Purchase Price (MMK)" type="number" :value="$batch?->purchase_price ?? 0" min="0" step="0.01" is-required />
+    <x-crud.field name="selling_price" label="Selling Price (MMK)" type="number" :value="$batch?->selling_price ?? 0" min="0" step="0.01" is-required />
 
     <x-crud.field name="quantity_received" label="Quantity Received" type="number" :value="$batch?->quantity_received ?? 0" min="0" step="0.001" is-required />
     <x-crud.field name="quantity_remaining" label="Remaining Quantity" type="number" :value="$batch?->quantity_remaining ?? 0" min="0" step="0.001" is-required />

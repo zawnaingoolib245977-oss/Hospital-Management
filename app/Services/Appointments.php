@@ -6,6 +6,7 @@ use App\Contracts\AppointmentInterface;
 use App\Contracts\DoctorProfileInterface;
 use App\Contracts\PatientVisitInterface;
 use App\Models\Appointment;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Appointment\AppointmentAvailabilityService;
 use App\Services\Appointment\AppointmentService;
@@ -190,7 +191,7 @@ class Appointments extends Common
             );
         }
 
-        return [
+        $indexData = [
             'appointmentStatuses' => $this->appointment->appointmentStatuses(),
             'search' => trim((string) request()->query('search', '')),
             'selectedDateFrom' => trim((string) request()->query('date_from', '')),
@@ -200,6 +201,17 @@ class Appointments extends Common
                 ? $this->doctorWaitingQueue()
                 : null,
         ];
+
+        if (request()->routeIs('role.appointments.index')) {
+            $indexData['appointmentSummaryCounts'] = $this->appointment->appointmentSummaryCounts($this->indexFilters());
+        }
+
+        return $indexData;
+    }
+
+    public function isDoctorScopedRequest(): bool
+    {
+        return $this->doctorProfileScopeId() !== null;
     }
 
     private function doctorWaitingQueue(): ?Collection
@@ -227,18 +239,14 @@ class Appointments extends Common
 
     public function allByRole(?string $role = null)
     {
-        $filters = [
-            'search' => trim((string) request()->query('search', '')),
-            'status' => trim((string) request()->query('status', '')),
-            'date_from' => trim((string) request()->query('date_from', '')),
-            'date_to' => trim((string) request()->query('date_to', '')),
-        ];
+        $filters = $this->indexFilters();
 
         validator($filters, [
             'search' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'max:100'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'doctor_profile_id' => ['nullable', 'integer', 'min:0'],
         ], [
             'date_from.date_format' => 'The date from value must use the Y-m-d format.',
             'date_to.date_format' => 'The date to value must use the Y-m-d format.',
@@ -256,6 +264,40 @@ class Appointments extends Common
         })->validate();
 
         return $this->appointment->paginatedAppointments($filters);
+    }
+
+    private function indexFilters(): array
+    {
+        $filters = [
+            'search' => trim((string) request()->query('search', '')),
+            'status' => trim((string) request()->query('status', '')),
+            'date_from' => trim((string) request()->query('date_from', '')),
+            'date_to' => trim((string) request()->query('date_to', '')),
+        ];
+
+        $doctorProfileId = $this->doctorProfileScopeId();
+        if ($doctorProfileId !== null) {
+            $filters['doctor_profile_id'] = $doctorProfileId;
+        }
+
+        return $filters;
+    }
+
+    private function doctorProfileScopeId(): ?int
+    {
+        $user = request()->user();
+        if (! $user instanceof User) {
+            return null;
+        }
+
+        $activeRole = request()->attributes->get('activeRole');
+        $roleName = strtolower((string) ($activeRole instanceof Role ? $activeRole->name : current_role()));
+
+        if (! str_contains($roleName, 'doctor')) {
+            return null;
+        }
+
+        return (int) ($this->doctorProfiles->findByUserId((int) $user->getKey())?->getKey() ?? 0);
     }
 
     private function hospitalTimezone(): string

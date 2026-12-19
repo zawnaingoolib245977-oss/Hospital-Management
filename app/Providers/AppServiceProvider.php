@@ -62,6 +62,8 @@ use App\Repositories\StaffRepository;
 use App\Repositories\UserRepository;
 use App\Services\configFiles;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\View;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -102,5 +104,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         require_once app_path('Support/helpers.php');
+
+        View::composer('components.notification-menu', function ($view): void {
+            $user = Auth::user();
+            $view->with('notificationMenu', $user?->notifications()->latest()->limit(5)->get() ?? collect());
+            $view->with('unreadNotificationCount', $user?->unreadNotifications()->count() ?? 0);
+        });
+
+        View::composer('public.sections.guest-booking-modal', function ($view): void {
+            $view->with('guestBookingGenders', app(AppointmentInterface::class)->genderOptions());
+        });
     }
 }

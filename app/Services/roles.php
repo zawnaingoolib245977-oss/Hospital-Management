@@ -52,6 +52,7 @@ class roles extends common
     {
         $query = $this->roleRepository->query()
             ->where('guard_name', 'web')
+            ->whereRaw('LOWER(roles.name) <> ?', ['nurse'])
             ->select(['id', 'name', 'guard_name'])
             ->with([
                 'permissions' => fn ($permissions) => $permissions
@@ -91,6 +92,8 @@ class roles extends common
     public function createWithPermissions(array $data, ?User $actor = null): Role
     {
         return DB::transaction(function () use ($data, $actor) {
+            $this->ensureSupportedRoleName((string) ($data['name'] ?? ''));
+
             $permissions = $this->resolveWebPermissions(
                 $data['permissions'] ?? [],
                 $actor
@@ -114,6 +117,7 @@ class roles extends common
     ): Role {
         return DB::transaction(function () use ($role, $data, $actor) {
             $this->ensureWebGuard($role);
+            $this->ensureSupportedRoleName((string) ($data['name'] ?? ''));
 
             if ($actor) {
                 $this->ensureCanManageRole($actor, $role);
@@ -209,6 +213,12 @@ class roles extends common
             ]);
         }
 
+        if (strtolower($role->name) === 'nurse') {
+            throw ValidationException::withMessages([
+                'role' => 'The Nurse role is no longer supported.',
+            ]);
+        }
+
         if (AdminDashboardAccess::isSuperAdmin($actor)) {
             return;
         }
@@ -216,6 +226,15 @@ class roles extends common
         if (strtolower($role->name) === 'super-admin') {
             throw ValidationException::withMessages([
                 'role' => 'The super-admin role can only be managed by a Super Admin.',
+            ]);
+        }
+    }
+
+    private function ensureSupportedRoleName(string $name): void
+    {
+        if (strtolower(trim($name)) === 'nurse') {
+            throw ValidationException::withMessages([
+                'name' => 'The Nurse role is no longer supported.',
             ]);
         }
     }

@@ -98,6 +98,10 @@ class PatientBookingService extends Common
         $patient = $resolution->patient;
 
         $created = $this->appointments->transaction(function () use ($data, $patient, $user) {
+            $patient = Patient::query()
+                ->lockForUpdate()
+                ->findOrFail($patient->getKey());
+
             $department = $this->appointments->findDepartment((int) $data['department_id']);
             $doctor = $this->appointments->findDoctorForDepartment(
                 (int) $data['doctor_profile_id'],
@@ -149,6 +153,17 @@ class PatientBookingService extends Common
                 throw ValidationException::withMessages([
                     'start_time' => $result->message ?? 'The appointment could not be created.',
                 ]);
+            }
+
+            $profileUpdates = [];
+            if ($patient->date_of_birth === null && filled($data['date_of_birth'] ?? null)) {
+                $profileUpdates['date_of_birth'] = $data['date_of_birth'];
+            }
+            if ($patient->gender_option_id === null && filled($data['gender_option_id'] ?? null)) {
+                $profileUpdates['gender_option_id'] = $data['gender_option_id'];
+            }
+            if ($profileUpdates !== []) {
+                $patient->fill($profileUpdates)->save();
             }
 
             return $result->appointment;

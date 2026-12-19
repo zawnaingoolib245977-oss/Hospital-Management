@@ -5,17 +5,21 @@
 
 @section('content')
 @php($patient = $patient ?? ($data ?? null))
+@php($isReceptionistView = strtolower((string) request()->route('roleSlug')) === 'receptionist')
 
 <div class="mx-auto max-w-5xl space-y-5">
     <x-crud.page-heading
         title="Patient Details"
         description="View patient personal, contact, address, and emergency information."
-        :back-url="route('role.patients.index', ['roleSlug' => request()->route('roleSlug')])"
+        :back-url="$isReceptionistView ? null : route('role.patients.index', ['roleSlug' => request()->route('roleSlug')])"
         back-label="Back to Patients"
-        :action-url="auth()->user()?->can('patients.update') ? route('role.patients.edit', ['roleSlug' => request()->route('roleSlug'), 'patient' => $patient->id]) : null"
-        action-label="Edit Patient"
-        action-icon="pencil"
-    />
+    >
+        @if ($isReceptionistView)
+            <a href="{{ route('role.patients.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
+                <x-icon name="arrow-left" class="h-4 w-4" /> Back to Patients
+            </a>
+        @endif
+    </x-crud.page-heading>
 
     <x-crud.panel>
         <div class="flex items-center gap-4 border-b border-slate-100 pb-5">

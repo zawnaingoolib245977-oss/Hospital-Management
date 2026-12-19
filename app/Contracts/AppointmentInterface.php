@@ -37,6 +37,8 @@ interface AppointmentInterface extends BaseInterface
 
     public function paginatedAppointments(array $filters = []): mixed;
 
+    public function appointmentSummaryCounts(array $filters = []): array;
+
     public function findAppointmentDetails(int $appointmentId): ?Appointment;
 
     public function appointmentStatuses(): Collection;

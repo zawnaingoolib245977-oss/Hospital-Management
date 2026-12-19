@@ -16,6 +16,7 @@ use App\Services\DoctorSchedules;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class DoctorScheduleController extends Controller
 {
@@ -42,6 +43,7 @@ class DoctorScheduleController extends Controller
             'doctor_profile_id' => ['nullable', 'integer', 'exists:doctor_profiles,id'],
             'record_type' => ['nullable', 'in:schedule,break,unavailability,schedule_override'],
             'action' => ['nullable', 'in:created,updated,deleted'],
+            'doctor' => ['nullable', 'integer', 'exists:doctor_profiles,id'],
         ]);
 
         return view('doctor-schedules.history', [
@@ -51,6 +53,7 @@ class DoctorScheduleController extends Controller
                 'doctor_profile_id' => '',
                 'record_type' => '',
                 'action' => '',
+                'doctor' => '',
             ], $filters),
         ]);
     }
@@ -167,11 +170,21 @@ class DoctorScheduleController extends Controller
     public function addMyOverrides(DoctorScheduleOverrideRequest $request, string $roleSlug): RedirectResponse
     {
         $data = $request->validated();
-        $this->schedules->createOverrides($this->currentDoctor(), $data['dates'], [
-            'start_time' => $data['start_time'],
-            'end_time' => $data['end_time'],
-            'slot_duration_minutes' => $data['slot_duration_minutes'],
-        ]);
+        try {
+            $this->schedules->createOverrides($this->currentDoctor(), $data['dates'], [
+                'start_time' => $data['start_time'],
+                'end_time' => $data['end_time'],
+                'slot_duration_minutes' => $data['slot_duration_minutes'],
+            ]);
+        } catch (ValidationException $exception) {
+            $message = $exception->errors()['start_time'][0] ?? null;
+            if (is_string($message) && str_starts_with($message, 'This override conflicts with confirmed appointments at ')) {
+                return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])
+                    ->with('message_box', $message);
+            }
+
+            throw $exception;
+        }
 
         return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedules were saved.');
     }
@@ -185,7 +198,17 @@ class DoctorScheduleController extends Controller
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'slot_duration_minutes' => ['required', 'integer', 'min:1'],
         ]);
-        $this->schedules->updateOverride($doctor, $override, $data);
+        try {
+            $this->schedules->updateOverride($doctor, $override, $data);
+        } catch (ValidationException $exception) {
+            $message = $exception->errors()['start_time'][0] ?? null;
+            if (is_string($message) && str_starts_with($message, 'This override conflicts with confirmed appointments at ')) {
+                return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])
+                    ->with('message_box', $message);
+            }
+
+            throw $exception;
+        }
 
         return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule updated.');
     }
@@ -281,7 +304,17 @@ class DoctorScheduleController extends Controller
     {
         $doctor = $this->currentDoctor();
         abort_unless((int) $schedule->doctor_profile_id === (int) $doctor->getKey(), 404);
-        $this->schedules->createBreak($schedule, $request->validated());
+        try {
+            $this->schedules->createBreak($schedule, $request->validated());
+        } catch (ValidationException $exception) {
+            $message = $exception->errors()['break_start_time'][0] ?? null;
+            if (is_string($message) && str_starts_with($message, 'This blocked time conflicts with a confirmed appointment on ')) {
+                return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])
+                    ->with('message_box', $message);
+            }
+
+            throw $exception;
+        }
 
         return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'The recurring time slot was blocked.');
     }

@@ -17,6 +17,7 @@ class RolePolicy
     public function view(User $user, Role $role): bool
     {
         return $role->guard_name === 'web'
+            && strtolower($role->name) !== 'nurse'
             && (
                 $user->can('roles.view')
                 || $user->can('manage roles')
@@ -31,7 +32,7 @@ class RolePolicy
 
     public function update(User $user, Role $role): bool
     {
-        if ($role->guard_name !== 'web') {
+        if ($role->guard_name !== 'web' || strtolower($role->name) === 'nurse') {
             return false;
         }
 
@@ -58,7 +59,7 @@ class RolePolicy
 
     public function delete(User $user, Role $role): bool
     {
-        if ($role->guard_name !== 'web') {
+        if ($role->guard_name !== 'web' || strtolower($role->name) === 'nurse') {
             return false;
         }
 

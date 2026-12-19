@@ -14,6 +14,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Notifications\InAppAlert;
 use App\Services\AppointmentStatusResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -135,6 +136,10 @@ class ReceptionistBookingTest extends TestCase
     public function test_existing_patient_booking_creates_receptionist_appointment(): void
     {
         $user = $this->makeReceptionist();
+        $admin = User::factory()->create();
+        $admin->assignRole($this->makeRole('Hospital Admin'));
+        $doctorUser = User::factory()->create();
+        $this->doctor->staff()->update(['user_id' => $doctorUser->id]);
         $patient = $this->makePatient('Existing Patient');
 
         $this->actingAs($user)
@@ -153,12 +158,99 @@ class ReceptionistBookingTest extends TestCase
         $this->assertSame('receptionist', $appointment->booking_channel);
         $this->assertSame($user->id, (int) $appointment->created_by);
         $this->assertSame($this->appointmentStatuses['pending']->id, $appointment->status_option_id);
+        foreach ([$user, $admin, $doctorUser] as $recipient) {
+            $alert = $recipient->notifications()->where('type', InAppAlert::class)->firstOrFail();
+            $this->assertSame('appointment:'.$appointment->id.($recipient->is($doctorUser) ? ':doctor-assigned' : ':staff-review'), $alert->data['event_key']);
+        }
 
         $this->actingAs($user)
             ->get(route('role.appointments.index', ['roleSlug' => 'receptionist']))
             ->assertOk()
             ->assertSee($appointment->appointment_code)
             ->assertSee($patient->full_name);
+    }
+
+    public function test_patient_login_booking_notifies_only_the_assigned_doctor_and_review_staff(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole($this->makeRole('Hospital Admin'));
+        $receptionist = User::factory()->create();
+        $receptionist->assignRole($this->makeRole('Receptionist'));
+        $doctorUser = User::factory()->create();
+        $this->doctor->staff()->update(['user_id' => $doctorUser->id]);
+        $patientUser = User::factory()->create(['is_active' => true]);
+        $patientUser->assignRole($this->makeRole('Patient'));
+        $gender = $this->makeGenderOption();
+        Patient::create([
+            'user_id' => $patientUser->id,
+            'patient_code' => 'PT-LOGIN-BOOKING',
+            'full_name' => 'Patient Login Booking',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $gender->id,
+        ]);
+
+        $response = $this->actingAs($patientUser)->postJson(route('profile.booking.store'), [
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'reason' => 'Patient login test',
+        ])->assertCreated();
+
+        $appointment = Appointment::query()->where('appointment_code', $response->json('appointment_code'))->firstOrFail();
+        foreach ([$admin, $receptionist] as $recipient) {
+            $this->assertSame(1, $recipient->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$appointment->id.':staff-review')->count());
+        }
+        $this->assertSame(1, $doctorUser->notifications()->where('type', InAppAlert::class)->where('data->event_key', 'appointment:'.$appointment->id.':doctor-assigned')->count());
+        $this->assertSame(0, $patientUser->notifications()->where('type', InAppAlert::class)->count());
+    }
+
+    public function test_patient_booking_requires_and_saves_missing_profile_identity_fields_for_future_bookings(): void
+    {
+        $patientUser = User::factory()->create(['is_active' => true]);
+        $patientUser->assignRole($this->makeRole('Patient'));
+        $patient = Patient::create([
+            'user_id' => $patientUser->id,
+            'patient_code' => 'PT-IDENTITY-BOOKING',
+            'full_name' => 'Patient Identity Booking',
+        ]);
+        $gender = $this->makeGenderOption();
+        $payload = [
+            'department_id' => $this->department->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'reason' => 'Profile data test',
+        ];
+
+        $this->actingAs($patientUser)
+            ->postJson(route('profile.booking.store'), $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['date_of_birth', 'gender_option_id']);
+
+        $this->assertDatabaseCount('appointments', 0);
+        $this->assertNull($patient->fresh()->date_of_birth);
+        $this->assertNull($patient->fresh()->gender_option_id);
+
+        $this->postJson(route('profile.booking.store'), $payload + [
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $gender->id,
+        ])->assertCreated();
+
+        $this->assertSame('1990-01-01', $patient->fresh()->date_of_birth?->format('Y-m-d'));
+        $this->assertSame($gender->id, $patient->fresh()->gender_option_id);
+        $this->assertSame(1, Patient::where('user_id', $patientUser->id)->count());
+
+        $this->postJson(route('profile.booking.store'), array_merge($payload, [
+            'start_time' => '09:30:00',
+            'end_time' => '10:00:00',
+        ]))->assertCreated();
+
+        $this->assertDatabaseCount('appointments', 2);
+        $this->assertSame('1990-01-01', $patient->fresh()->date_of_birth?->format('Y-m-d'));
+        $this->assertSame($gender->id, $patient->fresh()->gender_option_id);
     }
 
     public function test_new_patient_booking_creates_patient_without_user_account(): void
@@ -480,6 +572,82 @@ class ReceptionistBookingTest extends TestCase
             });
     }
 
+    public function test_appointment_summary_counts_use_the_complete_filtered_set_on_every_page(): void
+    {
+        $user = $this->makeReceptionist();
+        $matchingStatuses = [
+            'pending', 'pending', 'pending', 'pending',
+            'confirmed', 'confirmed', 'confirmed',
+            'completed', 'completed',
+            'rejected', 'cancelled', 'no_show',
+        ];
+
+        foreach ($matchingStatuses as $index => $status) {
+            $patient = $this->makePatient('Summary Match Patient '.$index);
+            Appointment::create([
+                'appointment_code' => 'APT-SUMMARY-'.$index,
+                'patient_id' => $patient->id,
+                'doctor_profile_id' => $this->doctor->id,
+                'appointment_date' => self::DATE,
+                'start_time' => sprintf('%02d:%02d:00', 8 + intdiv($index, 60), $index % 60),
+                'end_time' => sprintf('%02d:%02d:00', 8 + intdiv($index, 60), ($index % 60) + 1),
+                'status_option_id' => $this->appointmentStatuses[$status]->id,
+                'booking_channel' => 'receptionist',
+            ]);
+        }
+
+        $outsidePatient = $this->makePatient('Outside Summary Search');
+        Appointment::create([
+            'appointment_code' => 'APT-SUMMARY-OUTSIDE',
+            'patient_id' => $outsidePatient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '09:00:00',
+            'end_time' => '09:30:00',
+            'status_option_id' => $this->appointmentStatuses['confirmed']->id,
+            'booking_channel' => 'receptionist',
+        ]);
+
+        $baseUrl = route('role.appointments.index', ['roleSlug' => 'receptionist']);
+        $firstPage = $this->actingAs($user)
+            ->get($baseUrl.'?search=Summary+Match')
+            ->assertOk()
+            ->assertViewHas('appointmentSummaryCounts', [
+                'total_matching' => 12,
+                'pending' => 4,
+                'confirmed' => 3,
+                'completed' => 2,
+                'closed' => 3,
+            ])
+            ->viewData('appointments');
+
+        $this->assertSame(10, $firstPage->count());
+
+        $secondPageResponse = $this->get($baseUrl.'?search=Summary+Match&page=2')
+            ->assertOk()
+            ->assertViewHas('appointmentSummaryCounts', [
+                'total_matching' => 12,
+                'pending' => 4,
+                'confirmed' => 3,
+                'completed' => 2,
+                'closed' => 3,
+            ]);
+        $this->assertSame(2, $secondPageResponse->viewData('appointments')->count());
+
+        $this->get($baseUrl.'?search=Summary+Match&status=confirmed&page=2')
+            ->assertOk()
+            ->assertViewHas('appointmentSummaryCounts', [
+                'total_matching' => 3,
+                'pending' => 0,
+                'confirmed' => 3,
+                'completed' => 0,
+                'closed' => 0,
+            ])
+            ->assertViewHas('appointments', fn ($appointments) => $appointments->total() === 3
+                && $appointments->currentPage() === 2
+                && $appointments->count() === 0);
+    }
+
     public function test_appointment_empty_results_show_empty_state(): void
     {
         $user = $this->makeReceptionist();
@@ -504,6 +672,25 @@ class ReceptionistBookingTest extends TestCase
         $user->assignRole($role);
 
         return $user;
+    }
+
+    private function makeGenderOption(): MasterDataItem
+    {
+        $category = MasterDataCategory::create([
+            'key' => 'gender',
+            'name' => 'Gender',
+            'sort_order' => 3,
+            'is_active' => true,
+        ]);
+
+        return MasterDataItem::create([
+            'master_data_category_id' => $category->id,
+            'key' => 'female',
+            'value' => 'Female',
+            'label' => 'Female',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
     }
 
     private function makeRole(string $name, array $permissions = []): Role

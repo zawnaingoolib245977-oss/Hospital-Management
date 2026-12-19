@@ -89,7 +89,7 @@ class PrescriptionWorkflowService
         $pendingStatus = $this->prescriptionStatusResolver->resolvePending();
         $notes = $this->normalizedNotes($data['notes'] ?? null);
 
-        return $this->prescriptions->transaction(function () use (
+        $result = $this->prescriptions->transaction(function () use (
             $consultation,
             $doctor,
             $doctorProfile,
@@ -142,6 +142,81 @@ class PrescriptionWorkflowService
                 'notes' => $notes,
                 'status_option_id' => $pendingStatus->getKey(),
                 'created_by' => $doctor->getKey(),
+            ], $items);
+
+            return PrescriptionResult::created($prescription);
+        });
+
+        if ($result->successful && $result->prescription !== null) {
+            try {
+                app(\App\Services\PharmacistNotifications::class)->prescriptionReady($result->prescription);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
+    }
+
+    public function recordHandwritten(
+        array $data,
+        User $pharmacist,
+    ): PrescriptionResult {
+        if (! $pharmacist->hasRole('Pharmacist') || ! $pharmacist->can('prescriptions.create')) {
+            return PrescriptionResult::failed(
+                'unauthorized',
+                'Only an authorized Pharmacist can record a handwritten prescription.'
+            );
+        }
+
+        $items = $this->normalizedItems($data['items'] ?? null);
+
+        if ($items === []) {
+            return PrescriptionResult::failed(
+                'no_items',
+                'At least one valid medicine item is required.'
+            );
+        }
+
+        $medicineIds = array_map(static fn (array $item): int => $item['medicine_id'], $items);
+
+        if (count($medicineIds) !== count(array_unique($medicineIds))) {
+            return PrescriptionResult::failed(
+                'duplicate_medicine',
+                'Each medicine may only be recorded once per prescription.'
+            );
+        }
+
+        $activeMedicineIds = $this->prescriptions->activeMedicineIds($medicineIds);
+
+        if (count($activeMedicineIds) !== count($medicineIds)) {
+            return PrescriptionResult::failed(
+                'inactive_medicine',
+                'Only active medicines can be recorded.'
+            );
+        }
+
+        $pendingStatus = $this->prescriptionStatusResolver->resolvePending();
+        $notes = $this->normalizedNotes($data['notes'] ?? null);
+        $prescribedAt = $data['prescribed_at'];
+
+        return $this->prescriptions->transaction(function () use (
+            $pharmacist,
+            $items,
+            $pendingStatus,
+            $notes,
+            $prescribedAt,
+            $data,
+        ): PrescriptionResult {
+            $prescription = $this->prescriptions->createWithItems([
+                'prescription_code' => $this->generatePrescriptionCode(),
+                'consultation_id' => null,
+                'patient_id' => $data['patient_id'],
+                'doctor_profile_id' => $data['doctor_profile_id'],
+                'prescribed_at' => $prescribedAt,
+                'notes' => $notes,
+                'status_option_id' => $pendingStatus->getKey(),
+                'created_by' => $pharmacist->getKey(),
             ], $items);
 
             return PrescriptionResult::created($prescription);

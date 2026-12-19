@@ -72,6 +72,7 @@ class GuestAppointmentOtpService extends Common
                 'public_token_hash' => hash('sha256', $rawToken),
                 'reason' => $data['reason'] ?? null,
                 'submitted_full_name' => trim((string) $data['full_name']),
+                'submitted_demographics_encrypted' => $this->encryptDemographics($data),
                 'submitted_phone_encrypted' => $phone !== '' ? Crypt::encryptString($phone) : null,
                 'submitted_email_encrypted' => $email !== '' ? Crypt::encryptString($email) : null,
                 'normalized_phone_hmac' => $phone !== '' ? $this->targetHmac($phone) : null,
@@ -106,6 +107,7 @@ class GuestAppointmentOtpService extends Common
             'end_time' => $data['end_time'],
             'reason' => $data['reason'] ?? null,
             'submitted_full_name' => trim((string) $data['full_name']),
+            'submitted_demographics_encrypted' => $this->encryptDemographics($data),
             'submitted_phone_encrypted' => $phone !== '' ? Crypt::encryptString($phone) : null,
             'submitted_email_encrypted' => $email !== '' ? Crypt::encryptString($email) : null,
             'normalized_phone_hmac' => $phone !== '' ? $this->targetHmac($phone) : null,
@@ -405,6 +407,18 @@ class GuestAppointmentOtpService extends Common
     private function targetHmac(string $target): string
     {
         return hash_hmac('sha256', $target, (string) config('app.key'));
+    }
+
+    private function encryptDemographics(array $data): ?string
+    {
+        if (! filled($data['date_of_birth'] ?? null) || ! filled($data['gender_option_id'] ?? null)) {
+            return null;
+        }
+
+        return Crypt::encryptString(json_encode([
+            'date_of_birth' => (string) $data['date_of_birth'],
+            'gender_option_id' => (int) $data['gender_option_id'],
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function normalizeIdempotencyKey(?string $key): string

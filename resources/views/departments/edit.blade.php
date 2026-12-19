@@ -33,9 +33,10 @@
                         type="text"
                         name="department_code"
                         value="{{ old('department_code', $department->department_code) }}"
-                        class="input-control"
+                        class="input-control bg-slate-50"
                         maxlength="50"
-                        required
+                        readonly
+                        aria-readonly="true"
                     >
                     @error('department_code')
                         <p class="mt-1 text-sm text-red-600">{{ $message }}</p>

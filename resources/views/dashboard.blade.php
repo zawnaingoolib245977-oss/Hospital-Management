@@ -19,6 +19,8 @@
     $firstName = explode(' ', auth()->user()->name)[0];
     $isHospitalAdmin = $activeRole instanceof \App\Models\Role
         && strtolower((string) $activeRole->name) === 'hospital admin';
+    $isPharmacist = $activeRole instanceof \App\Models\Role
+        && strtolower((string) $activeRole->name) === 'pharmacist';
 
     // Hospital Admin gets the healthcare-themed blue/teal organic-curves treatment
     // (same palette as User Management). Other role dashboards keep their existing styling.
@@ -72,32 +74,30 @@
 
 <div class="relative isolate overflow-hidden rounded-3xl border p-4 shadow-sm sm:p-6 {{ $dashboardBgClass }}">
     {{-- Organic Curves Background Decoration (full dashboard wrapper; stays behind content) --}}
-    <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-        {{-- Upper-right curves --}}
-        <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80" viewBox="0 0 520 420" fill="none" preserveAspectRatio="xMidYMid slice">
-            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="{{ $curveTopA }}"/>
-            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="{{ $curveTopB }}" opacity="0.85"/>
-            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="{{ $curveTopC }}"/>
-        </svg>
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+            {{-- Upper-right curves --}}
+            <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80" viewBox="0 0 520 420" fill="none" preserveAspectRatio="xMidYMid slice">
+                <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="{{ $curveTopA }}"/>
+                <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="{{ $curveTopB }}" opacity="0.85"/>
+                <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="{{ $curveTopC }}"/>
+            </svg>
 
-        {{-- Lower-left curves --}}
-        <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75" viewBox="0 0 470 350" fill="none" preserveAspectRatio="xMidYMid slice">
-            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="{{ $curveBottomA }}"/>
-            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="{{ $curveBottomB }}" opacity="0.85"/>
-        </svg>
+            {{-- Lower-left curves --}}
+            <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75" viewBox="0 0 470 350" fill="none" preserveAspectRatio="xMidYMid slice">
+                <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="{{ $curveBottomA }}"/>
+                <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="{{ $curveBottomB }}" opacity="0.85"/>
+            </svg>
 
-        @if ($isHospitalAdmin)
             {{-- Extra curves so the decoration reads across the full dashboard height (long content) --}}
             <svg class="absolute -right-16 top-[38%] h-[320px] w-[420px] opacity-60" viewBox="0 0 420 320" fill="none" preserveAspectRatio="xMidYMid slice">
-                <path d="M420 0H220C250 55 210 95 260 140C320 190 385 175 395 240C405 285 385 300 400 320H420V0Z" fill="#DCEBFA"/>
-                <path d="M420 40H300C330 85 295 120 335 155C375 190 405 205 410 255V320H420V40Z" fill="#DDF0EB" opacity="0.85"/>
+                <path d="M420 0H220C250 55 210 95 260 140C320 190 385 175 395 240C405 285 385 300 400 320H420V0Z" fill="{{ $curveTopA }}"/>
+                <path d="M420 40H300C330 85 295 120 335 155C375 190 405 205 410 255V320H420V40Z" fill="{{ $curveTopB }}" opacity="0.85"/>
             </svg>
             <svg class="absolute -left-20 bottom-[28%] h-[280px] w-[380px] opacity-60" viewBox="0 0 380 280" fill="none" preserveAspectRatio="xMidYMid slice">
-                <path d="M0 280V150C55 100 110 115 155 155C205 200 255 210 300 180C340 155 365 170 380 195V280H0Z" fill="#E0EDF9"/>
-                <path d="M0 280V205C65 160 120 175 165 210C210 245 260 245 305 220C340 200 365 210 380 230V280H0Z" fill="#DDF0EB" opacity="0.85"/>
+                <path d="M0 280V150C55 100 110 115 155 155C205 200 255 210 300 180C340 155 365 170 380 195V280H0Z" fill="{{ $curveBottomA }}"/>
+                <path d="M0 280V205C65 160 120 175 165 210C210 245 260 245 305 220C340 200 365 210 380 230V280H0Z" fill="{{ $curveBottomB }}" opacity="0.85"/>
             </svg>
-        @endif
-    </div>
+        </div>
 
     <div class="relative z-10 space-y-7">
 
@@ -107,7 +107,7 @@
     <div class="mb-4 flex items-center justify-between">
         <div>
             <h2 id="overview-heading" class="text-base font-bold tracking-tight text-slate-800">
-                {{ $isSuperAdmin ? 'System Overview' : ($doctorDashboardSection ? 'Doctor Overview' : ($receptionistDashboardSection ? 'Receptionist Overview' : 'Hospital Overview')) }}
+                {{ $isSuperAdmin ? 'System Overview' : ($doctorDashboardSection ? 'Doctor Overview' : ($receptionistDashboardSection ? 'Receptionist Overview' : ($isPharmacist ? 'Medicine Overview' : 'Hospital Overview'))) }}
             </h2>
         </div>
     </div>
@@ -159,6 +159,23 @@
 </section>
 
     @if ($doctorDashboardSection)
+        @php
+            $doctorConsultationFee = $doctorDashboardSection['doctor']?->consultation_fee;
+        @endphp
+        <section aria-labelledby="doctor-consultation-fee-heading" class="mb-7">
+            <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-white px-5 py-4 shadow-sm">
+                <div>
+                    <h2 id="doctor-consultation-fee-heading" class="text-xs font-medium text-slate-500">My Consultation Fee</h2>
+                    @if (is_numeric($doctorConsultationFee) && (float) $doctorConsultationFee > 0)
+                        <p class="mt-1 text-xl font-semibold tracking-tight text-[#0e0e0e]"><x-currency-amount :amount="$doctorConsultationFee" /></p>
+                    @else
+                        <p class="mt-1 text-sm font-medium text-slate-600">Not configured</p>
+                    @endif
+                </div>
+                <span class="rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-medium text-neutral-600">Read only</span>
+            </article>
+        </section>
+
         {{-- Doctor: Today's Appointment Summary --}}
         <section aria-labelledby="doctor-today-heading">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -674,7 +691,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5 sm:px-6">
                     <div class="flex items-center gap-3">
                         <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-[#117D73]">
-                            <x-icon name="heart-pulse" class="h-5 w-5" />
+                            <x-icon name="user-round" class="h-5 w-5" />
                         </span>
 
                         <div>
@@ -764,7 +781,7 @@
                     </div>
 
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-                        <x-icon name="alert-circle" class="h-3.5 w-3.5" />
+                        <x-icon name="circle-alert" class="h-3.5 w-3.5" />
                         Expiry Monitoring
                     </span>
                 </div>

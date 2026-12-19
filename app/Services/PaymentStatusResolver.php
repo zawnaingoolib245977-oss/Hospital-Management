@@ -10,7 +10,7 @@ class PaymentStatusResolver
 {
     public function resolve(string $key): MasterDataItem
     {
-        if (! in_array($key, ['pending', 'paid', 'failed'], true)) {
+        if ($key !== 'paid') {
             throw new RuntimeException("Unknown payment status [{$key}].");
         }
         $category = MasterDataCategory::query()->where('key', 'payment-status')->first();

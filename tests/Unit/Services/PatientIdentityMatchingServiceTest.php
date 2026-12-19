@@ -4,6 +4,8 @@ namespace Tests\Unit\Services;
 
 use App\Models\DoctorProfile;
 use App\Models\GuestAppointmentPendingBooking;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Patient;
 use App\Models\Staff;
 use App\Models\User;
@@ -22,6 +24,8 @@ class PatientIdentityMatchingServiceTest extends TestCase
 
     private DoctorProfile $doctor;
 
+    private MasterDataItem $genderOption;
+
     private string $sessionHash;
 
     private int $sequence = 0;
@@ -33,6 +37,21 @@ class PatientIdentityMatchingServiceTest extends TestCase
         $this->matching = app(PatientIdentityMatchingService::class);
         $this->otpService = app(GuestAppointmentOtpService::class);
         $this->sessionHash = $this->otpService->sessionBindingHash('identity-test-session');
+
+        $genderCategory = MasterDataCategory::create([
+            'key' => 'gender',
+            'name' => 'Gender',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $this->genderOption = MasterDataItem::create([
+            'master_data_category_id' => $genderCategory->id,
+            'key' => 'female',
+            'value' => 'Female',
+            'label' => 'Female',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
 
         $staff = Staff::create(['employee_code' => 'DOC-IDENTITY-MATCH', 'full_name' => 'Identity Match Doctor']);
         $this->doctor = DoctorProfile::create(['staff_id' => $staff->id, 'license_number' => 'LIC-IDENTITY-MATCH']);
@@ -160,6 +179,8 @@ class PatientIdentityMatchingServiceTest extends TestCase
             'end_time' => '10:30:00',
             'reason' => 'Focused identity matching test',
             'full_name' => 'Guest Identity Patient '.$sequence,
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'phone' => $phone,
             'email' => $email,
             'idempotency_key' => str_pad((string) $sequence, 64, '0', STR_PAD_LEFT),

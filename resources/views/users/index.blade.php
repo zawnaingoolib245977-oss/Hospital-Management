@@ -97,7 +97,7 @@
         </div>
     </div>
 
-    <form method="GET" action="{{ route('role.users.index') }}" data-live-search data-results="#users-results" data-default-sort="created_at" data-default-direction="desc" class="surface-card mb-4 grid min-w-0 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(10rem,1.15fr)_7.5rem_7.5rem] lg:items-center">
+    <form method="GET" action="{{ route('role.users.index') }}" data-live-search data-results="#users-results" data-default-sort="created_at" data-default-direction="desc" class="surface-card mb-4 grid min-w-0 grid-cols-1 gap-3 p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] lg:items-center">
         <div class="relative min-w-0">
             <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" class="input-control h-10 w-full min-w-0 pl-9" placeholder="Search name, email or role" aria-label="Search users" data-live-input>
@@ -115,8 +115,8 @@
         </select>
         <input type="hidden" name="sort" value="{{ $filters['sort'] ?? 'created_at' }}">
         <input type="hidden" name="direction" value="{{ $filters['direction'] ?? 'desc' }}">
-        <button type="submit" class="btn-primary h-10 w-full whitespace-nowrap px-3 py-1.5 text-sm">Apply Filters</button>
-        <button type="button" class="btn-secondary h-10 w-full whitespace-nowrap px-3 py-1.5 text-sm" data-live-clear>Clear Filters</button>
+        <button type="submit" class="btn-primary h-10 w-full whitespace-nowrap px-4 py-1.5 text-sm lg:w-auto">Search</button>
+        <button type="button" class="btn-secondary h-10 w-full whitespace-nowrap px-4 py-1.5 text-sm lg:w-auto" data-live-clear>Clear</button>
     </form>
 
     <p class="mb-2 min-h-5 text-sm text-slate-500" role="status" aria-live="polite" data-live-status></p>

@@ -20,6 +20,7 @@ class DispensingPolicy
 
     public function dispense(User $user, Prescription $prescription): bool
     {
-        return $user->can('prescriptions.dispense');
+        return $user->hasRole('Pharmacist')
+            && $user->can('prescriptions.dispense');
     }
 }

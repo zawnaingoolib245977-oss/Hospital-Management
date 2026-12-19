@@ -62,11 +62,11 @@
         <div class="flex flex-wrap items-center gap-2">
             <button type="submit" class="btn-primary">
                 <x-icon name="filter" class="h-4 w-4" />
-                Apply Filters
+                Search
             </button>
 
             <a href="{{ route('role.roles.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
-                Clear Filters
+                Clear
             </a>
         </div>
     </form>

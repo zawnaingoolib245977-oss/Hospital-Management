@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Http\Requests\PatientProfileUpdateRequest;
 use App\Http\Requests\PatientBookingRequest;
+use App\Models\MasterDataItem;
 use App\Models\User;
 use App\Notifications\AppointmentConfirmedNotification;
 use App\Notifications\AppointmentRejectedNotification;
@@ -24,6 +26,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
@@ -69,13 +72,20 @@ class ProfileController extends Controller
         $districtId = old('district_id', $address->district_id);
         $townshipId = old('township_id', $address->township_id);
         $resolution = $patientAccounts->resolveForBooking($user);
-        $patient = $resolution->resolved ? $resolution->patient : null;
+        $isPatientProfile = $user->hasRole('Patient');
+        $linkedPatientCount = $isPatientProfile ? $user->patientRecord()->count() : 0;
+        $patient = $isPatientProfile
+            ? ($linkedPatientCount === 1
+                ? $user->patientRecord()->with(['genderOption', 'residentialAddress.country', 'residentialAddress.state', 'residentialAddress.district', 'residentialAddress.township', 'residentialAddress.ward'])->first()
+                : null)
+            : ($resolution->resolved ? $resolution->patient : null);
         $patientMedicalRecord = $patient ? $medicalRecords->forPatient($patient) : null;
         $patientMedicalHistory = $patient ? $medicalRecords->completedHistoryForPatient($patient) : collect();
         $upcomingAppointments = $patient
             ? $patient->appointments()
                 ->with(['doctorProfile.staff.user', 'statusOption'])
                 ->whereDate('appointment_date', '>=', now()->toDateString())
+                ->whereHas('statusOption', fn ($query) => $query->whereIn('key', ['pending', 'confirmed']))
                 ->orderBy('appointment_date')
                 ->orderBy('start_time')
                 ->limit(3)
@@ -103,23 +113,34 @@ class ProfileController extends Controller
             ],
             'address' => $address,
             'roleDashboard' => $request->routeIs('role.profile'),
-            'canPatientBook' => $patient !== null,
+            'canPatientBook' => $resolution->resolved && $resolution->patient !== null,
+            'isPatientProfile' => $isPatientProfile,
             'patient' => $patient,
+            'genderOptions' => $isPatientProfile
+                ? MasterDataItem::query()
+                    ->whereHas('category', fn ($query) => $query->where('key', 'gender'))
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->get()
+                : collect(),
+            'patientAppointmentHistory' => $patient
+                ? $patient->appointments()
+                    ->with(['doctorProfile.staff.user', 'statusOption'])
+                    ->orderByDesc('appointment_date')
+                    ->orderByDesc('start_time')
+                    ->limit(25)
+                    ->get()
+                : collect(),
             'patientMedicalRecord' => $patientMedicalRecord,
             'patientMedicalHistory' => $patientMedicalHistory,
             'patientTotalCount' => $patient ? $patient->appointments()->count() : 0,
             'patientUpcomingCount' => $patient
-                ? $patient->appointments()->whereDate('appointment_date', '>=', now()->toDateString())->count()
+                ? $patient->appointments()
+                    ->whereDate('appointment_date', '>=', now()->toDateString())
+                    ->whereHas('statusOption', fn ($query) => $query->whereIn('key', ['pending', 'confirmed']))
+                    ->count()
                 : 0,
             'patientUpcomingAppointments' => $upcomingAppointments,
-            'appointmentNotifications' => $user->notifications()
-                ->whereIn('type', [
-                    AppointmentRejectedNotification::class,
-                    AppointmentConfirmedNotification::class,
-                ])
-                ->latest()
-                ->limit(20)
-                ->get(),
         ]);
     }
 
@@ -189,6 +210,8 @@ class ProfileController extends Controller
             return $redirect;
         }
 
+        abort_if(in_array(strtolower((string) ($request->attributes->get('activeRole')?->name ?? '')), ['doctor', 'accountant', 'pharmacist', 'receptionist', 'patient'], true), 403);
+
         $this->authorize('updateOwnProfile', $request->user());
 
         $request->user()->fill($request->validated());
@@ -208,6 +231,36 @@ class ProfileController extends Controller
         }
 
         return Redirect::to($this->profileUrl($roleSlug))->with('status', 'profile-updated');
+    }
+
+    public function updatePatient(PatientProfileUpdateRequest $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasRole('Patient') && $user->patientRecord()->count() === 1, 403);
+
+        $patient = $user->patientRecord()->firstOrFail();
+        $data = $request->validated();
+
+        DB::transaction(function () use ($patient, $user, $data): void {
+            $patient->fill($data)->save();
+
+            $user->name = $data['full_name'];
+            if ($user->email !== $data['email']) {
+                $user->email = $data['email'];
+                $user->email_verified_at = null;
+            }
+            $user->save();
+        });
+
+        return redirect()->route('profile.edit', ['tab' => 'profile'])
+            ->with('success', 'Your profile information was updated successfully.');
+    }
+
+    public function updateStaffAddress(Request $request, string $roleSlug): never
+    {
+        $activeRole = $request->attributes->get('activeRole');
+        abort_unless(strtolower((string) $activeRole?->name) === 'accountant', 403);
+        abort(403, 'Accountant profile information is read only.');
     }
 
     public function updateImage(Request $request, ?string $roleSlug = null): RedirectResponse

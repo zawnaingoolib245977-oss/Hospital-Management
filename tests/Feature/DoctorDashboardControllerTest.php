@@ -15,6 +15,7 @@ use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
 use App\Services\AppointmentStatusResolver;
+use App\Services\PatientVisit\PatientVisitCheckInService;
 use App\Services\VisitStatusResolver;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -261,6 +262,66 @@ class DoctorDashboardControllerTest extends TestCase
         $this->assertFalse($response->viewData('isSuperAdmin'));
     }
 
+    public function test_doctor_dashboard_shows_the_authenticated_doctors_own_consultation_fee_in_mmk(): void
+    {
+        $this->doctor->forceFill(['consultation_fee' => '125000.50'])->save();
+        $this->otherDoctor->forceFill(['consultation_fee' => '987654.00'])->save();
+
+        $this->actingAs($this->doctorUser)
+            ->get($this->dashboardUrl())
+            ->assertOk()
+            ->assertSeeText('My Consultation Fee')
+            ->assertSeeText('125,000.50 MMK')
+            ->assertSeeText('Read only')
+            ->assertDontSeeText('987,654.00 MMK');
+    }
+
+    public function test_doctor_cannot_request_another_doctors_consultation_fee(): void
+    {
+        $this->doctor->forceFill(['consultation_fee' => '125000.50'])->save();
+        $this->otherDoctor->forceFill(['consultation_fee' => '987654.00'])->save();
+
+        $this->actingAs($this->doctorUser)
+            ->get($this->dashboardUrl().'?'.http_build_query([
+                'doctor_id' => $this->otherDoctor->id,
+                'doctor_profile_id' => $this->otherDoctor->id,
+            ]))
+            ->assertOk()
+            ->assertSeeText('125,000.50 MMK')
+            ->assertDontSeeText('987,654.00 MMK');
+
+        $this->get(route('role.doctors.show', [
+            'roleSlug' => AdminDashboardAccess::slugFor($this->doctorRole),
+            'doctor' => $this->otherDoctor->id,
+        ]))->assertForbidden();
+    }
+
+    public function test_unconfigured_doctor_fee_is_not_rendered_as_zero_mmk(): void
+    {
+        $this->doctor->forceFill(['consultation_fee' => 0])->save();
+
+        $this->actingAs($this->doctorUser)
+            ->get($this->dashboardUrl())
+            ->assertOk()
+            ->assertSeeText('Not configured')
+            ->assertDontSeeText('0.00 MMK');
+    }
+
+    public function test_doctor_has_no_consultation_fee_management_permissions(): void
+    {
+        $this->assertFalse($this->doctorUser->can('doctors.manage'));
+        $this->assertFalse($this->doctorUser->can('create', DoctorProfile::class));
+        $this->assertFalse($this->doctorUser->can('update', $this->doctor));
+        $this->assertFalse($this->doctorUser->can('delete', $this->doctor));
+
+        $this->actingAs($this->doctorUser)
+            ->get(route('role.doctors.edit', [
+                'roleSlug' => AdminDashboardAccess::slugFor($this->doctorRole),
+                'doctor' => $this->doctor->id,
+            ]))
+            ->assertForbidden();
+    }
+
     public function test_doctor_dashboard_ignores_doctor_identifiers_from_request_parameters(): void
     {
         $otherWaiting = $this->makeVisit(
@@ -301,6 +362,53 @@ class DoctorDashboardControllerTest extends TestCase
         $this->assertFalse(
             $response->viewData('upcomingAppointments')->pluck('id')->contains($otherUpcoming->id)
         );
+    }
+
+    public function test_checked_in_waiting_visit_appears_only_on_its_assigned_doctors_dashboard(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor, '2026-12-12', 'confirmed');
+        $receptionist = User::factory()->create();
+
+        $result = app(PatientVisitCheckInService::class)->checkIn($appointment->id, $receptionist);
+
+        $this->assertTrue($result->checkedIn);
+        $this->assertNotNull($result->visit);
+        $this->assertSame($this->doctor->id, (int) $result->visit->doctor_profile_id);
+        $this->assertSame('2026-12-12', $result->visit->visit_date->toDateString());
+        $this->assertSame(VisitStatusResolver::WAITING_KEY, $result->visit->statusOption->key);
+        $this->assertDatabaseCount('patient_visits', 1);
+
+        $assignedDoctorResponse = $this->actingAs($this->doctorUser)->get($this->dashboardUrl());
+        $assignedDoctorResponse->assertOk()
+            ->assertSeeText($appointment->patient->full_name)
+            ->assertViewHas('todayWaitingQueue', fn ($queue): bool => $queue->modelKeys() === [$result->visit->id]);
+
+        $otherDoctorResponse = $this->actingAs($this->otherDoctorUser)->get($this->dashboardUrl());
+        $otherDoctorResponse->assertOk()
+            ->assertDontSeeText($appointment->patient->full_name)
+            ->assertViewHas('todayWaitingQueue', fn ($queue): bool => $queue->isEmpty());
+
+        $this->assertDatabaseCount('patient_visits', 1);
+    }
+
+    public function test_no_show_appointment_visits_are_excluded_from_the_doctors_active_queue(): void
+    {
+        $noShowVisit = $this->makeVisit(
+            $this->doctor,
+            VisitStatusResolver::WAITING_KEY,
+            1,
+            'no_show',
+        );
+
+        $response = $this->actingAs($this->doctorUser)
+            ->get($this->dashboardUrl());
+
+        $response->assertOk()
+            ->assertViewHas('waitingCount', 0)
+            ->assertViewHas('todayWaitingQueue', fn ($queue): bool => $queue->isEmpty())
+            ->assertViewHas('todayAppointmentSummary', fn (array $summary): bool => $summary['no_show'] === 1);
+
+        $this->assertNotContains($noShowVisit->id, $response->viewData('todayWaitingQueue')->modelKeys());
     }
 
     public function test_non_doctor_hospital_dashboard_branch_is_preserved(): void

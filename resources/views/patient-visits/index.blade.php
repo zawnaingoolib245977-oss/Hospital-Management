@@ -14,10 +14,10 @@
 
 <div class="space-y-6">
     @unless ($isDoctorScoped)
-        <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
+        <!-- <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
             <h2 class="text-lg font-bold text-slate-900">Patient Queue</h2>
             <p class="mt-1 text-sm text-slate-600">Review patient visits for {{ $selectedVisitDate ?: $todayDate }}.</p>
-        </div>
+        </div> -->
 
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Today's queue summary">
             @foreach (['total' => 'Total', 'waiting' => 'Waiting', 'in_consultation' => 'In Consultation', 'completed' => 'Completed', 'cancelled' => 'Cancelled'] as $key => $label)
@@ -29,17 +29,17 @@
         </section>
     @endunless
 
-    <form method="GET" action="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="{{ $isDoctorScoped ? 'surface-card flex flex-wrap items-center gap-3 p-4' : 'surface-card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4' }}">
-        <input type="search" name="search" value="{{ $search }}" class="input-control {{ $isDoctorScoped ? 'min-w-0 flex-1 basis-56' : '' }}" placeholder="Search patient or visit code" aria-label="Search patient or visit code">
-        <input type="date" name="visit_date" value="{{ $selectedVisitDate }}" class="input-control {{ $isDoctorScoped ? 'w-full sm:w-auto sm:min-w-[11rem]' : '' }}" aria-label="Visit date">
-        <select name="status" class="input-control {{ $isDoctorScoped ? 'w-full sm:w-auto sm:min-w-[12rem]' : '' }}" aria-label="Visit status">
+    <form method="GET" action="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="{{ $isDoctorScoped ? 'surface-card flex flex-wrap items-center gap-3 p-4' : 'surface-card flex flex-nowrap items-center gap-3 overflow-x-auto p-4' }}">
+        <input type="search" name="search" value="{{ $search }}" class="input-control {{ $isDoctorScoped ? 'min-w-0 flex-1 basis-56' : 'min-w-[14rem] flex-1' }}" placeholder="Search patient or visit code" aria-label="Search patient or visit code">
+        <input type="date" name="visit_date" value="{{ $selectedVisitDate }}" class="input-control {{ $isDoctorScoped ? 'w-full sm:w-auto sm:min-w-[11rem]' : 'w-44 flex-none' }}" aria-label="Visit date">
+        <select name="status" class="input-control {{ $isDoctorScoped ? 'w-full sm:w-auto sm:min-w-[12rem]' : 'w-48 flex-none' }}" aria-label="Visit status">
             <option value="">All statuses</option>
             @foreach ($visitStatuses as $status)
                 <option value="{{ $status->key }}" @selected($selectedStatus === $status->key)>{{ $status->label ?: $status->value }}</option>
             @endforeach
         </select>
         @unless ($isDoctorScoped)
-            <select name="doctor_profile_id" class="input-control" aria-label="Doctor">
+            <select name="doctor_profile_id" class="input-control w-52 flex-none" aria-label="Doctor">
                 <option value="">All doctors</option>
                 @foreach ($doctors as $doctor)
                     <option value="{{ $doctor->id }}" @selected((string) $selectedDoctorProfileId === (string) $doctor->id)>
@@ -48,8 +48,8 @@
                 @endforeach
             </select>
         @endunless
-        <div class="{{ $isDoctorScoped ? 'flex flex-wrap items-center gap-2 sm:ml-auto' : 'flex gap-2 sm:col-span-2 lg:col-span-4' }}">
-            <button type="submit" class="btn-primary whitespace-nowrap">Apply Filters</button>
+        <div class="{{ $isDoctorScoped ? 'flex flex-wrap items-center gap-2 sm:ml-auto' : 'flex flex-none gap-2' }}">
+            <button type="submit" class="btn-primary whitespace-nowrap">Search</button>
             <a href="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlug]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
     </form>
@@ -63,12 +63,23 @@
                     </tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach ($queueVisits as $visit)
+                            @php
+                                $visitStatusKey = $visit->statusOption?->key;
+                                $visitStatusLabel = $visit->statusOption?->label ?: $visit->statusOption?->value ?: '—';
+                                $visitStatusClasses = match ($visitStatusKey) {
+                                    'waiting' => 'bg-amber-50 text-amber-700',
+                                    'in_consultation' => 'bg-indigo-50 text-indigo-700',
+                                    'completed' => 'bg-emerald-50 text-emerald-700',
+                                    'cancelled' => 'bg-rose-50 text-rose-700',
+                                    default => 'bg-slate-100 text-slate-700',
+                                };
+                            @endphp
                             <tr class="hover:bg-slate-50/70">
                                 <td class="px-5 py-4 font-semibold text-[#117D73]">{{ $visit->queue_number ?: '—' }}</td>
                                 <td class="px-5 py-4 font-mono text-xs">{{ $visit->visit_code }}</td>
                                 <td class="px-5 py-4"><p class="font-semibold text-slate-800">{{ $visit->patient?->full_name ?: 'Unknown Patient' }}</p><p class="text-xs text-slate-500">{{ $visit->patient?->patient_code ?: '—' }}</p></td>
                                 <td class="px-5 py-4 text-sm text-slate-700">{{ $visit->doctorProfile?->staff?->name ?: $visit->doctorProfile?->staff?->full_name ?: '—' }}</td>
-                                <td class="px-5 py-4 text-sm">{{ $visit->statusOption?->label ?: $visit->statusOption?->value ?: '—' }}</td>
+                                <td class="px-5 py-4 text-sm"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold {{ $visitStatusClasses }}">{{ $visitStatusLabel }}</span></td>
                                 <td class="px-5 py-4 text-sm">{{ $visit->checked_in_at?->format('g:i A') ?: '—' }}</td>
                                 <td class="px-5 py-4 text-right">
                                     <div class="inline-flex flex-wrap justify-end gap-2">

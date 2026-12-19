@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Mail\GuestAppointmentOtpMail;
 use App\Models\DoctorProfile;
 use App\Models\GuestAppointmentOtp;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Staff;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -16,12 +18,29 @@ class GuestAppointmentOtpLifecycleTest extends TestCase
 
     private DoctorProfile $doctor;
 
+    private MasterDataItem $genderOption;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         Mail::fake();
+
+        $genderCategory = MasterDataCategory::create([
+            'key' => 'gender',
+            'name' => 'Gender',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $this->genderOption = MasterDataItem::create([
+            'master_data_category_id' => $genderCategory->id,
+            'key' => 'female',
+            'value' => 'Female',
+            'label' => 'Female',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
 
         $staff = Staff::create([
             'employee_code' => 'DOC-FEATURE-GUEST',
@@ -193,6 +212,8 @@ class GuestAppointmentOtpLifecycleTest extends TestCase
             'end_time' => '10:30:00',
             'reason' => 'Focused guest OTP lifecycle test',
             'full_name' => 'Guest Feature Patient',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
             'phone' => null,
             'email' => $email,
             'idempotency_key' => str_repeat((string) random_int(0, 9), 64),

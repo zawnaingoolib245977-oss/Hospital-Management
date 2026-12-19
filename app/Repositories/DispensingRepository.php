@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 class DispensingRepository extends BaseRepository implements DispensingInterface
 {
     private const DETAIL_RELATIONS = [
+        'prescription.patient',
         'prescription.consultation.patientVisit.patient',
         'prescription.consultation.patientVisit.statusOption',
         'prescription.doctorProfile.staff.user',

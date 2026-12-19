@@ -24,7 +24,6 @@ class UserController extends Controller
     private const HOSPITAL_ROLES = [
         'Hospital Admin',
         'Doctor',
-        'Nurse',
         'Receptionist',
         'Accountant',
         'Pharmacist',
@@ -79,7 +78,7 @@ class UserController extends Controller
             'roles' => $this->assignableRoles(),
             'unlinkedStaffByRole' => $this->unlinkedStaffByRole(),
             'staffRoleIds' => $this->assignableRoles()
-                ->whereIn('name', ['Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist'])
+                ->whereIn('name', ['Doctor', 'Receptionist', 'Accountant', 'Pharmacist'])
                 ->pluck('id')
                 ->map(fn ($id) => (string) $id)
                 ->all(),
@@ -232,7 +231,7 @@ class UserController extends Controller
             ->where(function ($query) use ($doctorRoleId) {
                 $query->whereHas('role', fn ($roleQuery) => $roleQuery
                     ->where('guard_name', 'web')
-                    ->whereIn('name', ['Doctor', 'Nurse', 'Receptionist', 'Accountant', 'Pharmacist']))
+                    ->whereIn('name', ['Doctor', 'Receptionist', 'Accountant', 'Pharmacist']))
                     ->orWhere(function ($legacyQuery) {
                         $legacyQuery->whereNull('role_id')
                             ->whereHas('doctorProfile');

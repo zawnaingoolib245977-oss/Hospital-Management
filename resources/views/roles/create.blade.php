@@ -38,7 +38,7 @@
                     name="name"
                     label="Role Name"
                     :value="old('name')"
-                    placeholder="e.g. Senior Nurse"
+                    placeholder="e.g. Senior Doctor"
                     maxlength="255"
                     is-required
                     autofocus
