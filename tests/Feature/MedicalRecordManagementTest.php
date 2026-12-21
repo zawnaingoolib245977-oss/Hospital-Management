@@ -110,6 +110,39 @@ class MedicalRecordManagementTest extends TestCase
             ->assertDontSee($patientOutOfScope->patient_code);
     }
 
+    public function test_doctor_sees_only_own_consultation_notes_for_a_shared_patient(): void
+    {
+        $doctorA = $this->userWithPermissions('Doctor', ['medical-records.view']);
+        $doctorB = User::factory()->create();
+        $patient = $this->patient();
+        $visitA = $this->createVisit($patient, $doctorA);
+        $visitB = $this->createVisit($patient, $doctorB);
+
+        $consultationCodes = [];
+        foreach ([[$visitA, 'Doctor A private note'], [$visitB, 'Doctor B private note']] as [$visit, $note]) {
+            $code = 'CON-'.str()->upper(str()->random(8));
+            $consultationCodes[] = $code;
+            Consultation::create([
+                'consultation_code' => $code,
+                'patient_visit_id' => $visit->id,
+                'doctor_profile_id' => $visit->doctor_profile_id,
+                'consulted_at' => now(),
+                'doctor_notes' => $note,
+            ]);
+        }
+
+        $this->actingAs($doctorA)
+            ->get($this->roleRoute('role.medical-records.show', 'doctor', ['patient' => $patient->id]))
+            ->assertOk()
+            ->assertSee($consultationCodes[0])
+            ->assertDontSee($consultationCodes[1]);
+
+        $unrelated = $this->patient();
+        $this->actingAs($doctorA)
+            ->get($this->roleRoute('role.medical-records.show', 'doctor', ['patient' => $unrelated->id]))
+            ->assertForbidden();
+    }
+
     public function test_medical_record_page_reads_chronological_encounters_without_copying_them(): void
     {
         $admin = $this->userWithPermissions('Hospital Admin', ['medical-records.view']);
@@ -248,13 +281,10 @@ class MedicalRecordManagementTest extends TestCase
             ['name' => $categoryKey, 'sort_order' => 1, 'is_active' => true]
         );
 
-        return MasterDataItem::query()->create([
-            'master_data_category_id' => $category->id,
-            'key' => $key,
-            'value' => ucfirst($key),
-            'label' => ucfirst($key),
-            'is_active' => true,
-        ]);
+        return MasterDataItem::query()->firstOrCreate(
+            ['master_data_category_id' => $category->id, 'key' => $key],
+            ['value' => ucfirst($key), 'label' => ucfirst($key), 'is_active' => true]
+        );
     }
 
     private function createVisit(Patient $patient, ?User $doctorUser = null): PatientVisit

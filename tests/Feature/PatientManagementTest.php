@@ -3,6 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Patient;
+use App\Models\PatientVisit;
+use App\Models\DoctorProfile;
+use App\Models\Staff;
+use App\Models\MasterDataCategory;
+use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -108,6 +113,58 @@ class PatientManagementTest extends TestCase
                 ->assertOk()
                 ->assertSee($patient->full_name);
         }
+    }
+
+    public function test_doctor_patient_list_and_direct_details_are_scoped_to_their_own_visits(): void
+    {
+        $role = Role::firstOrCreate(['name' => 'Doctor', 'guard_name' => 'web']);
+        $permission = Permission::firstOrCreate(['name' => 'patients.view', 'guard_name' => 'web']);
+        $role->givePermissionTo($permission);
+        $doctor = User::factory()->create();
+        $doctor->assignRole($role);
+        $this->createDoctorVisit($doctor, $this->createPatient());
+        $otherDoctor = User::factory()->create();
+        $unrelated = $this->createPatient();
+        $this->createDoctorVisit($otherDoctor, $unrelated);
+
+        $this->actingAs($doctor)
+            ->get($this->roleRoute('role.patients.index', 'doctor'))
+            ->assertOk()
+            ->assertSee('Riley Patient')
+            ->assertDontSee($unrelated->patient_code);
+
+        $this->actingAs($doctor)
+            ->get($this->roleRoute('role.patients.show', 'doctor', ['patient' => $unrelated->id]))
+            ->assertNotFound();
+    }
+
+    private function createDoctorVisit(User $doctorUser, Patient $patient): PatientVisit
+    {
+        $staff = Staff::create([
+            'user_id' => $doctorUser->id,
+            'employee_code' => 'EMP-'.str()->upper(str()->random(8)),
+            'full_name' => 'Dr Patient Scope',
+        ]);
+        $doctor = DoctorProfile::create([
+            'staff_id' => $staff->id,
+            'license_number' => 'LIC-'.str()->upper(str()->random(8)),
+        ]);
+        $category = MasterDataCategory::query()->firstOrCreate(
+            ['key' => 'visit-status'], ['name' => 'Visit Status', 'sort_order' => 1, 'is_active' => true]
+        );
+        $status = MasterDataItem::query()->firstOrCreate(
+            ['master_data_category_id' => $category->id, 'key' => 'waiting'],
+            ['value' => 'Waiting', 'label' => 'Waiting', 'is_active' => true]
+        );
+
+        return PatientVisit::create([
+            'visit_code' => 'VIS-'.str()->upper(str()->random(8)),
+            'patient_id' => $patient->id,
+            'doctor_profile_id' => $doctor->id,
+            'visit_date' => now()->toDateString(),
+            'queue_number' => 1,
+            'status_option_id' => $status->id,
+        ]);
     }
 
     public function test_create_patient_sets_null_user_and_unique_code(): void

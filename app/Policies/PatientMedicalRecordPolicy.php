@@ -33,8 +33,12 @@ class PatientMedicalRecordPolicy
             return $user->hasRole('Doctor') && $this->doctorProfiles->findByUserId((int) $user->getKey()) !== null;
         }
 
-        return $roleName === null && $user->hasRole('Doctor')
-            && $this->doctorProfiles->findByUserId((int) $user->getKey()) !== null;
+        if ($roleName === 'doctor' || ($roleName === null && $user->hasRole('Doctor'))) {
+            return $user->hasRole('Doctor')
+                && $this->doctorProfiles->findByUserId((int) $user->getKey()) !== null;
+        }
+
+        return true;
     }
 
     public function view(User $user, Patient $patient): bool
@@ -75,12 +79,18 @@ class PatientMedicalRecordPolicy
 
             $doctor = $this->doctorProfiles->findByUserId((int) $user->getKey());
 
-            return $doctor !== null && PatientVisit::query()
-                ->where('patient_id', $patient->getKey())
-                ->where('doctor_profile_id', $doctor->getKey())
-                ->exists();
+            return $doctor !== null && (
+                $patient->appointments()->where('doctor_profile_id', $doctor->getKey())->exists()
+                || PatientVisit::query()->where('patient_id', $patient->getKey())->where('doctor_profile_id', $doctor->getKey())->exists()
+                || PatientVisit::query()->where('patient_id', $patient->getKey())->whereHas('consultation', fn ($consultations) => $consultations->where('doctor_profile_id', $doctor->getKey()))->exists()
+            );
         }
 
-        return false;
+        if ($roleName === 'patient' || ($roleName === null && $user->hasRole('Patient'))) {
+            return $patient->user_id === $user->getKey();
+        }
+
+        // Other roles continue to rely on their existing module permissions.
+        return true;
     }
 }

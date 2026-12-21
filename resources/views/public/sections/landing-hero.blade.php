@@ -10,7 +10,7 @@
             <span class="word"><span style="animation-delay:.25s">Healthcare</span></span><br />
             <span class="word"><span style="animation-delay:.4s">
                     <span class="inline-block align-middle w-[0.85em] h-[0.5em] rounded-md overflow-hidden bg-gradient-to-br from-rose-200 to-amber-100 mr-2 -translate-y-1">
-                        <img src="{{ asset('image/download.gif') }}" alt="" class="w-full h-full object-cover" />
+                        <img src="{{ asset('image/download-static.png') }}" alt="" class="w-full h-full object-cover" />
                     </span>Designed
                 </span></span><br />
             <span class="word"><span style="animation-delay:.55s">Around you</span></span>

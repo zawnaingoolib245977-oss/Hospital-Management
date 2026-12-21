@@ -82,6 +82,7 @@ class DoctorProfileEditTest extends TestCase
         $this->actingAs($this->admin)
             ->get($this->roleRoute('role.doctors.index', 'hospital-admin'))
             ->assertOk()
+            ->assertSee($this->department->name)
             ->assertSee($editUrl, false);
 
         $this->actingAs($this->admin)
@@ -208,6 +209,10 @@ class DoctorProfileEditTest extends TestCase
 
     public function test_doctor_can_be_updated_from_edit_workflow(): void
     {
+        $updatedDepartment = Department::create([
+            'department_code' => 'DEP-PEDS',
+            'name' => 'Pediatrics Department',
+        ]);
         $doctor = $this->createDoctor([
             'full_name' => 'Dr. Before Update',
             'employee_code' => 'DOC-404',
@@ -220,7 +225,7 @@ class DoctorProfileEditTest extends TestCase
             ->put($this->roleRoute('role.doctors.update', 'hospital-admin', ['doctor' => $doctor->id]), [
                 'full_name' => 'Dr. After Update',
                 'employee_code' => 'DOC-404-UPDATED',
-                'department_id' => $this->department->id,
+                'department_id' => $updatedDepartment->id,
                 'license_number' => 'LIC-404-UPDATED',
                 'specialization' => 'Pediatrics',
                 'qualification' => 'MBBS, DCH',
@@ -232,6 +237,7 @@ class DoctorProfileEditTest extends TestCase
         $doctor->refresh()->load('staff');
 
         $this->assertSame('Dr. After Update', $doctor->staff->full_name);
+        $this->assertSame($updatedDepartment->id, $doctor->staff->department_id);
         $this->assertSame('DOC-404', $doctor->staff->employee_code);
         $this->assertSame('LIC-404-UPDATED', $doctor->license_number);
         $this->assertSame('Pediatrics', $doctor->specialization);
@@ -368,6 +374,40 @@ class DoctorProfileEditTest extends TestCase
         $this->assertSame($country->id, $staff->residentialAddress->country_id);
         $this->assertSame(Staff::class, $staff->residentialAddress->addressable_type);
         $this->assertSame($staff->id, $staff->residentialAddress->addressable_id);
+    }
+
+    public function test_doctor_create_form_shows_only_active_employment_status_options_and_plain_search_button(): void
+    {
+        $statusCategory = MasterDataCategory::create([
+            'key' => 'status',
+            'name' => 'Status',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+
+        foreach ([['active', 'Active'], ['inactive', 'Inactive'], ['pending', 'Pending']] as [$key, $label]) {
+            MasterDataItem::create([
+                'master_data_category_id' => $statusCategory->id,
+                'key' => $key,
+                'value' => $label,
+                'label' => $label,
+                'sort_order' => 1,
+                'is_active' => true,
+            ]);
+        }
+
+        $this->actingAs($this->admin)
+            ->get($this->roleRoute('role.doctors.create', 'hospital-admin'))
+            ->assertOk()
+            ->assertSee('Employment Status')
+            ->assertSee('Active')
+            ->assertSee('Inactive')
+            ->assertDontSee('Pending');
+
+        $this->actingAs($this->admin)
+            ->get($this->roleRoute('role.doctors.index', 'hospital-admin'))
+            ->assertOk()
+            ->assertSee('<button type="submit" class="btn-primary whitespace-nowrap">Search</button>', false);
     }
 
     public function test_doctor_creation_does_not_require_an_address(): void

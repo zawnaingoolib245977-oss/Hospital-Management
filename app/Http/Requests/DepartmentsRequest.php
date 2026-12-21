@@ -15,7 +15,9 @@ class DepartmentsRequest extends FormRequest
 
     public function rules(): array
     {
-        $isCreating = $this->isMethod('post');
+        $department = $this->route('department');
+        $departmentId = is_object($department) ? $department->getKey() : $department;
+
         $statusCategoryId = MasterDataCategory::query()
             ->where('key', 'status')
             ->where('is_active', true)
@@ -23,18 +25,16 @@ class DepartmentsRequest extends FormRequest
 
         return [
             'department_code' => ['exclude'],
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', Rule::unique('departments', 'name')->ignore($departmentId)],
             'description' => ['nullable', 'string'],
-            'phone' => $isCreating ? ['exclude'] : ['nullable', 'string', 'max:30'],
-            'location' => $isCreating ? ['exclude'] : ['nullable', 'string', 'max:255'],
-            'status_option_id' => $isCreating
-                ? ['exclude']
-                : [
-                    'required',
-                    Rule::exists('master_data_items', 'id')
-                        ->where('master_data_category_id', $statusCategoryId)
-                        ->where('is_active', true),
-                ],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'status_option_id' => [
+                'required',
+                Rule::exists('master_data_items', 'id')
+                    ->where('master_data_category_id', $statusCategoryId)
+                    ->where('is_active', true),
+            ],
         ];
     }
 }

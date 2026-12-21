@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\PatientInterface;
+use App\Contracts\DoctorProfileInterface;
 use App\Models\Address;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
@@ -13,7 +14,7 @@ use Illuminate\Support\Str;
 
 class Patients extends Common
 {
-    public function __construct(protected PatientInterface $patient)
+    public function __construct(protected PatientInterface $patient, private DoctorProfileInterface $doctorProfiles)
     {
         parent::__construct($patient);
     }
@@ -22,6 +23,12 @@ class Patients extends Common
     {
         $query = $this->patient->query()
             ->with(['user', 'genderOption', 'residentialAddress']);
+
+        $doctorProfileId = $this->doctorProfileIdForCurrentDoctor();
+        if ($doctorProfileId !== null) {
+            $query = $this->patient->queryForDoctor($doctorProfileId)
+                ->with(['user', 'genderOption', 'residentialAddress']);
+        }
 
         if (Request::filled('search')) {
             $search = trim((string) Request::input('search'));
@@ -60,9 +67,29 @@ class Patients extends Common
 
     public function findById(int $id)
     {
-        return $this->patient->query()
+        $query = $this->patient->query();
+        $doctorProfileId = $this->doctorProfileIdForCurrentDoctor();
+        if ($doctorProfileId !== null) {
+            $query = $this->patient->queryForDoctor($doctorProfileId);
+        }
+
+        return $query
             ->with(['user', 'genderOption', 'residentialAddress', 'appointments', 'visits', 'invoices', 'medicalRecord'])
             ->findOrFail($id);
+    }
+
+    private function doctorProfileIdForCurrentDoctor(): ?int
+    {
+        $user = request()->user();
+        $role = request()->attributes->get('activeRole');
+        $isDoctor = ($role && strtolower((string) $role->name) === 'doctor')
+            || ($role === null && $user?->hasRole('Doctor'));
+
+        if (! $isDoctor || ! $user?->hasRole('Doctor')) {
+            return null;
+        }
+
+        return $this->doctorProfiles->findByUserId((int) $user->getKey())?->getKey() ?? -1;
     }
 
     public function create(array $data): Model

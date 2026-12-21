@@ -24,14 +24,14 @@
         @forelse ($featuredDoctors as $i => $doctor)
             @php
                 $doctorName = $doctor->staff?->user?->name ?: ($doctor->staff?->full_name ?: 'Doctor');
-                $deptName = $doctor->staff?->department?->name ?: 'General';
+                $deptName = $doctor->staff?->department?->name ?: 'Unassigned';
                 $specialization = $doctor->specialization ?: 'Healthcare Professional';
                 $profileImage = $doctor->staff?->user?->profileImage();
             @endphp
             <article class="doc-card reveal" data-dept="{{ $deptName }}" data-department-id="{{ $doctor->staff?->department_id }}" data-doctor-id="{{ $doctor->id }}" data-delay="{{ ($i % 4) + 1 }}">
                 <div class="doc-photo relative aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100">
                     @if ($profileImage)
-                        <img src="{{ route('public.doctors.image', ['doctor' => $doctor->id]) }}" alt="{{ $doctorName }}" class="absolute inset-0 h-full w-full object-cover">
+                        <img src="{{ route('public.doctors.image', ['doctor' => $doctor->id]) }}?v={{ sha1($profileImage->url) }}" alt="{{ $doctorName }}" class="absolute inset-0 h-full w-full object-cover">
                     @else
                         <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#E5F5F3] to-[#EEF6FF] text-4xl font-light text-[#07345F]">{{ strtoupper(substr($doctorName, 0, 1)) }}</div>
                     @endif
@@ -39,7 +39,7 @@
                     <a href="{{ url()->query(\App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()), ['department_id' => $doctor->staff?->department_id, 'doctor_profile_id' => $doctor->id]) }}" data-book class="doc-book absolute left-3 right-3 bottom-3 bg-[#0e0e0e] text-white text-[11px] uppercase tracking-wide font-medium rounded-full py-3 text-center">Book with {{ explode(' ', $doctorName)[0] }}</a>
                 </div>
                 <div class="mt-3 flex items-start justify-between gap-2">
-                    <div><h3 class="text-[15px] font-medium">Dr. {{ $doctorName }}</h3><p class="text-[12px] text-neutral-500">{{ $specialization }}</p></div>
+                    <div><h3 class="text-[15px] font-medium">Dr. {{ $doctorName }}</h3><p class="text-[12px] text-neutral-500">{{ $specialization }}</p><p class="mt-1 text-[11px] text-[#07345F]"><span class="font-semibold">Department:</span> {{ $deptName }}</p></div>
                     <div class="text-right text-[11px] text-neutral-500"><div class="text-[#0e0e0e] text-[12px]">&#9733; 4.9</div>Specialist</div>
                 </div>
             </article>

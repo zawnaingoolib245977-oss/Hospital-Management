@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\VerificationCodeMail;
 use App\Models\Address;
 use App\Models\Country;
 use App\Models\MasterDataCategory;
@@ -10,6 +11,7 @@ use App\Models\Patient;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class PatientProfileUiTest extends TestCase
@@ -58,17 +60,21 @@ class PatientProfileUiTest extends TestCase
             ->assertDontSee('name="residential_address_id"', false);
     }
 
-    public function test_patient_can_update_owned_profile_fields_and_email_requires_verification_again(): void
+    public function test_patient_can_update_owned_profile_fields_and_email_change_stays_pending_until_verified(): void
     {
+        Mail::fake();
         [$user, $patient] = $this->patientAccount('Before Update', 'PT-UPDATE-001');
         $gender = $this->gender('male', 'Male');
         $user->forceFill(['email_verified_at' => now()])->save();
+        $patient->update(['email' => $user->email]);
+        $originalEmail = $user->email;
+        $newEmail = 'updated-patient@example.test';
 
         $this->actingAs($user)
             ->patch(route('profile.patient.update'), [
                 'full_name' => 'Updated Patient',
                 'phone' => '09111222333',
-                'email' => 'updated-patient@example.test',
+                'email' => $newEmail,
                 'date_of_birth' => '1988-03-09',
                 'gender_option_id' => $gender->id,
                 'emergency_contact_name' => 'Updated Relative',
@@ -76,18 +82,27 @@ class PatientProfileUiTest extends TestCase
                 'emergency_contact_relationship' => 'Parent',
             ])
             ->assertRedirect(route('profile.edit', ['tab' => 'profile']))
-            ->assertSessionHas('status', 'patient-profile-updated');
+            ->assertSessionHas('success', 'A verification code has been sent to your new email address. Please verify it to complete the change.');
+
+        Mail::assertSent(VerificationCodeMail::class, fn (VerificationCodeMail $mail) => $mail
+            ->hasTo($newEmail) && preg_match('/^\d{6}$/', $mail->verificationCode) === 1);
 
         $patient->refresh();
         $user->refresh();
         $this->assertSame('Updated Patient', $patient->full_name);
         $this->assertSame('Updated Patient', $user->name);
         $this->assertSame('09111222333', $patient->phone);
-        $this->assertSame('updated-patient@example.test', $patient->email);
-        $this->assertSame('updated-patient@example.test', $user->email);
-        $this->assertNull($user->email_verified_at);
+        $this->assertSame($originalEmail, $patient->email);
+        $this->assertSame($originalEmail, $user->email);
+        $this->assertNotNull($user->email_verified_at);
         $this->assertSame($gender->id, $patient->gender_option_id);
         $this->assertSame('Updated Relative', $patient->emergency_contact_name);
+
+        $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Verify your new email')
+            ->assertSee($newEmail);
     }
 
     public function test_patient_profile_update_validates_fields_and_does_not_allow_unlinked_accounts(): void

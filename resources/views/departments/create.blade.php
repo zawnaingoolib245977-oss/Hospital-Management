@@ -50,6 +50,68 @@
                     @enderror
                 </div>
 
+                {{-- Phone --}}
+                <div>
+                    <label for="phone" class="mb-2 block text-sm font-medium text-slate-700">
+                        Contact Phone
+                    </label>
+                    <input
+                        id="phone"
+                        type="text"
+                        name="phone"
+                        value="{{ old('phone') }}"
+                        class="input-control"
+                        placeholder="e.g. +95 1 234 5678"
+                        maxlength="30"
+                    >
+                    @error('phone')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                {{-- Location --}}
+                <div>
+                    <label for="location" class="mb-2 block text-sm font-medium text-slate-700">
+                        Location
+                    </label>
+                    <input
+                        id="location"
+                        type="text"
+                        name="location"
+                        value="{{ old('location') }}"
+                        class="input-control"
+                        placeholder="e.g. Block A, 2nd Floor"
+                        maxlength="255"
+                    >
+                    @error('location')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                {{-- Status --}}
+                <div>
+                    <label for="status_option_id" class="mb-2 block text-sm font-medium text-slate-700">
+                        Status <span class="text-red-500">*</span>
+                    </label>
+                    <select
+                        id="status_option_id"
+                        name="status_option_id"
+                        class="input-control"
+                        required
+                    >
+                        <option value="">Select department status</option>
+                        @foreach ($statusOptions as $option)
+                            <option value="{{ $option->id }}"
+                                @selected(old('status_option_id') == $option->id)>
+                                {{ $option->label ?: $option->value }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('status_option_id')
+                        <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
                 {{-- Description --}}
                 <div class="md:col-span-2">
                     <label for="description" class="mb-2 block text-sm font-medium text-slate-700">

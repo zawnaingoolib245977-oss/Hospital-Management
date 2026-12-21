@@ -30,7 +30,38 @@
         ? request()->query('tab')
         : 'profile');
 @endphp
-<section class="mx-auto max-w-5xl px-4 pb-10 {{ ($roleDashboard ?? false) ? 'pt-2 sm:pt-4' : 'pt-28' }} sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
+@if ($roleDashboard ?? false)
+<section class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6" x-data="{ activeTab: '{{ $activeTab }}' }">
+
+    {{-- Organic Curves Background Decoration --}}
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+
+        {{-- Upper-right curves --}}
+        <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80"
+             viewBox="0 0 520 420"
+             fill="none"
+             preserveAspectRatio="xMidYMid slice">
+            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#DCEBFA"/>
+            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#DDF0EB" opacity="0.85"/>
+            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#EAF3FA"/>
+        </svg>
+
+        {{-- Lower-left curves --}}
+        <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75"
+             viewBox="0 0 470 350"
+             fill="none"
+             preserveAspectRatio="xMidYMid slice">
+            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E0EDF9"/>
+            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#DDF0EB" opacity="0.85"/>
+        </svg>
+
+    </div>
+
+    {{-- Main Content --}}
+    <div class="relative z-10 space-y-4">
+@else
+<section class="mx-auto max-w-5xl px-4 pb-10 pt-28 sm:px-6 lg:px-8" x-data="{ activeTab: '{{ $activeTab }}' }">
+@endif
     @unless(($activeRole ?? null)?->name === 'Doctor')
     @endunless
 
@@ -49,20 +80,8 @@
     @endunless
 
     <div x-cloak x-show="activeTab === 'profile'" x-transition.opacity>
-    @if (session('status') === 'profile-image-updated')
-        <div role="status" class="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            <x-icon name="check-circle" class="mt-0.5 h-5 w-5 shrink-0" />
-            <p>Profile image updated successfully.</p>
-        </div>
-    @elseif (session('status') === 'profile-image-removed')
-        <div role="status" class="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            <x-icon name="check-circle" class="mt-0.5 h-5 w-5 shrink-0" />
-            <p>Profile image removed successfully.</p>
-        </div>
-    @endif
-
     <div class="mb-6 surface-card p-5 sm:p-6">
-        <div class="flex flex-wrap items-center gap-4" x-data="{ preview: null }">
+        <div class="flex flex-wrap items-center gap-4" x-data="{ preview: null, previewUrl: null, uploadingPhoto: false, cancelPhotoSelection() { if (this.previewUrl) URL.revokeObjectURL(this.previewUrl); this.previewUrl = null; this.preview = null; this.$refs.profilePhoto.value = ''; this.$dispatch('close-modal', 'confirm-profile-photo-upload') } }" x-on:keydown.escape.window="if (previewUrl) cancelPhotoSelection()">
             @php
                 $profileMedia = $user->profileImage();
                 $imageVersion = $profileMedia ? sha1($profileMedia->url) : null;
@@ -88,20 +107,43 @@
                         <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $user->is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700' }}">{{ $user->is_active ? 'Active' : 'Inactive' }}</span>
                     </div>
                 @endif
-                <form method="POST" action="{{ ($roleDashboard ?? false) ? route('role.profile.image.update', ['roleSlug' => $roleSlugs[$activeRole->id]]) : route('profile.image.update') }}" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ ($roleDashboard ?? false) ? route('role.profile.image.update', ['roleSlug' => $roleSlugs[$activeRole->id]]) : route('profile.image.update') }}" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2" x-on:submit="uploadingPhoto = true">
                     @csrf
                     <label class="btn-secondary cursor-pointer px-3">
-                        <input type="file" name="image" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="preview = URL.createObjectURL($event.target.files[0]); $el.closest('form').submit()">
+                        <input x-ref="profilePhoto" type="file" name="image" accept="image/jpeg,image/png,image/webp" class="sr-only" x-on:change="if ($event.target.files.length) { if (previewUrl) URL.revokeObjectURL(previewUrl); previewUrl = URL.createObjectURL($event.target.files[0]); preview = previewUrl; uploadingPhoto = false; $dispatch('open-modal', 'confirm-profile-photo-upload') }">
                         Change photo
                     </label>
                     @if ($user->profileImage())
-                        <button type="submit" form="delete-profile-image" class="text-sm font-medium text-rose-600 hover:text-rose-700">Remove</button>
+                        <button type="button" x-on:click="$dispatch('open-modal', 'confirm-profile-photo-removal')" class="text-sm font-medium text-rose-600 hover:text-rose-700" aria-haspopup="dialog">Remove</button>
                     @endif
+                    <x-modal name="confirm-profile-photo-upload" maxWidth="md">
+                        <div class="p-6 sm:p-7">
+                            <h2 class="text-lg font-semibold text-slate-900">Confirm profile photo</h2>
+                            <p class="mt-1 text-sm text-slate-500">Preview your selected photo before saving it.</p>
+                            <div class="mt-5 flex justify-center rounded-2xl bg-slate-50 p-4">
+                                <img x-bind:src="preview" alt="Preview of selected profile photo" class="h-40 w-40 rounded-full object-cover ring-4 ring-white shadow-sm">
+                            </div>
+                            <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                                <button type="button" x-on:click="cancelPhotoSelection()" class="btn-secondary justify-center">Cancel</button>
+                                <button type="submit" x-bind:disabled="uploadingPhoto || !preview" class="btn-primary justify-center disabled:cursor-not-allowed disabled:opacity-60" x-text="uploadingPhoto ? 'Uploading…' : 'Confirm and upload'"></button>
+                            </div>
+                        </div>
+                    </x-modal>
                 </form>
-                <form id="delete-profile-image" method="POST" action="{{ ($roleDashboard ?? false) ? route('role.profile.image.delete', ['roleSlug' => $roleSlugs[$activeRole->id]]) : route('profile.image.delete') }}" class="hidden">
-                    @csrf
-                    @method('DELETE')
-                </form>
+                <x-modal name="confirm-profile-photo-removal" maxWidth="md">
+                    <form method="POST" action="{{ ($roleDashboard ?? false) ? route('role.profile.image.delete', ['roleSlug' => $roleSlugs[$activeRole->id]]) : route('profile.image.delete') }}" x-on:submit="uploadingPhoto = true">
+                        @csrf
+                        @method('DELETE')
+                        <div class="p-6 sm:p-7">
+                            <h2 class="text-lg font-semibold text-slate-900">Remove profile photo?</h2>
+                            <p class="mt-2 text-sm leading-6 text-slate-600">Your current profile photo will be removed after you confirm.</p>
+                            <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                                <button type="button" x-on:click="$dispatch('close-modal', 'confirm-profile-photo-removal')" class="btn-secondary justify-center">Cancel</button>
+                                <button type="submit" x-bind:disabled="uploadingPhoto" class="btn-primary justify-center bg-rose-600 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60" x-text="uploadingPhoto ? 'Removing…' : 'Confirm removal'"></button>
+                            </div>
+                        </div>
+                    </form>
+                </x-modal>
                 <x-input-error :messages="$errors->get('image')" class="mt-2" />
             </div>
             <span @class([
@@ -148,6 +190,13 @@
                             <dt class="text-xs text-slate-500">Email</dt>
                             <dd class="mt-1 break-all text-sm font-medium text-slate-800">{{ $user->email }}</dd>
                         </div>
+                        @if (($activeRole ?? null)?->name === 'Doctor')
+                            <div>
+                                <dt class="text-xs text-slate-500">Department</dt>
+                                <dd class="mt-1 text-sm font-medium text-slate-800">{{ $user->staff?->department?->name ?: 'Not assigned' }}</dd>
+                                <p class="mt-1 text-xs text-slate-500">Managed by Hospital Administration</p>
+                            </div>
+                        @endif
                     </dl>
                 </div>
                 <div>
@@ -304,12 +353,17 @@
         <section class="surface-card p-5 sm:p-6">
             @include('profile.partials.update-password-form')
         </section>
-        @can('delete', $user)
-            <section class="surface-card border-rose-200 p-5 sm:p-6">
-                @include('profile.partials.delete-user-form')
-            </section>
-        @endcan
+        @if (! $isPatientProfile)
+            @can('delete', $user)
+                <section class="surface-card border-rose-200 p-5 sm:p-6">
+                    @include('profile.partials.delete-user-form')
+                </section>
+            @endcan
+        @endif
     </div>
     </div>
+@if ($roleDashboard ?? false)
+    </div>
+@endif
 </section>
 @endsection

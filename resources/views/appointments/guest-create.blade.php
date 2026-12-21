@@ -3,6 +3,15 @@
 @section('title', 'Guest Appointment Booking')
 
 @section('content')
+@php
+    $dateOptions = $availableDates;
+    if ($selectedAppointmentDate !== '' && ! $dateOptions->contains($selectedAppointmentDate)) {
+        $dateOptions = $dateOptions->push($selectedAppointmentDate)->sort()->values();
+    }
+    $selectedDateHasNoSlots = $selectedDoctorId > 0
+        && $selectedAppointmentDate !== ''
+        && $availableSlots->filter(fn (array $slot): bool => (bool) $slot['available'])->isEmpty();
+@endphp
 <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
     <a href="{{ route('home') }}" class="btn-secondary mb-4">
         <x-icon name="arrow-left" class="h-4 w-4" />
@@ -36,12 +45,16 @@
                 <label for="appointment_date" class="field-label">Available date</label>
                 <select id="appointment_date" name="appointment_date" class="input-control" @disabled($selectedDoctorId < 1) onchange="this.form.submit()">
                     <option value="">Select date</option>
-                    @foreach ($availableDates as $date)
+                    @foreach ($dateOptions as $date)
                         <option value="{{ $date }}" @selected($selectedAppointmentDate === $date)>{{ \Illuminate\Support\Carbon::parse($date)->format('M d, Y') }}</option>
                     @endforeach
                 </select>
             </div>
         </form>
+
+        @if ($selectedDateHasNoSlots)
+            <p class="mt-3 text-sm text-amber-700">No appointments are available for this doctor on the selected date. Please choose another date.</p>
+        @endif
 
         <form id="guest-booking-form" class="mt-6 space-y-5">
             @csrf

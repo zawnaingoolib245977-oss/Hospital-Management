@@ -153,6 +153,13 @@ class DoctorDashboardControllerTest extends TestCase
 
     public function test_doctor_dashboard_renders_only_the_authenticated_doctors_workload(): void
     {
+        $otherDepartment = Department::create([
+            'department_code' => 'DEP-DASHBOARD-OTHER',
+            'name' => 'Other Doctor Department',
+            'status_option_id' => $this->activeStatus->id,
+        ]);
+        $this->otherDoctor->staff()->update(['department_id' => $otherDepartment->id]);
+
         $ownWaiting = $this->makeVisit(
             $this->doctor,
             VisitStatusResolver::WAITING_KEY,
@@ -221,6 +228,8 @@ class DoctorDashboardControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeText('Doctor Overview');
+        $response->assertSeeText($this->department->name);
+        $response->assertDontSeeText('Other Doctor Department');
         $response->assertSeeText("Today's Appointments");
         $response->assertSeeText("Waiting Queue");
         $response->assertSeeText('Upcoming Appointments');
@@ -274,6 +283,17 @@ class DoctorDashboardControllerTest extends TestCase
             ->assertSeeText('125,000.50 MMK')
             ->assertSeeText('Read only')
             ->assertDontSeeText('987,654.00 MMK');
+    }
+
+    public function test_public_doctor_listing_shows_department_separately_from_specialization(): void
+    {
+        $this->doctor->update(['specialization' => 'Family Medicine']);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSeeText($this->department->name)
+            ->assertSeeText('Family Medicine')
+            ->assertSeeText('Department:');
     }
 
     public function test_doctor_cannot_request_another_doctors_consultation_fee(): void

@@ -41,7 +41,7 @@ class MedicalRecordController extends Controller
         return view('medical-records.show', [
             'patient' => $patient->load(['genderOption']),
             'medicalRecord' => $this->medicalRecords->forPatient($patient),
-            'history' => $this->medicalRecords->historyForPatient($patient),
+            'history' => $this->medicalRecords->historyForPatient($patient, request()->user()),
             'canCreateRecord' => request()->user()->can('create', [PatientMedicalRecord::class, $patient]),
             'canUpdateRecord' => request()->user()->can('update', [PatientMedicalRecord::class, $patient]),
         ]);

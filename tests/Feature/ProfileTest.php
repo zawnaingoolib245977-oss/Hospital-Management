@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Patient;
+use App\Models\Department;
+use App\Models\DoctorProfile;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Staff;
 use App\Models\User;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -178,6 +182,44 @@ class ProfileTest extends TestCase
         }
     }
 
+    public function test_doctor_sees_only_their_assigned_department_as_read_only_profile_information(): void
+    {
+        $doctorRole = Role::firstOrCreate(['name' => 'Doctor', 'guard_name' => 'web']);
+        $doctor = User::factory()->create(['name' => 'Doctor Department Owner']);
+        $doctor->assignRole($doctorRole);
+        $department = Department::create(['department_code' => 'DEP-OWN', 'name' => 'Own Department']);
+        $otherDepartment = Department::create(['department_code' => 'DEP-OTHER', 'name' => 'Other Doctor Department']);
+        $staff = Staff::create([
+            'user_id' => $doctor->id,
+            'full_name' => $doctor->name,
+            'employee_code' => 'EMP-'.str()->upper(str()->random(8)),
+            'department_id' => $department->id,
+        ]);
+        DoctorProfile::create([
+            'staff_id' => $staff->id,
+            'license_number' => 'LIC-'.str()->upper(str()->random(8)),
+        ]);
+
+        $profileUrl = route('role.profile', ['roleSlug' => AdminDashboardAccess::slugFor($doctorRole)]);
+        $this->actingAs($doctor)
+            ->get($profileUrl)
+            ->assertOk()
+            ->assertSee('Department')
+            ->assertSee('Own Department')
+            ->assertDontSee('Other Doctor Department')
+            ->assertSee('Managed by Hospital Administration');
+
+        $this->actingAs($doctor)
+            ->patch($profileUrl, [
+                'name' => $doctor->name,
+                'email' => $doctor->email,
+                'department_id' => $otherDepartment->id,
+            ])
+            ->assertForbidden();
+
+        $this->assertSame($department->id, $staff->fresh()->department_id);
+    }
+
     public function test_accountant_personal_information_and_address_are_read_only(): void
     {
         $role = Role::firstOrCreate(['name' => 'Accountant', 'guard_name' => 'web']);
@@ -247,30 +289,33 @@ class ProfileTest extends TestCase
         $this->assertNull($user->fresh());
     }
 
-    public function test_patient_can_still_delete_their_own_account(): void
+    public function test_patient_cannot_delete_their_own_account(): void
     {
         $patientRole = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
         $user = User::factory()->create();
         $user->assignRole($patientRole);
+        $patient = Patient::create([
+            'user_id' => $user->id,
+            'patient_code' => 'PT-SELF-DELETE',
+            'full_name' => 'Patient Self Delete',
+        ]);
 
         $this->actingAs($user)
             ->get(route('profile.edit'))
             ->assertOk()
-            ->assertSee('Delete Account')
-            ->assertSee('confirm-user-deletion');
+            ->assertDontSee('Delete Account')
+            ->assertDontSee('confirm-user-deletion');
 
-        $response = $this
-            ->actingAs($user)
+        $this->actingAs($user)
+            ->from(route('profile.edit'))
             ->delete(route('profile.destroy'), [
                 'password' => 'password',
-            ]);
+            ])
+            ->assertForbidden();
 
-        $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
-
-        $this->assertGuest();
-        $this->assertNull($user->fresh());
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
+        $this->assertDatabaseHas('patients', ['id' => $patient->id, 'user_id' => $user->id]);
+        $this->assertNotNull($user->fresh());
     }
 
     public function test_hospital_staff_roles_cannot_delete_their_own_accounts(): void
@@ -361,6 +406,22 @@ class ProfileTest extends TestCase
 
         $this->assertNull($user->fresh()->profileImage());
         Storage::disk('private')->assertMissing($replacementPath);
+    }
+
+    public function test_profile_photo_changes_require_preview_confirmation_and_removal_confirmation(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Preview of selected profile photo')
+            ->assertSee('Confirm and upload')
+            ->assertSee('Cancel')
+            ->assertSee('confirm-profile-photo-removal')
+            ->assertSee('Confirm removal')
+            ->assertSee('URL.createObjectURL', false)
+            ->assertDontSee('$el.closest(\'form\').submit()', false);
     }
 
     public function test_profile_image_upload_rejects_files_over_the_product_limit(): void

@@ -28,6 +28,8 @@ class PublicDepartmentIconTest extends TestCase
             ['name' => 'Dentistry', 'description' => 'Dental care.', 'icon' => 'dentistry'],
             ['name' => 'Ophthalmology', 'description' => 'Eye care.', 'icon' => 'ophthalmology'],
             ['name' => 'Gastroenterology', 'description' => 'Digestive system care.', 'icon' => 'gastroenterology'],
+            ['name' => 'Urology', 'description' => 'Kidney, ureter, and urinary health.', 'icon' => 'urology'],
+            ['name' => 'Obstetrics & Gynecology', 'description' => 'Maternity and women\'s health.', 'icon' => 'obstetrics-gynecology'],
             ['name' => 'Sleep Health', 'description' => 'A new specialty with no icon mapping.', 'icon' => 'general-medicine'],
         ];
 
@@ -45,7 +47,7 @@ class PublicDepartmentIconTest extends TestCase
         foreach ($departments as $data) {
             $response
                 ->assertSee('data-department-icon="'.$data['icon'].'"', false)
-                ->assertSee('data-dept="'.$data['name'].'"', false)
+                ->assertSee('data-dept="'.e($data['name']).'"', false)
                 ->assertSee($data['name'])
                 ->assertSee($data['description']);
         }
@@ -67,6 +69,9 @@ class PublicDepartmentIconTest extends TestCase
         $this->assertSame('cardiology', DepartmentIcon::forName('Specialist Clinic', 'Cardiac imaging and heart care')['key']);
         $this->assertSame('dentistry', DepartmentIcon::forName('Community Care', 'Dental and oral health services')['key']);
         $this->assertSame('otorhinolaryngology', DepartmentIcon::forName('ENT Clinic')['key']);
+        $this->assertSame('urology', DepartmentIcon::forName('UROLOGY')['key']);
+        $this->assertSame('urology', DepartmentIcon::forName('Urinary Tract Clinic')['key']);
+        $this->assertSame('obstetrics-gynecology', DepartmentIcon::forName('Obstetrics & Gynecology')['key']);
         $this->assertSame('general-medicine', DepartmentIcon::forName('New Sleep Service')['key']);
     }
 

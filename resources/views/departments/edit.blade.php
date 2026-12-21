@@ -73,6 +73,7 @@
                         name="phone"
                         value="{{ old('phone', $department->phone) }}"
                         class="input-control"
+                        placeholder="e.g. +95 1 234 5678"
                         maxlength="30"
                     >
                     @error('phone')
@@ -91,6 +92,7 @@
                         name="location"
                         value="{{ old('location', $department->location) }}"
                         class="input-control"
+                        placeholder="e.g. Block A, 2nd Floor"
                         maxlength="255"
                     >
                     @error('location')

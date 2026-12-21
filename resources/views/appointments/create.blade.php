@@ -4,18 +4,16 @@
 @section('description', 'Select a patient, doctor, date, and available appointment slot.')
 
 @section('content')
+@php
+    $dateOptions = $availableDates;
+    if ($selectedAppointmentDate !== '' && ! $dateOptions->contains($selectedAppointmentDate)) {
+        $dateOptions = $dateOptions->push($selectedAppointmentDate)->sort()->values();
+    }
+    $selectedDateHasNoSlots = $selectedDoctorId > 0
+        && $selectedAppointmentDate !== ''
+        && $availableSlots->filter(fn (array $slot): bool => (bool) $slot['available'])->isEmpty();
+@endphp
 <div class="mx-auto max-w-6xl space-y-5" x-data="{ patientMode: '{{ old('patient_mode', 'existing') }}' }">
-    <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
-        <div class="flex items-center gap-4">
-            <span class="flex h-12 w-12 items-center justify-center rounded-full bg-[#117D73] text-white shadow-sm">
-                <x-icon name="calendar-plus" class="h-6 w-6" />
-            </span>
-            <div>
-                <h1 class="text-lg font-bold text-slate-900">Create Appointment</h1>
-                <p class="mt-1 text-sm text-slate-600">Search for an existing patient or create a guest patient record.</p>
-            </div>
-        </div>
-    </div>
 
     @if ($errors->any())
         <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -53,7 +51,7 @@
                 <label for="appointment_date_filter" class="field-label">Available Date</label>
                 <select id="appointment_date_filter" name="appointment_date" class="input-control" @disabled($selectedDoctorId < 1) onchange="this.form.submit()">
                     <option value="">Select date</option>
-                    @foreach ($availableDates as $date)
+                    @foreach ($dateOptions as $date)
                         <option value="{{ $date }}" @selected($selectedAppointmentDate === $date)>{{ \Illuminate\Support\Carbon::parse($date)->format('M d, Y') }}</option>
                     @endforeach
                 </select>
@@ -62,6 +60,8 @@
 
         @if ($selectedDoctorId < 1)
             <p class="mt-3 text-sm text-slate-500">Choose a department and eligible doctor to view available dates.</p>
+        @elseif ($selectedDateHasNoSlots)
+            <p class="mt-3 text-sm text-amber-700">No appointments are available for this doctor on the selected date. Please choose another date.</p>
         @elseif ($availableDates->isEmpty())
             <p class="mt-3 text-sm text-amber-700">No available dates were found for the selected doctor in the next 30 days.</p>
         @endif

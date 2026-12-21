@@ -7,6 +7,7 @@ use App\Http\Requests\GuestStaffConfirmRequest;
 use App\Http\Requests\GuestStaffRejectRequest;
 use App\Models\GuestAppointmentPendingBooking;
 use App\Models\MasterDataItem;
+use App\Models\Role;
 use App\Services\Appointment\GuestStaffReviewService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,8 @@ class GuestStaffReviewController extends Controller
         return view('appointments.guest-pending-index', [
             'requests' => $this->reviews->queue([
                 'search' => trim((string) $request->query('search', '')),
-            ]),
+                'status' => trim((string) $request->query('status', 'all')),
+            ], $request->user(), $this->activeRoleName($request)),
         ]);
     }
 
@@ -34,7 +36,7 @@ class GuestStaffReviewController extends Controller
     {
         abort_unless($request->user()->can('appointments.view'), 403);
 
-        $detail = $this->reviews->detail($pending);
+        $detail = $this->reviews->detail($pending, $request->user(), $this->activeRoleName($request));
         abort_if($detail === null, 404);
 
         return view('appointments.guest-pending-show', [
@@ -52,7 +54,7 @@ class GuestStaffReviewController extends Controller
 
     public function confirm(GuestStaffConfirmRequest $request, string $roleSlug, int $pending): RedirectResponse
     {
-        $result = $this->reviews->confirm($pending, $request->validated(), $request->user());
+        $result = $this->reviews->confirm($pending, $request->validated(), $request->user(), $this->activeRoleName($request));
 
         if (! $result->success) {
             return back()->with('error', $result->message ?? 'The guest request could not be confirmed.');
@@ -69,6 +71,7 @@ class GuestStaffReviewController extends Controller
             $pending,
             (string) $request->validated('rejection_reason'),
             $request->user(),
+            $this->activeRoleName($request),
         );
 
         if (! $result->success) {
@@ -78,5 +81,12 @@ class GuestStaffReviewController extends Controller
         return redirect()
             ->route('role.guest-pending-bookings.index', ['roleSlug' => $roleSlug])
             ->with('success', $result->message);
+    }
+
+    private function activeRoleName(Request $request): ?string
+    {
+        $activeRole = $request->attributes->get('activeRole');
+
+        return $activeRole instanceof Role ? $activeRole->name : null;
     }
 }

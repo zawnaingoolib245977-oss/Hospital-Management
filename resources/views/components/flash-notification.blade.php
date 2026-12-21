@@ -15,6 +15,18 @@
         }
     }
 
+    if (! $flashNotification) {
+        $statusMessage = match (session('status')) {
+            'profile-image-updated' => 'Profile image updated successfully.',
+            'profile-image-removed' => 'Profile image removed successfully.',
+            default => null,
+        };
+
+        if ($statusMessage) {
+            $flashNotification = ['type' => 'success', 'message' => $statusMessage];
+        }
+    }
+
     $notificationStyle = match ($flashNotification['type'] ?? null) {
         'success' => [
             'title' => 'Success', 'icon' => 'check-circle',

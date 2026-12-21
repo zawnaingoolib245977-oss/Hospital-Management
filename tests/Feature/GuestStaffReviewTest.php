@@ -296,6 +296,194 @@ class GuestStaffReviewTest extends TestCase
         );
     }
 
+    public function test_guest_request_listing_keeps_rejected_history_and_filters_each_status(): void
+    {
+        $pending = $this->pending('none')->forceFill([
+            'submitted_full_name' => 'Pending History Guest',
+            'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING,
+            'review_expires_at' => now()->addDay(),
+        ]);
+        $pending->save();
+
+        $approved = $this->pending('none')->forceFill([
+            'submitted_full_name' => 'Approved History Guest',
+            'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_APPROVED,
+        ]);
+        $approved->save();
+
+        $rejected = $this->pending('none')->forceFill(['submitted_full_name' => 'Rejected History Guest']);
+        $rejected->save();
+        app(GuestStaffReviewService::class)->reject($rejected->id, 'Staff rejected request', $this->reviewer);
+
+        $expired = $this->pending('none')->forceFill([
+            'submitted_full_name' => 'Expired History Guest',
+            'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING,
+            'review_expires_at' => now()->subSecond(),
+        ]);
+        $expired->save();
+
+        $baseUrl = route('role.guest-pending-bookings.index', ['roleSlug' => 'hospital-admin']);
+        $this->actingAs($this->reviewer)
+            ->get($baseUrl.'?status=all')
+            ->assertOk()
+            ->assertSeeText('Pending History Guest')
+            ->assertSeeText('Approved History Guest')
+            ->assertSeeText('Rejected History Guest')
+            ->assertSeeText('Expired History Guest');
+
+        foreach ([
+            'pending' => [$pending->id, 'Pending History Guest', ['Approved History Guest', 'Rejected History Guest', 'Expired History Guest']],
+            'approved' => [$approved->id, 'Approved History Guest', ['Pending History Guest', 'Rejected History Guest', 'Expired History Guest']],
+            'rejected' => [$rejected->id, 'Rejected History Guest', ['Pending History Guest', 'Approved History Guest', 'Expired History Guest']],
+            'expired' => [$expired->id, 'Expired History Guest', ['Pending History Guest', 'Approved History Guest', 'Rejected History Guest']],
+        ] as $status => [$expectedId, $expectedName, $excludedNames]) {
+            $response = $this->get($baseUrl.'?search=History+Guest&status='.$status)
+                ->assertOk()
+                ->assertSeeText($expectedName)
+                ->assertViewHas('requests', fn ($requests): bool => $requests->total() === 1
+                    && (int) $requests->first()->id === (int) $expectedId);
+            foreach ($excludedNames as $excludedName) {
+                $response->assertDontSeeText($excludedName);
+            }
+        }
+
+        $this->assertDatabaseCount('appointments', 0);
+    }
+
+    public function test_rejected_guest_request_history_pagination_preserves_search_and_status(): void
+    {
+        for ($index = 1; $index <= 16; $index++) {
+            $this->pending('none')->forceFill([
+                'submitted_full_name' => 'Retained Guest '.$index,
+                'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED,
+            ])->save();
+        }
+
+        $url = route('role.guest-pending-bookings.index', ['roleSlug' => 'hospital-admin']);
+        $firstPage = $this->actingAs($this->reviewer)
+            ->get($url.'?search=Retained&status=rejected')
+            ->assertOk()
+            ->viewData('requests');
+
+        $this->assertSame(16, $firstPage->total());
+        $this->assertSame(15, $firstPage->count());
+        $this->assertStringContainsString('search=Retained', (string) $firstPage->nextPageUrl());
+        $this->assertStringContainsString('status=rejected', (string) $firstPage->nextPageUrl());
+
+        $secondPage = $this->get($firstPage->nextPageUrl())->assertOk()->viewData('requests');
+        $this->assertSame(1, $secondPage->count());
+        $this->assertSame(16, $secondPage->total());
+    }
+
+    public function test_doctor_guest_request_listing_is_scoped_for_all_status_filters_search_and_pagination(): void
+    {
+        [$doctorAUser, $doctorA] = $this->makeLinkedDoctor($this->doctor, 'doctor-a@example.test');
+        $doctorB = $this->makeDoctorProfile('EMP-GUEST-DOCTOR-B', 'LIC-GUEST-DOCTOR-B', 'Doctor B Guest');
+        [$doctorBUser] = $this->makeLinkedDoctor($doctorB, 'doctor-b@example.test');
+
+        $doctorARequests = $this->makeHistorySet($doctorA, 'Isolation Doctor A');
+        $doctorBRequests = $this->makeHistorySet($doctorB, 'Isolation Doctor B');
+
+        $url = route('role.guest-pending-bookings.index', ['roleSlug' => 'doctor']);
+        $all = $this->actingAs($doctorAUser)
+            ->get($url.'?search=Isolation&status=all')
+            ->assertOk()
+            ->viewData('requests');
+
+        $this->assertSame(4, $all->total());
+        $this->assertEqualsCanonicalizing(array_values($doctorARequests), $all->getCollection()->modelKeys());
+        $this->assertSame([], array_values(array_intersect($doctorBRequests, $all->getCollection()->modelKeys())));
+
+        foreach ([
+            'pending' => $doctorARequests['pending'],
+            'approved' => $doctorARequests['approved'],
+            'rejected' => $doctorARequests['rejected'],
+            'expired' => $doctorARequests['expired'],
+        ] as $status => $expectedId) {
+            $requests = $this->get($url.'?search=Isolation&status='.$status)
+                ->assertOk()
+                ->assertViewHas('requests', fn ($paginator): bool => $paginator->total() === 1
+                    && (int) $paginator->first()->id === (int) $expectedId)
+                ->viewData('requests');
+
+            $this->assertSame([(int) $expectedId], $requests->getCollection()->modelKeys());
+        }
+
+        for ($index = 1; $index <= 16; $index++) {
+            $this->pending('none', $doctorB)->forceFill([
+                'submitted_full_name' => 'Isolation Doctor B Page '.$index,
+                'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED,
+            ])->save();
+        }
+
+        $doctorARejected = $this->get($url.'?search=Isolation&status=rejected')
+            ->assertOk()
+            ->viewData('requests');
+        $this->assertSame(1, $doctorARejected->total());
+        $this->assertSame([(int) $doctorARequests['rejected']], $doctorARejected->getCollection()->modelKeys());
+    }
+
+    public function test_doctor_cannot_view_or_reject_another_doctors_guest_request(): void
+    {
+        [$doctorAUser] = $this->makeLinkedDoctor($this->doctor, 'doctor-a-review@example.test');
+        $doctorB = $this->makeDoctorProfile('EMP-GUEST-DOCTOR-B-REVIEW', 'LIC-GUEST-DOCTOR-B-REVIEW', 'Doctor B Review');
+        $pending = $this->pending('none', $doctorB);
+
+        $detailUrl = route('role.guest-pending-bookings.show', [
+            'roleSlug' => 'doctor',
+            'pending' => $pending->id,
+        ]);
+        $this->actingAs($doctorAUser)->get($detailUrl)->assertNotFound();
+
+        $this->post(route('role.guest-pending-bookings.reject', [
+            'roleSlug' => 'doctor',
+            'pending' => $pending->id,
+        ]), ['rejection_reason' => 'Doctor A must not reject this request.'])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'The guest request does not exist.');
+
+        $this->post(route('role.guest-pending-bookings.confirm', [
+            'roleSlug' => 'doctor',
+            'pending' => $pending->id,
+        ]), [
+            'patient_mode' => 'new',
+            'full_name' => 'Unauthorized Confirm Guest',
+            'date_of_birth' => '1990-01-01',
+            'gender_option_id' => $this->genderOption->id,
+        ])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'The guest request does not exist.');
+
+        $this->assertSame(GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING, $pending->fresh()->review_status);
+        $this->assertNull($pending->fresh()->reviewed_by);
+    }
+
+    public function test_hospital_admin_and_receptionist_guest_lists_remain_unscoped(): void
+    {
+        $doctorB = $this->makeDoctorProfile('EMP-GUEST-DOCTOR-B-STAFF', 'LIC-GUEST-DOCTOR-B-STAFF', 'Doctor B Staff');
+        $this->pending('none', $this->doctor)->forceFill(['submitted_full_name' => 'Staff List Doctor A'])->save();
+        $this->pending('none', $doctorB)->forceFill(['submitted_full_name' => 'Staff List Doctor B'])->save();
+        $requestIds = GuestAppointmentPendingBooking::query()->latest('id')->take(2)->pluck('id')->all();
+
+        $this->actingAs($this->reviewer)
+            ->get(route('role.guest-pending-bookings.index', ['roleSlug' => 'hospital-admin']).'?status=all')
+            ->assertOk()
+            ->assertSeeText('Staff List Doctor A')
+            ->assertSeeText('Staff List Doctor B');
+
+        $receptionistRole = Role::create(['name' => 'Receptionist', 'guard_name' => 'web']);
+        $receptionistRole->givePermissionTo(Permission::query()->where('name', 'appointments.view')->where('guard_name', 'web')->firstOrFail());
+        $receptionist = User::factory()->create();
+        $receptionist->assignRole($receptionistRole);
+
+        $requests = $this->actingAs($receptionist)
+            ->get(route('role.guest-pending-bookings.index', ['roleSlug' => 'receptionist']).'?status=all')
+            ->assertOk()
+            ->viewData('requests');
+
+        $this->assertEqualsCanonicalizing($requestIds, $requests->getCollection()->modelKeys());
+    }
+
     public function test_hospital_admin_dashboard_shows_real_guest_pending_booking_before_confirmation(): void
     {
         $pending = $this->pending('none');
@@ -422,12 +610,59 @@ class GuestStaffReviewTest extends TestCase
         $this->assertDatabaseCount('appointments', 0);
     }
 
-    private function pending(string $matchStatus): GuestAppointmentPendingBooking
+    /** @return array{pending: int, approved: int, rejected: int, expired: int} */
+    private function makeHistorySet(DoctorProfile $doctor, string $namePrefix): array
+    {
+        $ids = [];
+        foreach (['pending', 'approved', 'rejected', 'expired'] as $status) {
+            $request = $this->pending('none', $doctor)->forceFill([
+                'submitted_full_name' => $namePrefix.' '.$status,
+                'review_status' => $status === 'expired'
+                    ? GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING
+                    : $status,
+                'review_expires_at' => $status === 'expired' ? now()->subSecond() : now()->addDay(),
+            ]);
+            $request->save();
+            $ids[$status] = (int) $request->id;
+        }
+
+        return $ids;
+    }
+
+    /** @return array{0: User, 1: DoctorProfile} */
+    private function makeLinkedDoctor(DoctorProfile $doctor, string $email): array
+    {
+        $role = Role::firstOrCreate(['name' => 'Doctor', 'guard_name' => 'web']);
+        foreach (['appointments.view', 'appointments.update', 'appointments.create', 'patients.create'] as $permissionName) {
+            $permission = Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
+            $role->givePermissionTo($permission);
+        }
+
+        $user = User::factory()->create(['email' => $email]);
+        $user->assignRole($role);
+        $doctor->staff()->update(['user_id' => $user->getKey()]);
+
+        return [$user, $doctor->fresh('staff')];
+    }
+
+    private function makeDoctorProfile(string $employeeCode, string $licenseNumber, string $name): DoctorProfile
+    {
+        $staff = Staff::create([
+            'employee_code' => $employeeCode,
+            'full_name' => $name,
+            'department_id' => $this->doctor->staff->department_id,
+            'employment_status_option_id' => $this->doctor->staff->employment_status_option_id,
+        ]);
+
+        return DoctorProfile::create(['staff_id' => $staff->id, 'license_number' => $licenseNumber]);
+    }
+
+    private function pending(string $matchStatus, ?DoctorProfile $doctor = null): GuestAppointmentPendingBooking
     {
         return GuestAppointmentPendingBooking::create([
             'idempotency_key' => bin2hex(random_bytes(32)),
             'public_token_hash' => bin2hex(random_bytes(32)),
-            'doctor_profile_id' => $this->doctor->id,
+            'doctor_profile_id' => ($doctor ?? $this->doctor)->id,
             'appointment_date' => '2026-12-14',
             'start_time' => '09:00:00',
             'end_time' => '09:30:00',

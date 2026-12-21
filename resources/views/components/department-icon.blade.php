@@ -52,8 +52,14 @@
                 <circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="1" />
                 @break
             @case('obstetrics-gynecology')
-                <circle cx="12" cy="9" r="5.2" />
-                <path d="M12 14.2v6m-3 0h6m-3-3h3" />
+                <path d="M5.2 20a6.8 6.8 0 0 1 13.6 0" fill="#f3a5b7" stroke="#a75e7b" />
+                <circle cx="11.8" cy="8.1" r="4.1" fill="#ffd0ad" stroke="#b97864" />
+                <path d="M7.8 7.4c.3-3.7 6.5-5.1 8.1-.6-1.6-.2-2.8-1-3.4-2-1 1.5-2.6 2.3-4.7 2.6Z" fill="#755b85" stroke="#755b85" />
+                <path d="M9.8 9.8c1.1.8 2.5.8 3.7 0" stroke="#b75f64" />
+                <circle cx="17.4" cy="15.8" r="3.1" fill="#ffe0b9" stroke="#bd806d" />
+                <path d="M15.1 15.2c.3-2 3.5-2.8 4.5-.4-1-.1-1.6-.5-2-1.1-.6.8-1.4 1.3-2.5 1.5Z" fill="#7d668d" stroke="#7d668d" />
+                <circle cx="16.6" cy="16" r=".25" fill="#675278" stroke="none" />
+                <circle cx="18.2" cy="16" r=".25" fill="#675278" stroke="none" />
                 @break
             @case('pulmonology')
                 <path d="M12 4v8m0-2c-2-3-3-5-4.6-3.5C5.8 8 4 11 4 15a5 5 0 0 0 8 4m0-9c2-3 3-5 4.6-3.5C18.2 8 20 11 20 15a5 5 0 0 1-8 4" fill="#f6b3ba" stroke="#b96378" />
@@ -61,6 +67,11 @@
             @case('gastroenterology')
                 <path d="M10 3.5c1.3 1.5.3 4.1 1.6 5.5 1.1 1.2 2.4.4 3.3 1.3 2.4 2.3.7 8.5-3.5 9.3-4.6.9-7-3.3-5.8-7.2.8-2.4 3.3-3.2 3.1-8.9Z" fill="#ffc18f" stroke="#bb7553" />
                 <path d="M9 13c1.1 1 2.4 1.5 4.4 1.2" stroke="#e48c68" />
+                @break
+            @case('urology')
+                <path d="M10.4 5.4c-1.8-2.1-5.9-1.5-6.6 2-.8 3.7 1.4 9.1 4.8 9.2 2.3 0 3.1-2.6 3.1-5V8c-.3-1-.7-1.8-1.3-2.6Z" fill="#ef9ba7" stroke="#a95771" />
+                <path d="M13.6 5.4c1.8-2.1 5.9-1.5 6.6 2 .8 3.7-1.4 9.1-4.8 9.2-2.3 0-3.1-2.6-3.1-5V8c.3-1 .7-1.8 1.3-2.6Z" fill="#f7b5bd" stroke="#a95771" />
+                <path d="M9 16.2c.1 1.1.5 1.5 1.3 2.2L12 20l1.7-1.6c.8-.7 1.2-1.1 1.3-2.2" stroke="#6b759f" stroke-width="1.3" />
                 @break
             @case('nephrology')
                 <path d="M10.4 6.2c-1.6-2.5-5.7-1.8-6.4 1.7-.8 3.6 1.3 8.9 4.6 9 2.4 0 3.2-2.6 3.2-5V8.4c-.3-.9-.7-1.6-1.4-2.2Z" fill="#ef9ba7" stroke="#a95771" />

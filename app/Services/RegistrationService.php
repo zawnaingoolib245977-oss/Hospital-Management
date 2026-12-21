@@ -126,6 +126,20 @@ class RegistrationService extends Common
         return $user;
     }
 
+    /** Create a Patient account using an email already verified by Google. */
+    public function registerVerifiedOAuthUser(string $name, string $email): ?User
+    {
+        $email = strtolower(trim($email));
+        $name = trim($name);
+        $name = $name !== '' ? $name : Str::before($email, '@');
+
+        return $this->createPatientUser([
+            'name' => $name,
+            'email' => $email,
+            'password' => Hash::make(Str::random(48)),
+        ], $name, $email);
+    }
+
     /**
      * Resend WEB registration OTP with a cooldown.
      */
@@ -272,6 +286,10 @@ class RegistrationService extends Common
     private function createPatientUser(array $attributes, string $fullName, string $email): ?User
     {
         return DB::transaction(function () use ($attributes, $fullName, $email): ?User {
+            if (User::query()->where('email', strtolower($email))->lockForUpdate()->exists()) {
+                return null;
+            }
+
             $matchingPatients = Patient::query()
                 ->whereRaw('LOWER(email) = ?', [strtolower($email)])
                 ->lockForUpdate()

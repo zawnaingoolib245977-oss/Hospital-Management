@@ -37,7 +37,6 @@ services:
     command: >
       sh -lc "
         php artisan migrate --force &&
-        php artisan db:seed --force &&
         exec php-fpm
       "
 

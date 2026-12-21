@@ -13,7 +13,7 @@ interface PatientMedicalRecordInterface extends BaseInterface
 
     public function saveForPatient(Patient $patient, array $data, int $userId): PatientMedicalRecord;
 
-    public function historyForPatient(Patient $patient): Collection;
+    public function historyForPatient(Patient $patient, ?int $doctorProfileId = null): Collection;
 
     public function completedHistoryForPatient(Patient $patient): Collection;
 

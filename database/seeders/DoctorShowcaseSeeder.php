@@ -47,6 +47,12 @@ class DoctorShowcaseSeeder extends Seeder
             'NEUR' => ['Neurology', 'Brain and nervous system care.'],
             'PEDI' => ['Pediatrics', 'Medical care for infants, children, and adolescents.'],
             'ORTH' => ['Orthopedics', 'Bone, joint, and musculoskeletal care.'],
+            'DENT' => ['Dentistry', 'Oral health and dental care.'],
+            'ENT' => ['ENT (Ear, Nose & Throat)', 'Ear, nose, and throat care.'],
+            'OBGY' => ['Obstetrics & Gynecology', 'Women’s reproductive health, pregnancy, and childbirth care.'],
+            'UROL' => ['Urology', 'Urinary tract and reproductive health care.'],
+            'GMED' => ['General Medicine', 'Provides general medical consultations, diagnosis, treatment, and management of common illnesses and health conditions.'],
+            'OPTH' => ['Ophthalmology', 'Eye health and vision care.'],
         ];
 
         $departmentRecords = [];
@@ -111,6 +117,84 @@ class DoctorShowcaseSeeder extends Seeder
                 'consultation_fee' => 25000,
                 'image' => 'doctor 3.jpg',
             ],
+            [
+                'email' => 'liam.carter@zenvora.local',
+                'first_name' => 'Liam',
+                'last_name' => 'Carter',
+                'employee_name' => 'Dr. Liam Carter',
+                'department' => 'DENT',
+                'license' => 'ZENVORA-LIC-LIAM-004',
+                'specialization' => 'Dentistry',
+                'qualification' => 'BDS, MDS (Dentistry)',
+                'consultation_fee' => 25000,
+                'image' => 'doctor 4.jpg',
+            ],
+            [
+                'email' => 'emma.reed@zenvora.local',
+                'first_name' => 'Emma',
+                'last_name' => 'Reed',
+                'employee_name' => 'Dr. Emma Reed',
+                'department' => 'ENT',
+                'license' => 'ZENVORA-LIC-EMMA-005',
+                'specialization' => 'Otorhinolaryngology (ENT)',
+                'qualification' => 'MBBS, MS (ENT)',
+                'consultation_fee' => 25000,
+            ],
+            [
+                'email' => 'sophia.turner@zenvora.local',
+                'first_name' => 'Sophia',
+                'last_name' => 'Turner',
+                'employee_name' => 'Dr. Sophia Turner',
+                'department' => 'OBGY',
+                'license' => 'ZENVORA-LIC-SOPHIA-006',
+                'specialization' => 'Obstetrics & Gynecology',
+                'qualification' => 'MBBS, MS (Obstetrics & Gynecology)',
+                'consultation_fee' => 30000,
+            ],
+            [
+                'email' => 'oliver.hayes@zenvora.local',
+                'first_name' => 'Oliver',
+                'last_name' => 'Hayes',
+                'employee_name' => 'Dr. Oliver Hayes',
+                'department' => 'UROL',
+                'license' => 'ZENVORA-LIC-OLIVER-007',
+                'specialization' => 'Urology',
+                'qualification' => 'MBBS, MS (Urology)',
+                'consultation_fee' => 25000,
+            ],
+            [
+                'email' => 'james.walker@zenvora.local',
+                'first_name' => 'James',
+                'last_name' => 'Walker',
+                'employee_name' => 'Dr. James Walker',
+                'department' => 'GMED',
+                'license' => 'ZENVORA-LIC-JAMES-008',
+                'specialization' => 'General Medicine',
+                'qualification' => 'MBBS, MD (General Medicine)',
+                'consultation_fee' => 20000,
+            ],
+            [
+                'email' => 'ethan.bennett@zenvora.local',
+                'first_name' => 'Ethan',
+                'last_name' => 'Bennett',
+                'employee_name' => 'Dr. Ethan Bennett',
+                'department' => 'ORTH',
+                'license' => 'ZENVORA-LIC-ETHAN-009',
+                'specialization' => 'Orthopedics',
+                'qualification' => 'MBBS, MS (Orthopedics)',
+                'consultation_fee' => 30000,
+            ],
+            [
+                'email' => 'olivia.parker@zenvora.local',
+                'first_name' => 'Olivia',
+                'last_name' => 'Parker',
+                'employee_name' => 'Dr. Olivia Parker',
+                'department' => 'OPTH',
+                'license' => 'ZENVORA-LIC-OLIVIA-010',
+                'specialization' => 'Ophthalmology',
+                'qualification' => 'MBBS, MS (Ophthalmology)',
+                'consultation_fee' => 25000,
+            ],
         ];
 
         foreach ($doctors as $doctor) {
@@ -149,12 +233,18 @@ class DoctorShowcaseSeeder extends Seeder
                 ],
             );
 
-            $this->seedProfileImage($user, $doctor['image']);
+            if (! empty($doctor['image'])) {
+                $this->seedProfileImage($user, $doctor['image']);
+            }
         }
     }
 
     private function seedProfileImage(User $user, string $filename): void
     {
+        if ($user->media()->exists()) {
+            return;
+        }
+
         $source = public_path('image/doctors/'.$filename);
         if (! is_file($source)) {
             throw new RuntimeException("Doctor showcase image not found: {$source}");
@@ -175,14 +265,12 @@ class DoctorShowcaseSeeder extends Seeder
             throw new RuntimeException("Unable to make doctor showcase image readable by the web process: {$path}");
         }
 
-        $attributes = [
+        $user->media()->create([
             'url' => $path,
             'original_filename' => $filename,
             'mime_type' => mime_content_type($source) ?: 'image/jpeg',
             'size' => filesize($source) ?: 0,
             'uploaded_at' => now(),
-        ];
-        /** @var Media $media */
-        $media = $user->media()->updateOrCreate([], $attributes);
+        ]);
     }
 }

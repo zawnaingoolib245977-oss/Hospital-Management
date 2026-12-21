@@ -13,6 +13,7 @@
 
         $employmentStatuses = \App\Models\MasterDataItem::query()
             ->whereHas('category', fn ($query) => $query->where('key', 'status'))
+            ->whereIn('key', ['active', 'inactive'])
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get();
@@ -73,9 +74,9 @@
             </div>
 
             <div class="space-y-1.5">
-                <label for="employment_status_option_id" class="field-label">Employment Type</label>
+                <label for="employment_status_option_id" class="field-label">Employment Status</label>
                 <select id="employment_status_option_id" name="employment_status_option_id" class="input-control">
-                    <option value="">Select employment type</option>
+                    <option value="">Select employment status</option>
                     @foreach ($employmentStatuses as $status)
                         <option value="{{ $status->id }}" @selected((string) old('employment_status_option_id') === (string) $status->id)>
                             {{ $status->label ?: $status->value }}
@@ -142,6 +143,7 @@
 
         $employmentStatuses = \App\Models\MasterDataItem::query()
             ->whereHas('category', fn ($query) => $query->where('key', 'status'))
+            ->whereIn('key', ['active', 'inactive'])
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get();
@@ -210,9 +212,9 @@
             </div>
 
             <div class="space-y-1.5">
-                <label for="employment_status_option_id" class="field-label">Employment Type</label>
+                <label for="employment_status_option_id" class="field-label">Employment Status</label>
                 <select id="employment_status_option_id" name="employment_status_option_id" class="input-control">
-                    <option value="">Select employment type</option>
+                    <option value="">Select employment status</option>
                     @foreach ($employmentStatuses as $status)
                         <option value="{{ $status->id }}" @selected((string) old('employment_status_option_id', $staff?->employment_status_option_id) === (string) $status->id)>
                             {{ $status->label ?: $status->value }}

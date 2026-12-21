@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\DoctorSchedule;
 use App\Models\DoctorScheduleBreak;
+use App\Models\GuestAppointmentPendingBooking;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
@@ -570,6 +571,84 @@ class ReceptionistBookingTest extends TestCase
                     && str_contains($nextUrl, 'date_from=2026-12-14')
                     && str_contains($nextUrl, 'date_to=2026-12-14');
             });
+    }
+
+    public function test_rejected_filter_includes_patient_appointments_and_guest_requests_across_pages(): void
+    {
+        $user = $this->makeReceptionist();
+        $patient = $this->makePatient('Rejected Registered Patient');
+        $appointment = Appointment::create([
+            'appointment_code' => 'APT-REJECTED-PATIENT',
+            'patient_id' => $patient->id,
+            'doctor_profile_id' => $this->doctor->id,
+            'appointment_date' => self::DATE,
+            'start_time' => '10:00:00',
+            'end_time' => '10:30:00',
+            'status_option_id' => $this->appointmentStatuses['rejected']->id,
+            'booking_channel' => 'receptionist',
+        ]);
+
+        for ($index = 1; $index <= 11; $index++) {
+            GuestAppointmentPendingBooking::create([
+                'idempotency_key' => hash('sha256', 'rejected-guest-idempotency-'.$index),
+                'public_token_hash' => hash('sha256', 'rejected-guest-token-'.$index),
+                'doctor_profile_id' => $this->doctor->id,
+                'appointment_date' => self::DATE,
+                'start_time' => sprintf('09:%02d:00', $index),
+                'end_time' => sprintf('09:%02d:30', $index),
+                'reason' => 'Rejected guest search match',
+                'submitted_full_name' => 'Rejected Guest '.$index,
+                'match_status' => GuestAppointmentPendingBooking::MATCH_STATUS_NONE,
+                'expires_at' => now()->addDay(),
+                'review_status' => GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED,
+            ]);
+        }
+
+        $baseUrl = route('role.appointments.index', ['roleSlug' => 'receptionist']);
+        $firstPageResponse = $this->actingAs($user)
+            ->get($baseUrl.'?search=Rejected&status=rejected&date_from='.self::DATE.'&date_to='.self::DATE)
+            ->assertOk()
+            ->assertSeeText('APT-REJECTED-PATIENT')
+            ->assertSeeText('Rejected Registered Patient')
+            ->assertSeeText('Rejected Guest 1')
+            ->assertSeeText('Guest')
+            ->assertViewHas('appointmentSummaryCounts', [
+                'total_matching' => 12,
+                'pending' => 0,
+                'confirmed' => 0,
+                'completed' => 0,
+                'closed' => 12,
+            ]);
+
+        $firstPage = $firstPageResponse->viewData('appointments');
+        $this->assertSame(12, $firstPage->total());
+        $this->assertSame(10, $firstPage->count());
+        $this->assertTrue($firstPage->getCollection()->contains(fn ($record) => $record->listing_type === 'patient'));
+        $this->assertTrue($firstPage->getCollection()->contains(fn ($record) => $record->listing_type === 'guest'));
+
+        $nextUrl = $firstPage->nextPageUrl();
+        $this->assertNotNull($nextUrl);
+        $this->assertStringContainsString('search=Rejected', $nextUrl);
+        $this->assertStringContainsString('status=rejected', $nextUrl);
+        $this->assertStringContainsString('date_from='.self::DATE, $nextUrl);
+        $this->assertStringContainsString('date_to='.self::DATE, $nextUrl);
+
+        $secondPage = $this->get($nextUrl)
+            ->assertOk()
+            ->viewData('appointments');
+        $this->assertSame(2, $secondPage->count());
+        $this->assertSame(['guest'], $secondPage->getCollection()->pluck('listing_type')->unique()->values()->all());
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'appointment_code' => 'APT-REJECTED-PATIENT']);
+        $this->assertSame(11, GuestAppointmentPendingBooking::query()->where('review_status', 'rejected')->count());
+
+        $adminRole = $this->makeRole('Hospital Admin', ['appointments.view']);
+        $admin = User::factory()->create();
+        $admin->assignRole($adminRole);
+        $this->actingAs($admin)
+            ->get(route('role.appointments.index', ['roleSlug' => 'hospital-admin']).'?status=rejected&search=Rejected')
+            ->assertOk()
+            ->assertSeeText('APT-REJECTED-PATIENT')
+            ->assertSeeText('Rejected Guest 1');
     }
 
     public function test_appointment_summary_counts_use_the_complete_filtered_set_on_every_page(): void

@@ -89,6 +89,10 @@ class AppointmentExpirationTest extends TestCase
         $scheduledEnd = $this->appointment('pending', 'guest', '2026-12-18', '09:59:59', '2026-12-18 09:00:00', '09:00:00');
         $stillPending = $this->appointment('pending', 'receptionist', '2026-12-19', '11:00:00', '2026-12-18 09:00:00');
         $confirmed = $this->appointment('confirmed', 'receptionist', '2026-12-18', '09:00:00', '2026-12-16 09:00:00');
+        $cancelled = $this->appointment('cancelled', 'receptionist', '2026-12-18', '09:00:00', '2026-12-16 09:00:00');
+        $completed = $this->appointment('completed', 'receptionist', '2026-12-18', '09:00:00', '2026-12-16 09:00:00');
+        $noShow = $this->appointment('no_show', 'receptionist', '2026-12-18', '09:00:00', '2026-12-16 09:00:00');
+        $alreadyExpired = $this->appointment('expired', 'receptionist', '2026-12-18', '09:00:00', '2026-12-16 09:00:00');
 
         $this->artisan('appointments:expire-pending')
             ->expectsOutput('Expired 2 pending appointment(s).')
@@ -98,6 +102,10 @@ class AppointmentExpirationTest extends TestCase
         $this->assertSame('expired', $scheduledEnd->fresh()->statusOption->key);
         $this->assertSame('pending', $stillPending->fresh()->statusOption->key);
         $this->assertSame('confirmed', $confirmed->fresh()->statusOption->key);
+        $this->assertSame('cancelled', $cancelled->fresh()->statusOption->key);
+        $this->assertSame('completed', $completed->fresh()->statusOption->key);
+        $this->assertSame('no_show', $noShow->fresh()->statusOption->key);
+        $this->assertSame('expired', $alreadyExpired->fresh()->statusOption->key);
         $this->assertSame(1, AppointmentStatusHistory::query()->where('appointment_id', $requestDeadline->id)->where('action', 'expired')->count());
         $this->assertSame(1, AppointmentStatusHistory::query()->where('appointment_id', $scheduledEnd->id)->where('action', 'expired')->count());
 

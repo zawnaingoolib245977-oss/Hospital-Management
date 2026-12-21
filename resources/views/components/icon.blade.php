@@ -20,6 +20,9 @@
         @case('user-round')
             <circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>
             @break
+        @case('user-round-x')
+            <circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/><path d="m16 16 5 5"/><path d="m21 16-5 5"/>
+            @break
         @case('menu')
             <path d="M4 6h16M4 12h16M4 18h16"/>
             @break
@@ -62,6 +65,9 @@
             @break
         @case('eye')
             <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+            @break
+        @case('eye-off')
+            <path d="m3 3 18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a15.8 15.8 0 0 1-3.1 3.9"/><path d="M6.6 6.6A16 16 0 0 0 2 12s3.6 7 10 7a10.5 10.5 0 0 0 4.1-.8"/>
             @break
         @case('more-horizontal')
             <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>

@@ -23,9 +23,12 @@ class GuestAppointmentRepository extends BaseRepository implements GuestAppointm
         return DoctorProfile::query()->whereKey($doctorId)->first();
     }
 
-    public function findPendingById(int $id): ?GuestAppointmentPendingBooking
+    public function findPendingById(int $id, ?int $doctorProfileId = null): ?GuestAppointmentPendingBooking
     {
-        return GuestAppointmentPendingBooking::query()->whereKey($id)->first();
+        return GuestAppointmentPendingBooking::query()
+            ->whereKey($id)
+            ->when($doctorProfileId !== null, fn ($query) => $query->where('doctor_profile_id', $doctorProfileId))
+            ->first();
     }
 
     public function findPendingByPublicTokenHash(string $hash): ?GuestAppointmentPendingBooking
@@ -99,10 +102,11 @@ class GuestAppointmentRepository extends BaseRepository implements GuestAppointm
             ->first();
     }
 
-    public function lockPendingById(int $pendingId): ?GuestAppointmentPendingBooking
+    public function lockPendingById(int $pendingId, ?int $doctorProfileId = null): ?GuestAppointmentPendingBooking
     {
         return GuestAppointmentPendingBooking::query()
             ->whereKey($pendingId)
+            ->when($doctorProfileId !== null, fn ($query) => $query->where('doctor_profile_id', $doctorProfileId))
             ->lockForUpdate()
             ->first();
     }
@@ -131,15 +135,53 @@ class GuestAppointmentRepository extends BaseRepository implements GuestAppointm
     public function paginatedPendingRequests(array $filters = []): mixed
     {
         $query = GuestAppointmentPendingBooking::query()
-            ->with(['doctorProfile.staff.department', 'matchedPatient', 'createdPatient'])
-            ->where('review_status', GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING)
-            ->whereNotNull('otp_verified_at')
-            ->whereNull('consumed_at')
-            ->whereNull('appointment_id')
-            ->where(function ($q) {
-                $q->whereNull('review_expires_at')
-                    ->orWhere('review_expires_at', '>', now());
+            ->with(['doctorProfile.staff.department', 'matchedPatient', 'createdPatient']);
+
+        if (array_key_exists('doctor_profile_id', $filters)) {
+            $query->where('doctor_profile_id', (int) $filters['doctor_profile_id']);
+        }
+
+        $status = $filters['status'] ?? null;
+        $pendingReview = function ($q): void {
+            $q->where('review_status', GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING)
+                ->whereNotNull('otp_verified_at')
+                ->whereNull('consumed_at')
+                ->whereNull('appointment_id');
+        };
+
+        if ($status === 'all') {
+            $query->where(function ($q) use ($pendingReview): void {
+                $q->whereIn('review_status', [
+                    GuestAppointmentPendingBooking::REVIEW_STATUS_APPROVED,
+                    GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED,
+                ])->orWhere($pendingReview);
             });
+        } elseif ($status === 'expired') {
+            $query->where($pendingReview)
+                ->whereNotNull('review_expires_at')
+                ->where('review_expires_at', '<=', now());
+        } elseif (in_array($status, [
+            GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING,
+            GuestAppointmentPendingBooking::REVIEW_STATUS_APPROVED,
+            GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED,
+        ], true)) {
+            $query->where('review_status', $status);
+            if ($status === GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING) {
+                $query->whereNotNull('otp_verified_at')
+                    ->whereNull('consumed_at')
+                    ->whereNull('appointment_id')
+                    ->where(function ($q): void {
+                        $q->whereNull('review_expires_at')
+                            ->orWhere('review_expires_at', '>', now());
+                    });
+            }
+        } else {
+            $query->where($pendingReview)
+                ->where(function ($q): void {
+                    $q->whereNull('review_expires_at')
+                        ->orWhere('review_expires_at', '>', now());
+                });
+        }
 
         if (($filters['search'] ?? '') !== '') {
             $search = trim((string) $filters['search']);
@@ -149,7 +191,16 @@ class GuestAppointmentRepository extends BaseRepository implements GuestAppointm
             });
         }
 
-        return $query->latest('otp_verified_at')->paginate(15)->withQueryString();
+        $requests = $query->latest('otp_verified_at')->latest('id')->paginate(15)->withQueryString();
+        $requests->getCollection()->each(function (GuestAppointmentPendingBooking $request): void {
+            $request->listing_status = $request->review_status === GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING
+                && $request->review_expires_at !== null
+                && $request->review_expires_at->lessThanOrEqualTo(now())
+                ? 'expired'
+                : $request->review_status;
+        });
+
+        return $requests;
     }
 
     public function lockPatientById(int $patientId): ?Patient

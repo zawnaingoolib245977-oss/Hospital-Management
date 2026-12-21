@@ -567,6 +567,8 @@ Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'share.ac
         ->name('profile.notifications.read');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('/profile/patient', [ProfileController::class, 'updatePatient'])->name('profile.patient.update');
+    Route::post('/profile/email-change/resend', [ProfileController::class, 'resendEmailChange'])->name('profile.email-change.resend');
+    Route::post('/profile/email-change/verify', [ProfileController::class, 'verifyEmailChange'])->name('profile.email-change.verify');
     Route::post('/profile/image', [ProfileController::class, 'updateImage'])->name('profile.image.update');
     Route::delete('/profile/image', [ProfileController::class, 'deleteImage'])->name('profile.image.delete');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

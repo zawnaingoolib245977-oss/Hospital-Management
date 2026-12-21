@@ -15,19 +15,37 @@
 
         <div>
             <x-input-label for="update_password_current_password" :value="__('Current Password')" />
-            <x-text-input id="update_password_current_password" name="current_password" type="password" class="mt-1 block w-full" autocomplete="current-password" />
+            <div x-data="{ visible: false }" class="relative mt-1">
+                <x-text-input id="update_password_current_password" name="current_password" x-bind:type="visible ? 'text' : 'password'" class="block w-full pr-10" autocomplete="current-password" />
+                <button type="button" x-on:click="visible = !visible" x-bind:aria-label="visible ? 'Hide current password' : 'Show current password'" x-bind:aria-pressed="visible" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" >
+                    <x-icon name="eye" x-show="!visible" class="h-5 w-5" />
+                    <x-icon name="eye-off" x-show="visible" class="h-5 w-5" />
+                </button>
+            </div>
             <x-input-error :messages="$errors->updatePassword->get('current_password')" class="mt-2" />
         </div>
 
         <div>
             <x-input-label for="update_password_password" :value="__('New Password')" />
-            <x-text-input id="update_password_password" name="password" type="password" class="mt-1 block w-full" autocomplete="new-password" />
+            <div x-data="{ visible: false }" class="relative mt-1">
+                <x-text-input id="update_password_password" name="password" x-bind:type="visible ? 'text' : 'password'" class="block w-full pr-10" autocomplete="new-password" />
+                <button type="button" x-on:click="visible = !visible" x-bind:aria-label="visible ? 'Hide new password' : 'Show new password'" x-bind:aria-pressed="visible" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" >
+                    <x-icon name="eye" x-show="!visible" class="h-5 w-5" />
+                    <x-icon name="eye-off" x-show="visible" class="h-5 w-5" />
+                </button>
+            </div>
             <x-input-error :messages="$errors->updatePassword->get('password')" class="mt-2" />
         </div>
 
         <div>
             <x-input-label for="update_password_password_confirmation" :value="__('Confirm Password')" />
-            <x-text-input id="update_password_password_confirmation" name="password_confirmation" type="password" class="mt-1 block w-full" autocomplete="new-password" />
+            <div x-data="{ visible: false }" class="relative mt-1">
+                <x-text-input id="update_password_password_confirmation" name="password_confirmation" x-bind:type="visible ? 'text' : 'password'" class="block w-full pr-10" autocomplete="new-password" />
+                <button type="button" x-on:click="visible = !visible" x-bind:aria-label="visible ? 'Hide password confirmation' : 'Show password confirmation'" x-bind:aria-pressed="visible" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" >
+                    <x-icon name="eye" x-show="!visible" class="h-5 w-5" />
+                    <x-icon name="eye-off" x-show="visible" class="h-5 w-5" />
+                </button>
+            </div>
             <x-input-error :messages="$errors->updatePassword->get('password_confirmation')" class="mt-2" />
         </div>
 

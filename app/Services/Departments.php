@@ -23,17 +23,19 @@ class Departments extends Common
 
     public function create(array $data): Model
     {
-        unset($data['department_code'], $data['status_option_id']);
+        unset($data['department_code']);
 
-        $activeStatus = $this->statusOptionByKey('active');
+        if (empty($data['status_option_id'])) {
+            $activeStatus = $this->statusOptionByKey('active');
 
-        if (! $activeStatus) {
-            throw ValidationException::withMessages([
-                'status_option_id' => 'The Active status is not configured in Master Data.',
-            ]);
+            if (! $activeStatus) {
+                throw ValidationException::withMessages([
+                    'status_option_id' => 'The Active status is not configured in Master Data.',
+                ]);
+            }
+
+            $data['status_option_id'] = $activeStatus->getKey();
         }
-
-        $data['status_option_id'] = $activeStatus->getKey();
 
         return app(DepartmentCodeGenerator::class)->withNextCode(function (string $code) use ($data): Model {
             $data['department_code'] = $code;

@@ -40,9 +40,9 @@ class PatientMedicalRecordRepository extends BaseRepository implements PatientMe
         });
     }
 
-    public function historyForPatient(Patient $patient): Collection
+    public function historyForPatient(Patient $patient, ?int $doctorProfileId = null): Collection
     {
-        return $patient->visits()
+        $query = $patient->visits()
             ->with([
                 'doctorProfile.staff.user',
                 'statusOption',
@@ -52,7 +52,13 @@ class PatientMedicalRecordRepository extends BaseRepository implements PatientMe
                 'consultation.vitalsRecorder',
             ])
             ->whereHas('consultation')
-            ->get()
+            ;
+
+        if ($doctorProfileId !== null) {
+            $query->whereHas('consultation', fn ($consultations) => $consultations->where('doctor_profile_id', $doctorProfileId));
+        }
+
+        return $query->get()
             ->sortByDesc(fn ($visit) => $visit->consultation?->consulted_at ?? $visit->visit_date)
             ->values();
     }
@@ -86,7 +92,11 @@ class PatientMedicalRecordRepository extends BaseRepository implements PatientMe
             ->withMax('visits as last_visit_date', 'visit_date');
 
         if ($doctorProfileId !== null) {
-            $query->whereHas('visits', fn ($visits) => $visits->where('doctor_profile_id', $doctorProfileId));
+            $query->where(function ($related) use ($doctorProfileId): void {
+                $related->whereHas('appointments', fn ($appointments) => $appointments->where('doctor_profile_id', $doctorProfileId))
+                    ->orWhereHas('visits', fn ($visits) => $visits->where('doctor_profile_id', $doctorProfileId))
+                    ->orWhereHas('visits.consultation', fn ($consultations) => $consultations->where('doctor_profile_id', $doctorProfileId));
+            });
         } elseif ($requireVisit) {
             $query->whereHas('visits');
         }

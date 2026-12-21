@@ -9,7 +9,10 @@
             <h1 class="text-xl font-bold text-slate-900">Staff Details</h1>
             <p class="mt-1 text-sm text-slate-500">View staff member information.</p>
         </div>
-        <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Back to Staff</a>
+        <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+            <x-icon name="arrow-left" class="h-4 w-4" />
+            Back to Staff
+        </a>
     </div>
 
     @php

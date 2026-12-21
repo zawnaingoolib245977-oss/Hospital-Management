@@ -27,9 +27,13 @@ class MedicalRecords extends Common
         return $this->records->forPatient($patient);
     }
 
-    public function historyForPatient(Patient $patient): Collection
+    public function historyForPatient(Patient $patient, ?User $actor = null): Collection
     {
-        return $this->records->historyForPatient($patient);
+        $doctorProfileId = $actor && $this->isDoctor($actor)
+            ? ($this->doctorProfiles->findByUserId((int) $actor->getKey())?->getKey() ?? -1)
+            : null;
+
+        return $this->records->historyForPatient($patient, $doctorProfileId);
     }
 
     public function completedHistoryForPatient(Patient $patient): Collection
@@ -59,5 +63,13 @@ class MedicalRecords extends Common
         }
 
         return $this->records->paginatedPatients($filters, requireVisit: true);
+    }
+
+    private function isDoctor(User $actor): bool
+    {
+        $activeRole = request()?->attributes?->get('activeRole');
+        $roleName = $activeRole instanceof Role ? Str::lower((string) $activeRole->name) : null;
+
+        return $roleName === 'doctor' || ($roleName === null && $actor->hasRole('Doctor'));
     }
 }

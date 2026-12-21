@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Http\Requests\PatientEmailChangeVerifyRequest;
 use App\Http\Requests\PatientProfileUpdateRequest;
 use App\Http\Requests\PatientBookingRequest;
 use App\Models\MasterDataItem;
@@ -19,6 +20,7 @@ use App\Support\AdminDashboardAccess;
 use App\Services\Appointment\PatientAccountService;
 use App\Services\Appointment\PatientBookingService;
 use App\Services\MedicalRecords;
+use App\Services\PatientEmailChangeService;
 use App\Traits\HasMedia;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +46,7 @@ class ProfileController extends Controller
         Request $request,
         PatientAccountService $patientAccounts,
         MedicalRecords $medicalRecords,
+        PatientEmailChangeService $emailChanges,
     ): View|RedirectResponse
     {
         $this->authorize('view', $request->user());
@@ -54,7 +57,7 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
-        $user->loadMissing(['roles', 'media', 'staff.residentialAddress.country']);
+        $user->loadMissing(['roles', 'media', 'staff.department', 'staff.residentialAddress.country']);
 
         $addresses = $user->addresses()
             ->with(['country', 'state', 'district', 'township', 'ward'])
@@ -116,6 +119,7 @@ class ProfileController extends Controller
             'canPatientBook' => $resolution->resolved && $resolution->patient !== null,
             'isPatientProfile' => $isPatientProfile,
             'patient' => $patient,
+            'pendingEmailChange' => $isPatientProfile ? $emailChanges->pendingFor($user) : null,
             'genderOptions' => $isPatientProfile
                 ? MasterDataItem::query()
                     ->whereHas('category', fn ($query) => $query->where('key', 'gender'))
@@ -233,27 +237,59 @@ class ProfileController extends Controller
         return Redirect::to($this->profileUrl($roleSlug))->with('status', 'profile-updated');
     }
 
-    public function updatePatient(PatientProfileUpdateRequest $request): RedirectResponse
-    {
+    public function updatePatient(
+        PatientProfileUpdateRequest $request,
+        PatientEmailChangeService $emailChanges,
+    ): RedirectResponse {
         $user = $request->user();
         abort_unless($user->hasRole('Patient') && $user->patientRecord()->count() === 1, 403);
 
         $patient = $user->patientRecord()->firstOrFail();
         $data = $request->validated();
+        $newEmail = $data['email'];
+        $emailChanged = $user->email !== $newEmail;
 
-        DB::transaction(function () use ($patient, $user, $data): void {
-            $patient->fill($data)->save();
+        $patientData = $data;
+        unset($patientData['email']);
 
-            $user->name = $data['full_name'];
-            if ($user->email !== $data['email']) {
-                $user->email = $data['email'];
-                $user->email_verified_at = null;
-            }
+        DB::transaction(function () use ($patient, $user, $patientData): void {
+            $patient->fill($patientData)->save();
+
+            $user->name = $patientData['full_name'];
             $user->save();
         });
 
+        if ($emailChanged) {
+            $emailChanges->start($user, $newEmail);
+        } else {
+            $emailChanges->cancel($user);
+        }
+
         return redirect()->route('profile.edit', ['tab' => 'profile'])
-            ->with('success', 'Your profile information was updated successfully.');
+            ->with('success', $emailChanged
+                ? 'A verification code has been sent to your new email address. Please verify it to complete the change.'
+                : 'Your profile information was updated successfully.');
+    }
+
+    public function resendEmailChange(
+        Request $request,
+        PatientEmailChangeService $emailChanges,
+    ): RedirectResponse {
+        $this->abortUnlessEligiblePatient($request->user());
+        $emailChanges->resend($request->user());
+
+        return redirect()->route('profile.edit', ['tab' => 'profile'])
+            ->with('success', 'A new verification code has been sent to your new email address.');
+    }
+
+    public function verifyEmailChange(
+        PatientEmailChangeVerifyRequest $request,
+        PatientEmailChangeService $emailChanges,
+    ): RedirectResponse {
+        $result = $emailChanges->verify($request->user(), $request->validated('otp'));
+
+        return redirect()->route('profile.edit', ['tab' => 'profile'])
+            ->with('success', 'Your email address has been verified and updated successfully.');
     }
 
     public function updateStaffAddress(Request $request, string $roleSlug): never
@@ -335,6 +371,14 @@ class ProfileController extends Controller
         $request->session()->regenerateToken();
 
         return Redirect::to('/');
+    }
+
+    private function abortUnlessEligiblePatient(?User $user): void
+    {
+        abort_unless(
+            $user?->hasRole('Patient') === true && $user->patientRecord()->count() === 1,
+            403,
+        );
     }
 
     private function profileUrl(?string $roleSlug): string

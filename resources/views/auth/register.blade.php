@@ -69,6 +69,14 @@
         <x-input-error :messages="$errors->get('recaptcha_token')" class="mt-1" />
     </form>
 
+    <div class="rise my-6 flex items-center gap-3" style="animation-delay:.58s">
+        <span class="h-px flex-1 bg-neutral-200"></span>
+        <span class="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-400">or continue with</span>
+        <span class="h-px flex-1 bg-neutral-200"></span>
+    </div>
+
+    <x-google-oauth-button class="rise" style="animation-delay:.62s" />
+
     <script>
         (function () {
             const pw = document.getElementById('password');

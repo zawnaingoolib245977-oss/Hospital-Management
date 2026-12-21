@@ -43,6 +43,8 @@ class DoctorDashboard extends Common
             return $this->emptyDashboardData();
         }
 
+        $doctor->loadMissing('staff.department');
+
         $today = CarbonImmutable::now($this->hospitalTimezone())->toDateString();
         $doctorProfileId = (int) $doctor->getKey();
 

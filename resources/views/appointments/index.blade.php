@@ -299,16 +299,23 @@
                         <tbody class="divide-y divide-slate-100 bg-white">
                             @foreach ($appointmentRecords as $appointment)
                                 @php
-                                    $patientName = $appointment->patient?->full_name ?: 'Unknown Patient';
+                                    $isGuestRecord = ($appointment->listing_type ?? 'patient') === 'guest';
+                                    $recordCode = $isGuestRecord ? 'Guest Request #'.$appointment->id : $appointment->appointment_code;
+                                    $patientName = $isGuestRecord
+                                        ? ($appointment->submitted_full_name ?: 'Unknown Guest')
+                                        : ($appointment->patient?->full_name ?: 'Unknown Patient');
                                     $patientCode = $appointment->patient?->patient_code ?: '—';
+                                    if ($isGuestRecord) {
+                                        $patientCode = 'Guest request';
+                                    }
                                     $patientInitial = strtoupper(substr(trim($patientName), 0, 1)) ?: 'P';
                                     $doctorName = $appointment->doctorProfile?->staff?->user?->name
                                         ?: ($appointment->doctorProfile?->staff?->full_name ?: 'Unknown Doctor');
                                     $departmentName = $appointment->doctorProfile?->staff?->department?->name ?: 'Not assigned';
-                                    $statusKey = $appointment->statusOption?->key;
-                                    $statusLabel = $appointment->statusOption?->label
+                                    $statusKey = $isGuestRecord ? 'rejected' : $appointment->statusOption?->key;
+                                    $statusLabel = $isGuestRecord ? 'Rejected' : ($appointment->statusOption?->label
                                         ?: $appointment->statusOption?->value
-                                        ?: 'Unknown';
+                                        ?: 'Unknown');
 
                                     $statusBadgeClasses = match ($statusKey) {
                                         'pending' => 'border-amber-200 bg-amber-50 text-amber-700',
@@ -330,12 +337,12 @@
                                     };
 
                                     $showConfirm = $statusKey === 'pending' && $canUpdateAppointment;
-                                    $showCheckIn = $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canCheckInVisit;
+                                    $showCheckIn = ! $isGuestRecord && $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canCheckInVisit;
                                     $showComplete = $statusKey === 'confirmed' && $canUpdateAppointment;
-                                    $showNoShow = $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canUpdateAppointment;
+                                    $showNoShow = ! $isGuestRecord && $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canUpdateAppointment;
                                     $showCancel = in_array($statusKey, ['pending', 'confirmed'], true) && $canCancelAppointment;
                                     $hasStatusActions = $showConfirm || $showCheckIn || $showComplete || $showNoShow || $showCancel;
-                                    $hasManageActions = $canViewAppointment || $hasStatusActions;
+                                    $hasManageActions = $canViewAppointment || (! $isGuestRecord && $hasStatusActions);
 
                                     if ($showCancel) {
                                         $cancelModalAppointments->push($appointment);
@@ -345,7 +352,7 @@
                                 <tr class="transition-colors hover:bg-[#F7FBFC]">
                                     <td class="px-2 py-2.5 align-middle">
                                         <span class="inline-flex max-w-full items-center truncate rounded-md bg-[#07345F]/5 px-2 py-0.5 font-mono text-xs font-semibold text-[#07345F]">
-                                            {{ $appointment->appointment_code }}
+                                            {{ $recordCode }}
                                         </span>
                                         <p class="mt-1 truncate text-xs text-slate-500" title="{{ $appointment->reason ?: 'No reason provided' }}">
                                             {{ $appointment->reason ?: 'No reason provided' }}
@@ -358,6 +365,11 @@
                                                 {{ $patientInitial }}
                                             </span>
                                             <div class="min-w-0">
+                                                @if ($isGuestRecord)
+                                                    <span class="mb-0.5 inline-flex rounded bg-violet-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-700">Guest</span>
+                                                @else
+                                                    <span class="mb-0.5 inline-flex rounded bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-sky-700">Patient</span>
+                                                @endif
                                                 <p class="truncate text-xs font-semibold text-slate-800" title="{{ $patientName }}">
                                                     {{ $patientName }}
                                                 </p>
@@ -429,7 +441,7 @@
                                                     @click="toggle()"
                                                     :aria-expanded="open"
                                                     aria-haspopup="menu"
-                                                    aria-label="Manage {{ $appointment->appointment_code }}"
+                                                    aria-label="Manage {{ $recordCode }}"
                                                     class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-[#07345F] shadow-sm transition hover:border-[#117D73]/40 hover:bg-[#F0F8F8] hover:text-[#117D73] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#117D73]"
                                                 >
                                                     Manage
@@ -451,7 +463,9 @@
                                                     class="fixed z-50 w-52 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl shadow-slate-900/10"
                                                 >
                                                     @if ($canViewAppointment)
-                                                        <a href="{{ route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $appointment->id]) }}"
+                                                        <a href="{{ $isGuestRecord
+                                                            ? route('role.guest-pending-bookings.show', ['roleSlug' => $roleSlug, 'pending' => $appointment->id])
+                                                            : route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $appointment->id]) }}"
                                                            role="menuitem"
                                                            class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-[#E5F5F3] hover:text-[#0C6963]">
                                                             <x-icon name="eye" class="h-3.5 w-3.5 text-[#117D73]" />

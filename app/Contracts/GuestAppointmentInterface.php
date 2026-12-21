@@ -14,7 +14,7 @@ interface GuestAppointmentInterface extends BaseInterface
 
     public function paginatedPendingRequests(array $filters = []): mixed;
 
-    public function findPendingById(int $id): ?GuestAppointmentPendingBooking;
+    public function findPendingById(int $id, ?int $doctorProfileId = null): ?GuestAppointmentPendingBooking;
 
     public function findPendingByPublicTokenHash(string $hash): ?GuestAppointmentPendingBooking;
 
@@ -34,7 +34,7 @@ interface GuestAppointmentInterface extends BaseInterface
 
     public function findPendingByIdempotencyKey(string $key): ?GuestAppointmentPendingBooking;
 
-    public function lockPendingById(int $pendingId): ?GuestAppointmentPendingBooking;
+    public function lockPendingById(int $pendingId, ?int $doctorProfileId = null): ?GuestAppointmentPendingBooking;
 
     public function lockPatientById(int $patientId): ?Patient;
 

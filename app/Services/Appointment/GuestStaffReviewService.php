@@ -3,6 +3,7 @@
 namespace App\Services\Appointment;
 
 use App\Contracts\GuestAppointmentInterface;
+use App\Contracts\DoctorProfileInterface;
 use App\Models\GuestAppointmentPendingBooking;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -13,19 +14,28 @@ class GuestStaffReviewService
 {
     public function __construct(
         private GuestAppointmentInterface $guestAppointments,
+        private DoctorProfileInterface $doctorProfiles,
         private AppointmentAvailabilityService $availability,
         private AppointmentService $appointmentService,
         private PatientIdentityMatchingService $identityMatching,
     ) {}
 
-    public function queue(array $filters = []): mixed
+    public function queue(array $filters = [], ?User $actor = null, ?string $activeRoleName = null): mixed
     {
+        $doctorProfileId = $this->doctorProfileIdForRole($actor, $activeRoleName);
+        if ($doctorProfileId !== null) {
+            $filters['doctor_profile_id'] = $doctorProfileId;
+        }
+
         return $this->guestAppointments->paginatedPendingRequests($filters);
     }
 
-    public function detail(int $pendingId): ?array
+    public function detail(int $pendingId, ?User $actor = null, ?string $activeRoleName = null): ?array
     {
-        $pending = $this->guestAppointments->findPendingById($pendingId);
+        $pending = $this->guestAppointments->findPendingById(
+            $pendingId,
+            $this->doctorProfileIdForRole($actor, $activeRoleName),
+        );
 
         if ($pending === null) {
             return null;
@@ -44,11 +54,13 @@ class GuestStaffReviewService
         ];
     }
 
-    public function confirm(int $pendingId, array $data, User $reviewer): GuestStaffReviewResult
+    public function confirm(int $pendingId, array $data, User $reviewer, ?string $activeRoleName = null): GuestStaffReviewResult
     {
+        $doctorProfileId = $this->doctorProfileIdForRole($reviewer, $activeRoleName);
+
         try {
-            $result = $this->guestAppointments->transaction(function () use ($pendingId, $data, $reviewer): GuestStaffReviewResult {
-                $pending = $this->guestAppointments->lockPendingById($pendingId);
+            $result = $this->guestAppointments->transaction(function () use ($pendingId, $data, $reviewer, $doctorProfileId): GuestStaffReviewResult {
+                $pending = $this->guestAppointments->lockPendingById($pendingId, $doctorProfileId);
 
                 if ($pending === null) {
                     return GuestStaffReviewResult::failure('pending_not_found', 'The guest request does not exist.');
@@ -206,10 +218,11 @@ class GuestStaffReviewService
         }
     }
 
-    public function reject(int $pendingId, string $reason, User $reviewer): GuestStaffReviewResult
+    public function reject(int $pendingId, string $reason, User $reviewer, ?string $activeRoleName = null): GuestStaffReviewResult
     {
-        $result = $this->guestAppointments->transaction(function () use ($pendingId, $reason, $reviewer): GuestStaffReviewResult {
-            $pending = $this->guestAppointments->lockPendingById($pendingId);
+        $doctorProfileId = $this->doctorProfileIdForRole($reviewer, $activeRoleName);
+        $result = $this->guestAppointments->transaction(function () use ($pendingId, $reason, $reviewer, $doctorProfileId): GuestStaffReviewResult {
+            $pending = $this->guestAppointments->lockPendingById($pendingId, $doctorProfileId);
 
             if ($pending === null) {
                 return GuestStaffReviewResult::failure('pending_not_found', 'The guest request does not exist.');
@@ -252,6 +265,15 @@ class GuestStaffReviewService
         }
 
         return $result;
+    }
+
+    private function doctorProfileIdForRole(?User $actor, ?string $activeRoleName): ?int
+    {
+        if ($actor === null || strtolower(trim((string) $activeRoleName)) !== 'doctor') {
+            return null;
+        }
+
+        return (int) ($this->doctorProfiles->findByUserId((int) $actor->getKey())?->getKey() ?? 0);
     }
 
     /**

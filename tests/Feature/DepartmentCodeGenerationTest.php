@@ -47,22 +47,31 @@ class DepartmentCodeGenerationTest extends TestCase
         $this->admin->assignRole($role);
     }
 
-    public function test_first_admin_created_department_gets_dept_001_and_form_only_requests_name_and_description(): void
+    public function test_admin_form_collects_department_details_and_saves_them_with_an_automatic_code(): void
     {
         $this->actingAs($this->admin)
             ->get(route('role.departments.create', ['roleSlug' => 'hospital-admin']))
             ->assertOk()
             ->assertSee('name="name"', false)
             ->assertSee('name="description"', false)
-            ->assertDontSee('name="department_code"', false)
-            ->assertDontSee('name="phone"', false)
-            ->assertDontSee('name="location"', false)
-            ->assertDontSee('name="status_option_id"', false);
+            ->assertSee('id="description"', false)
+            ->assertSee('name="phone"', false)
+            ->assertSee('name="location"', false)
+            ->assertSee('name="status_option_id"', false)
+            ->assertDontSee('name="department_code"', false);
 
-        $department = $this->createDepartment('First Specialty', 'DEPT-999');
+        $department = $this->createDepartment('First Specialty', 'DEPT-999', [
+            'description' => 'First specialty description.',
+            'phone' => '09-123-4567',
+            'location' => 'Block A, Floor 2',
+            'status_option_id' => $this->inactiveStatus->id,
+        ]);
 
         $this->assertSame('DEPT-001', $department->department_code);
-        $this->assertSame($this->activeStatus->id, $department->status_option_id);
+        $this->assertSame($this->inactiveStatus->id, $department->status_option_id);
+        $this->assertSame('First specialty description.', $department->description);
+        $this->assertSame('09-123-4567', $department->phone);
+        $this->assertSame('Block A, Floor 2', $department->location);
     }
 
     public function test_next_code_uses_the_highest_existing_numeric_code_and_handles_gaps(): void
@@ -102,6 +111,34 @@ class DepartmentCodeGenerationTest extends TestCase
 
         $this->assertSame(0, Department::query()->count());
         $this->assertSame('DEPT-001', $this->createDepartment('Valid Specialty', 'DEPT-500')->department_code);
+    }
+
+    public function test_duplicate_department_name_is_rejected_before_database_insert(): void
+    {
+        $existing = Department::create([
+            'department_code' => 'DEPT-007',
+            'name' => 'Obstetrics & Gynecology',
+            'description' => 'Existing department.',
+            'status_option_id' => $this->activeStatus->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->from(route('role.departments.create', ['roleSlug' => 'hospital-admin']))
+            ->post(route('role.departments.store', ['roleSlug' => 'hospital-admin']), [
+                'name' => 'Obstetrics & Gynecology',
+                'description' => 'Pregnancy, childbirth, and women\'s healthcare.',
+                'phone' => '02-234-5678',
+                'location' => '1st Floor',
+                'status_option_id' => $this->activeStatus->id,
+            ])
+            ->assertRedirect(route('role.departments.create', ['roleSlug' => 'hospital-admin']))
+            ->assertSessionHasErrors('name');
+
+        $this->assertSame(1, Department::query()->where('name', 'Obstetrics & Gynecology')->count());
+        $this->assertDatabaseHas('departments', [
+            'id' => $existing->id,
+            'department_code' => 'DEPT-007',
+        ]);
     }
 
     public function test_editing_department_keeps_its_code_even_if_a_different_code_is_submitted(): void
@@ -170,13 +207,15 @@ class DepartmentCodeGenerationTest extends TestCase
         $this->assertSame(1, Department::query()->where('name', 'Cardiology')->count());
     }
 
-    private function createDepartment(string $name, string $submittedCode): Department
+    private function createDepartment(string $name, string $submittedCode, array $details = []): Department
     {
         $this->actingAs($this->admin)
             ->post(route('role.departments.store', ['roleSlug' => 'hospital-admin']), [
                 'department_code' => $submittedCode,
                 'name' => $name,
                 'description' => 'Department description.',
+                'status_option_id' => $this->activeStatus->id,
+                ...$details,
             ])
             ->assertRedirect();
 

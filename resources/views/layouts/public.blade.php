@@ -133,7 +133,7 @@
         </div>
     @endif
 
-    @if (session('status'))
+    @if (session('status') && ! in_array(session('status'), ['profile-image-updated', 'profile-image-removed'], true))
         <div class="mx-auto mt-24 max-w-7xl px-5">
             <div class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">{{ session('status') }}</div>
         </div>

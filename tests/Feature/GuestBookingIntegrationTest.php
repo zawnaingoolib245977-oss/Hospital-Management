@@ -635,7 +635,7 @@ class GuestBookingIntegrationTest extends TestCase
             ->assertSee('name="slot" value="09:00:00|09:30:00" class="peer sr-only" required disabled', false);
     }
 
-    public function test_guest_modal_loads_initial_available_date_and_reloads_when_switching_dates(): void
+    public function test_guest_modal_keeps_selected_date_and_does_not_auto_select_another_date(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::create(2026, 12, 14, 1, 0, 0, 'UTC'));
         LaravelCarbon::setTestNow(LaravelCarbon::create(2026, 12, 14, 1, 0, 0, 'UTC'));
@@ -661,9 +661,9 @@ class GuestBookingIntegrationTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('const preferredDate =', false)
-            ->assertSee('bkDate.value = preferredDate;', false)
-            ->assertSee('await renderSlots();', false);
+            ->assertDontSee('const preferredDate =', false)
+            ->assertDontSee('bkDate.value = preferredDate;', false)
+            ->assertSee('No appointments are available for this doctor on the selected date. Please choose another date.', false);
 
         $todaySlots = $this->getJson(route('guest.appointments.options', $options + [
             'appointment_date' => self::DATE,

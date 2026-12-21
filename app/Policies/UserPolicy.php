@@ -47,7 +47,7 @@ class UserPolicy
     public function delete(User $actor, User $user): bool
     {
         if ($actor->is($user)) {
-            return ! $actor->isHospitalStaffAccount();
+            return ! $actor->isHospitalStaffAccount() && ! $actor->isPatientAccount();
         }
 
         return ($actor->can('users.manage-status') || $actor->can('manage users'))

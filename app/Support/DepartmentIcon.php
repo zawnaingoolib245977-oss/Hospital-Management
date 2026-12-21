@@ -66,6 +66,11 @@ class DepartmentIcon
                 'background' => 'bg-orange-50',
                 'foreground' => 'text-orange-700',
             ],
+            'urology' => [
+                'terms' => ['urolog', 'urinary', 'ureter', 'bladder'],
+                'background' => 'bg-blue-50',
+                'foreground' => 'text-blue-700',
+            ],
             'nephrology' => [
                 'terms' => ['nephro', 'kidney', 'renal'],
                 'background' => 'bg-blue-50',

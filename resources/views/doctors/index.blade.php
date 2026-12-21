@@ -9,97 +9,97 @@
     $doctors = method_exists($doctorProfiles, 'getCollection') ? $doctorProfiles->getCollection() : $doctorProfiles;
 @endphp
 
-<div class="space-y-6">
-    <div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
+<div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
 
-        {{-- Organic Curves Background Decoration --}}
-        <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-            {{-- Upper-right curves --}}
-            <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80"
-                 viewBox="0 0 520 420"
-                 fill="none"
-                 preserveAspectRatio="xMidYMid slice">
-                <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#DCEBFA"/>
-                <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#DDF0EB" opacity="0.85"/>
-                <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#EAF3FA"/>
-            </svg>
+    {{-- Organic Curves Background Decoration --}}
+    <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+        {{-- Upper-right curves --}}
+        <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80"
+             viewBox="0 0 520 420"
+             fill="none"
+             preserveAspectRatio="xMidYMid slice">
+            <path d="M520 0H250C290 65 250 115 315 165C380 215 455 190 465 270C475 330 445 370 480 420H520V0Z" fill="#DCEBFA"/>
+            <path d="M520 0H350C385 70 340 125 390 165C440 205 490 210 495 275C500 335 480 380 505 420H520V0Z" fill="#DDF0EB" opacity="0.85"/>
+            <path d="M520 0H440C465 75 420 120 455 175C490 230 510 260 510 320V420H520V0Z" fill="#EAF3FA"/>
+        </svg>
 
-            {{-- Lower-left curves --}}
-            <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75"
-                 viewBox="0 0 470 350"
-                 fill="none"
-                 preserveAspectRatio="xMidYMid slice">
-                <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E0EDF9"/>
-                <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#DDF0EB" opacity="0.85"/>
-            </svg>
-        </div>
+        {{-- Lower-left curves --}}
+        <svg class="absolute -bottom-28 -left-24 h-[350px] w-[470px] opacity-75"
+             viewBox="0 0 470 350"
+             fill="none"
+             preserveAspectRatio="xMidYMid slice">
+            <path d="M0 350V190C65 130 130 145 185 195C240 245 290 260 345 225C400 190 435 220 470 255V350H0Z" fill="#E0EDF9"/>
+            <path d="M0 350V265C75 205 140 220 195 265C250 310 310 315 365 280C410 250 445 270 470 295V350H0Z" fill="#DDF0EB" opacity="0.85"/>
+        </svg>
+    </div>
 
-        <div class="relative z-10 space-y-4">
-            @can('doctors.manage')
-                <div class="flex flex-wrap items-center gap-3">
-                    <a href="{{ route('role.doctors.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary ml-auto inline-flex items-center gap-2 whitespace-nowrap">
-                        <x-icon name="plus" class="h-4 w-4" /> Add Doctor
-                    </a>
-                </div>
-            @endcan
+    <div class="relative z-10 space-y-4">
+        @can('doctors.manage')
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="{{ route('role.doctors.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary ml-auto inline-flex items-center gap-2 whitespace-nowrap">
+                    <x-icon name="plus" class="h-4 w-4" /> Add Doctor
+                </a>
+            </div>
+        @endcan
 
         {{-- Statistics --}}
-    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div class="surface-card p-4">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-medium text-slate-500">Total Doctors</p>
-                    <p class="mt-1.5 text-2xl font-bold text-slate-900">{{ $totalDoctors ?? 0 }}</p>
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div class="surface-card relative overflow-hidden p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-slate-500">Total Doctors</p>
+                        <p class="mt-1.5 text-2xl font-bold tracking-tight text-[#07345F]">{{ $totalDoctors ?? 0 }}</p>
+                    </div>
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#07345F]/10 text-[#07345F]">
+                        <x-icon name="stethoscope" class="h-[18px] w-[18px]" />
+                    </div>
                 </div>
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                    <x-icon name="stethoscope" class="h-5 w-5" />
-                </span>
+                <span class="absolute inset-x-0 bottom-0 h-0.5 bg-[#07345F]"></span>
             </div>
-        </div>
 
-        <div class="surface-card p-4">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-medium text-slate-500">Active Doctors</p>
-                    <p class="mt-1.5 text-2xl font-bold text-emerald-600">{{ $activeDoctors ?? 0 }}</p>
+            <div class="surface-card relative overflow-hidden p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-slate-500">Active Doctors</p>
+                        <p class="mt-1.5 text-2xl font-bold tracking-tight text-emerald-700">{{ $activeDoctors ?? 0 }}</p>
+                    </div>
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                        <x-icon name="check-circle" class="h-[18px] w-[18px]" />
+                    </div>
                 </div>
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                    <x-icon name="check-circle" class="h-5 w-5" />
-                </span>
+                <span class="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-500"></span>
             </div>
-        </div>
 
-        <div class="surface-card p-4">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-medium text-slate-500">Inactive Doctors</p>
-                    <p class="mt-1.5 text-2xl font-bold text-rose-500">{{ $inactiveDoctors ?? 0 }}</p>
+            <div class="surface-card relative overflow-hidden p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-slate-500">Inactive Doctors</p>
+                        <p class="mt-1.5 text-2xl font-bold tracking-tight text-rose-600">{{ $inactiveDoctors ?? 0 }}</p>
+                    </div>
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-500">
+                        <x-icon name="user-round-x" class="h-[18px] w-[18px]" />
+                    </div>
                 </div>
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-500">
-                    <x-icon name="user-round-x" class="h-5 w-5" />
-                </span>
+                <span class="absolute inset-x-0 bottom-0 h-0.5 bg-rose-400"></span>
             </div>
-        </div>
 
-        <div class="surface-card p-4">
-            <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-medium text-slate-500">Departments</p>
-                    <p class="mt-1.5 text-2xl font-bold text-amber-600">{{ $departmentCount ?? 0 }}</p>
+            <div class="surface-card relative overflow-hidden p-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-xs font-medium text-slate-500">Departments</p>
+                        <p class="mt-1.5 text-2xl font-bold tracking-tight text-amber-700">{{ $departmentCount ?? 0 }}</p>
+                    </div>
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                        <x-icon name="building-2" class="h-[18px] w-[18px]" />
+                    </div>
                 </div>
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                    <x-icon name="building-2" class="h-5 w-5" />
-                </span>
+                <span class="absolute inset-x-0 bottom-0 h-0.5 bg-amber-400"></span>
             </div>
         </div>
-    </div>
-        </div>
-    </div>
 
     <form method="GET" action="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-        <div class="relative min-w-0 flex-1">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input type="search" name="search" value="{{ request('search') }}" class="input-control pl-9" placeholder="Search doctors by name or license...">
+        <div class="min-w-0 flex-1">
+            <input type="search" name="search" value="{{ request('search') }}" class="input-control" placeholder="Search doctors by name or license...">
         </div>
         <div class="w-full sm:w-52">
             <select name="department" class="input-control w-full">
@@ -117,17 +117,32 @@
             </select>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" /> Search</button>
+            <button type="submit" class="btn-primary whitespace-nowrap">Search</button>
             <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
     </form>
 
     <div class="surface-card overflow-hidden">
+        <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-base font-semibold text-[#07345F]">Doctor List</h2>
+                <p class="mt-0.5 text-sm text-slate-500">
+                    Showing {{ $doctorProfiles->firstItem() ?? 0 }} to {{ $doctorProfiles->lastItem() ?? 0 }} of {{ $doctorProfiles->total() }} doctors
+                </p>
+            </div>
+        </div>
+
         @if ($doctors->isNotEmpty())
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[900px] text-left">
-                    <thead><tr class="table-heading border-b border-slate-100">
-                        <th class="px-5 py-4">#</th><th class="px-5 py-4">Doctor</th><th class="px-5 py-4">Department</th><th class="px-5 py-4">Specialization</th><th class="px-5 py-4">Contact</th><th class="px-5 py-4">Status</th><th class="px-5 py-4 text-right">Actions</th>
+                    <thead><tr class="border-b border-slate-100 bg-slate-50/80">
+                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">#</th>
+                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">Doctor</th>
+                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">Department</th>
+                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">Specialization</th>
+                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">Contact</th>
+                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">Status</th>
+                        <th class="px-5 py-4 text-right text-sm font-semibold text-slate-600">Actions</th>
                     </tr></thead>
                     <tbody class="divide-y divide-slate-100">
                     @foreach ($doctors as $index => $doctor)

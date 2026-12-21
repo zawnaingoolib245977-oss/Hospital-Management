@@ -202,6 +202,8 @@
     let availableDates = [];
     let lookupSeq = 0;
 
+    const noSlotsMessage = 'No appointments are available for this doctor on the selected date. Please choose another date.';
+
     const pad = (n) => String(n).padStart(2, '0');
     const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
     const fmtTime = (t) => {
@@ -356,7 +358,6 @@
     }
 
     async function loadDates() {
-        const requestedDate = bkDate.value;
         availableDates = [];
         bkSlots.innerHTML = '';
         bkTime = '';
@@ -370,25 +371,20 @@
             return;
         }
 
-        showHint('Loading available dates...');
+        showHint('Loading availability...');
         const payload = await fetchOptions({ department_id: bkDept.value, doctor_profile_id: bkDoc.value });
         if (!payload) return;
 
         availableDates = Array.isArray(payload.dates) ? payload.dates : [];
-        if (availableDates.length) {
-            bkDate.min = availableDates[0];
-            bkDate.max = availableDates[availableDates.length - 1];
-            const preferredDate = availableDates.includes(bkDate.value)
-                ? bkDate.value
-                : availableDates.includes(requestedDate)
-                    ? requestedDate
-                    : availableDates[0];
-            bkDate.value = preferredDate;
+
+        if (bkDate.value) {
             await renderSlots();
-        } else {
-            bkDate.value = '';
-            showHint('No dates are available for this doctor in the next 30 days.');
+            return;
         }
+
+        showHint(availableDates.length
+            ? 'Choose an available date to see time slots.'
+            : 'No dates are available for this doctor in the next 30 days.');
     }
 
     async function renderSlots() {
@@ -405,7 +401,7 @@
         }
 
         if (!availableDates.includes(bkDate.value)) {
-            showHint('No appointments are available on this date. Please choose another day.');
+            showHint(noSlotsMessage);
             return;
         }
 
@@ -418,11 +414,11 @@
         if (!payload) return;
 
         const slots = Array.isArray(payload.slots) ? payload.slots : [];
-        bkSlotHint.classList.add('hidden');
-
-        if (!slots.length) {
-            showHint('No times left on this date. Please choose another day.');
-            return;
+        if (slots.length && slots.some((slot) => slot.available)) {
+            bkSlotHint.classList.add('hidden');
+        } else {
+            showHint(noSlotsMessage);
+            if (!slots.length) return;
         }
 
         const groups = [

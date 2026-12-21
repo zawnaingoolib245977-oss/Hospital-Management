@@ -58,7 +58,6 @@
 
     $appointmentTrend = $appointmentTrend ?? collect();
     $upcomingAppointments = $upcomingAppointments ?? collect();
-    $doctorDashboardSection = $doctorDashboard ?? null;
     $receptionistDashboardSection = $receptionistDashboard ?? null;
     $todayWaitingQueue = $todayWaitingQueue ?? collect();
     $recentConsultations = $recentConsultations ?? collect();
@@ -101,13 +100,27 @@
 
     <div class="relative z-10 space-y-7">
 
+@if (isset($doctorDashboard) && !empty($doctorDashboard['doctor']))
+    @php
+        $dashboardDoctor = $doctorDashboard['doctor'];
+        $dashboardDepartment = $dashboardDoctor->staff?->department?->name;
+    @endphp
+    <section class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCEBFA] bg-white/90 px-5 py-4 shadow-sm" aria-label="Doctor profile summary">
+        <div>
+            <h1 class="text-lg font-bold tracking-tight text-[#07345F]">Dr. {{ $dashboardDoctor->staff?->name ?: $dashboardDoctor->staff?->full_name ?: auth()->user()->name }}</h1>
+            <p class="mt-1 text-sm text-slate-600"><span class="font-semibold text-[#117D73]">Department</span><span class="mx-1.5 text-slate-300">·</span>{{ $dashboardDepartment ?: 'Not assigned' }}</p>
+        </div>
+
+    </section>
+@endif
+
 
 {{-- Statistics --}}
 <section aria-labelledby="overview-heading">
     <div class="mb-4 flex items-center justify-between">
         <div>
             <h2 id="overview-heading" class="text-base font-bold tracking-tight text-slate-800">
-                {{ $isSuperAdmin ? 'System Overview' : ($doctorDashboardSection ? 'Doctor Overview' : ($receptionistDashboardSection ? 'Receptionist Overview' : ($isPharmacist ? 'Medicine Overview' : 'Hospital Overview'))) }}
+                {{ $isSuperAdmin ? 'System Overview' : (isset($doctorDashboard) ? 'Doctor Overview' : ($receptionistDashboardSection ? 'Receptionist Overview' : ($isPharmacist ? 'Medicine Overview' : 'Hospital Overview'))) }}
             </h2>
         </div>
     </div>
@@ -158,9 +171,9 @@
     </div>
 </section>
 
-    @if ($doctorDashboardSection)
+    @if (isset($doctorDashboard))
         @php
-            $doctorConsultationFee = $doctorDashboardSection['doctor']?->consultation_fee;
+            $doctorConsultationFee = ($doctorDashboard['doctor'] ?? null)?->consultation_fee;
         @endphp
         <section aria-labelledby="doctor-consultation-fee-heading" class="mb-7">
             <article class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-white px-5 py-4 shadow-sm">
@@ -501,7 +514,7 @@
     @endif
 
     {{-- Hospital Dashboard --}}
-    @if (!$isSuperAdmin && !$doctorDashboardSection && !$receptionistDashboardSection)
+    @if (!$isSuperAdmin && !isset($doctorDashboard) && !$receptionistDashboardSection)
 
         {{-- Appointment Overview --}}
         @if ($appointmentTrend->isNotEmpty())

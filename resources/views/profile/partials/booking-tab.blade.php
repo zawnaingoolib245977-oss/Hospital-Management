@@ -104,6 +104,8 @@
     let selectedSlotInput = null;
     let lookupSequence = 0;
 
+    const noSlotsMessage = 'No appointments are available for this doctor on the selected date. Please choose another date.';
+
     const formatTime = (value) => {
         const [hour, minute] = value.split(':').map(Number);
         return (((hour + 11) % 12) + 1) + ':' + String(minute).padStart(2, '0') + ' ' + (hour < 12 ? 'AM' : 'PM');
@@ -165,9 +167,10 @@
         doctor.disabled = true;
         availableDates = [];
         slots.innerHTML = '';
-        date.value = '';
         selectedStart = '';
         selectedEnd = '';
+        start.value = '';
+        end.value = '';
         if (!dept.value) return;
 
         showHint('Loading doctors...');
@@ -189,21 +192,26 @@
 
     async function loadDates() {
         availableDates = [];
-        date.value = '';
         slots.innerHTML = '';
+        selectedStart = '';
+        selectedEnd = '';
+        start.value = '';
+        end.value = '';
         if (!dept.value || !doctor.value) return;
 
-        showHint('Loading available dates...');
+        showHint('Loading availability...');
         const payload = await fetchOptions({ department_id: dept.value, doctor_profile_id: doctor.value });
         if (!payload) return;
         availableDates = Array.isArray(payload.dates) ? payload.dates : [];
-        if (availableDates.length) {
-            date.min = availableDates[0];
-            date.max = availableDates[availableDates.length - 1];
-            showHint('Choose an available date to see time slots.');
-        } else {
-            showHint('No dates are available for this doctor in the next 30 days.');
+
+        if (date.value) {
+            await loadSlots();
+            return;
         }
+
+        showHint(availableDates.length
+            ? 'Choose an available date to see time slots.'
+            : 'No dates are available for this doctor in the next 30 days.');
     }
 
     async function loadSlots() {
@@ -214,7 +222,7 @@
         start.value = '';
         end.value = '';
         if (!availableDates.includes(date.value)) {
-            showHint('No appointments are available on this date. Please choose another day.');
+            showHint(noSlotsMessage);
             return;
         }
 
@@ -226,12 +234,12 @@
         });
         if (!payload) return;
         const times = Array.isArray(payload.slots) ? payload.slots : [];
-        if (!times.length) {
-            showHint('No times left on this date. Please choose another day.');
-            return;
+        if (times.length && times.some((slot) => slot.available)) {
+            hintElement.classList.add('hidden');
+        } else {
+            showHint(noSlotsMessage);
+            if (!times.length) return;
         }
-
-        hintElement.classList.add('hidden');
         times.forEach((slot) => {
             const label = document.createElement('label');
             label.className = slot.available

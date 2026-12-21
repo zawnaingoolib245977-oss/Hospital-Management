@@ -65,7 +65,7 @@
                         <label for="patient-profile-email" class="field-label">Email Address</label>
                         <input id="patient-profile-email" name="email" type="email" value="{{ old('email', $patient->email ?: $user->email) }}" maxlength="150" required class="input-control">
                         <x-input-error :messages="$errors->get('email')" class="mt-1" />
-                        <p class="mt-1 text-xs text-slate-500">Changing your email requires verification again.</p>
+                        <p class="mt-1 text-xs text-slate-500">Your current email stays active until you verify the new address with the code we send you.</p>
                     </div>
                     <div>
                         <label for="patient-profile-dob" class="field-label">Date of Birth</label>
@@ -128,6 +128,50 @@
             <button type="submit" class="btn-primary">Save Profile</button>
         </div>
     </form>
+
+    @if ($pendingEmailChange ?? null)
+        <section class="surface-card rounded-2xl border border-[#117D73]/30 p-5 sm:p-6" aria-labelledby="patient-email-change-title">
+            <div class="flex items-start gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#117D73]"><x-icon name="mail" class="h-5 w-5" /></span>
+                <div>
+                    <h2 id="patient-email-change-title" class="text-base font-semibold text-slate-900">Verify your new email</h2>
+                    <p class="mt-1 text-sm leading-6 text-slate-600">
+                        We sent a 6-digit verification code to <strong class="break-all">{{ $pendingEmailChange['email'] }}</strong>.
+                        Your current email remains active until verification succeeds.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-5 grid gap-5 sm:grid-cols-2">
+                <form method="POST" action="{{ route('profile.email-change.verify') }}" class="space-y-3">
+                    @csrf
+                    <div>
+                        <label for="patient-email-otp" class="field-label">Verification code</label>
+                        <input
+                            id="patient-email-otp"
+                            name="otp"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            pattern="[0-9]{6}"
+                            maxlength="6"
+                            required
+                            class="input-control tracking-[0.3em]"
+                            placeholder="000000"
+                        >
+                        <x-input-error :messages="$errors->get('otp')" class="mt-1" />
+                    </div>
+                    <button type="submit" class="btn-primary">Verify Email</button>
+                </form>
+
+                <form method="POST" action="{{ route('profile.email-change.resend') }}" class="space-y-3">
+                    @csrf
+                    <p class="text-xs text-slate-500">Didn't receive the code? You can request a new one after the short cooldown.</p>
+                    <button type="submit" class="btn-secondary">Resend code</button>
+                </form>
+            </div>
+        </section>
+    @endif
 
     <section class="surface-card rounded-2xl p-5 sm:p-6" x-data="{ addressFormOpen: {{ old('_address_form') ? 'true' : 'false' }} }">
         <div class="flex items-start justify-between gap-3">

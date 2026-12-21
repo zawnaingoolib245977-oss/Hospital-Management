@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentStatusHistory;
 use App\Models\Department;
 use App\Models\DoctorProfile;
+use App\Models\GuestAppointmentPendingBooking;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
 use Illuminate\Database\Eloquent\Builder;
@@ -138,6 +139,10 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
 
     public function paginatedAppointments(array $filters = []): mixed
     {
+        if (($filters['status'] ?? '') === 'rejected') {
+            return $this->paginatedRejectedRecords($filters);
+        }
+
         $query = Appointment::query()->with([
             'patient:id,patient_code,full_name,phone,email',
             'doctorProfile:id,staff_id,license_number',
@@ -170,14 +175,119 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             ->selectRaw("COALESCE(SUM(CASE WHEN appointment_status.key = 'completed' THEN 1 ELSE 0 END), 0) as completed")
             ->selectRaw("COALESCE(SUM(CASE WHEN appointment_status.key IN ('rejected', 'cancelled', 'no_show', 'expired') THEN 1 ELSE 0 END), 0) as closed")
             ->first();
+        $rejectedGuestCount = ($filters['status'] ?? '') === 'rejected'
+            ? $this->rejectedGuestRequests($filters)->count()
+            : 0;
 
         return [
-            'total_matching' => (int) $counts->total_matching,
+            'total_matching' => (int) $counts->total_matching + $rejectedGuestCount,
             'pending' => (int) $counts->pending,
             'confirmed' => (int) $counts->confirmed,
             'completed' => (int) $counts->completed,
-            'closed' => (int) $counts->closed,
+            'closed' => (int) $counts->closed + $rejectedGuestCount,
         ];
+    }
+
+    private function paginatedRejectedRecords(array $filters): mixed
+    {
+        $appointmentQuery = Appointment::query()
+            ->selectRaw("'appointment' as record_type")
+            ->addSelect('appointments.id as record_id', 'appointments.appointment_date', 'appointments.start_time');
+        $this->applyAppointmentFilters($appointmentQuery, $filters);
+
+        $union = $appointmentQuery->toBase()->unionAll($this->rejectedGuestRequests($filters)->toBase());
+        $paginator = DB::query()
+            ->fromSub($union, 'rejected_records')
+            ->select(['record_type', 'record_id', 'appointment_date', 'start_time'])
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('start_time')
+            ->orderBy('record_type')
+            ->orderByDesc('record_id')
+            ->paginate(10)
+            ->withQueryString();
+
+        $pageRows = $paginator->getCollection();
+        $appointmentIds = $pageRows->where('record_type', 'appointment')->pluck('record_id');
+        $guestRequestIds = $pageRows->where('record_type', 'guest')->pluck('record_id');
+
+        $appointments = Appointment::query()->with([
+            'patient:id,patient_code,full_name,phone,email',
+            'doctorProfile:id,staff_id,license_number',
+            'doctorProfile.staff:id,user_id,full_name,employee_code,department_id',
+            'doctorProfile.staff.user:id,first_name,middle_name,last_name,email',
+            'doctorProfile.staff.department:id,name',
+            'statusOption:id,key,value,label,is_active',
+            'creator:id,first_name,middle_name,last_name,email',
+        ])->whereIn('id', $appointmentIds)->get()->keyBy('id');
+
+        $guestRequests = GuestAppointmentPendingBooking::query()
+            ->with(['doctorProfile:id,staff_id,license_number', 'doctorProfile.staff:id,user_id,full_name,employee_code,department_id', 'doctorProfile.staff.user:id,first_name,middle_name,last_name,email', 'doctorProfile.staff.department:id,name'])
+            ->whereIn('id', $guestRequestIds)
+            ->get()
+            ->keyBy('id');
+
+        $paginator->setCollection($pageRows->map(function ($row) use ($appointments, $guestRequests) {
+            if ($row->record_type === 'appointment') {
+                $appointment = $appointments->get($row->record_id);
+                if ($appointment !== null) {
+                    $appointment->listing_type = 'patient';
+                }
+
+                return $appointment;
+            }
+
+            $guestRequest = $guestRequests->get($row->record_id);
+            if ($guestRequest !== null) {
+                $guestRequest->listing_type = 'guest';
+            }
+
+            return $guestRequest;
+        })->filter()->values());
+
+        return $paginator;
+    }
+
+    private function rejectedGuestRequests(array $filters): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = GuestAppointmentPendingBooking::query()
+            ->selectRaw("'guest' as record_type")
+            ->addSelect(
+                'guest_appointment_pending_bookings.id as record_id',
+                'guest_appointment_pending_bookings.appointment_date',
+                'guest_appointment_pending_bookings.start_time',
+            )
+            ->where('review_status', GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED);
+
+        if (array_key_exists('doctor_profile_id', $filters) && $filters['doctor_profile_id'] !== null) {
+            $query->where('doctor_profile_id', (int) $filters['doctor_profile_id']);
+        }
+
+        if (($filters['search'] ?? '') !== '') {
+            $search = trim((string) $filters['search']);
+            $query->where(function ($guestQuery) use ($search): void {
+                $guestQuery->where('submitted_full_name', 'like', '%'.$search.'%')
+                    ->orWhere('reason', 'like', '%'.$search.'%')
+                    ->orWhereHas('doctorProfile.staff', fn ($staff) => $staff
+                        ->where('full_name', 'like', '%'.$search.'%')
+                        ->orWhereHas('user', fn ($user) => $user
+                            ->where('first_name', 'like', '%'.$search.'%')
+                            ->orWhere('middle_name', 'like', '%'.$search.'%')
+                            ->orWhere('last_name', 'like', '%'.$search.'%')));
+            });
+        }
+
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        if ($dateFrom !== '' && $dateTo === '') {
+            $query->whereDate('appointment_date', $dateFrom);
+        } elseif ($dateTo !== '' && $dateFrom === '') {
+            $query->whereDate('appointment_date', $dateTo);
+        } elseif ($dateFrom !== '' && $dateTo !== '') {
+            $query->whereDate('appointment_date', '>=', $dateFrom)
+                ->whereDate('appointment_date', '<=', $dateTo);
+        }
+
+        return $query;
     }
 
     private function applyAppointmentFilters(Builder $query, array $filters): void
