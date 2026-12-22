@@ -24,11 +24,13 @@
             'role-administrator',
             'permission-administrator',
         ], true);
-    $activeTab = $profileOnlyRole
+    $activeTab = session('status') === 'password-updated'
+        ? 'profile'
+        : ($profileOnlyRole
         ? 'profile'
         : (in_array(request()->query('tab'), ['overview', 'booking', 'profile', 'medical-records'], true)
         ? request()->query('tab')
-        : 'profile');
+        : 'profile'));
 @endphp
 @if ($roleDashboard ?? false)
 <section class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6" x-data="{ activeTab: '{{ $activeTab }}' }">
@@ -350,7 +352,7 @@
                 </a>
             </div>
         </section> --}}
-        <section class="surface-card p-5 sm:p-6">
+        <section id="password-update-section" class="surface-card p-5 sm:p-6">
             @include('profile.partials.update-password-form')
         </section>
         @if (! $isPatientProfile)

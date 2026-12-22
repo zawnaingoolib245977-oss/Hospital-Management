@@ -226,7 +226,7 @@ class DoctorWaitingQueueTest extends TestCase
             });
     }
 
-    public function test_no_show_appointments_are_excluded_from_active_waiting_queues(): void
+    public function test_cancelled_expired_and_no_show_appointments_are_excluded_from_active_waiting_queues(): void
     {
         $activeVisit = $this->makeVisit($this->doctor, $this->waitingStatus, 1, $this->today);
         $noShowVisit = $this->makeVisit(
@@ -243,6 +243,15 @@ class DoctorWaitingQueueTest extends TestCase
             $this->today,
             $this->appointmentStatuses['expired'],
         );
+        $cancelledVisit = $this->makeVisit(
+            $this->doctor,
+            $this->waitingStatus,
+            4,
+            $this->today,
+            $this->appointmentStatuses['cancelled'],
+        );
+        $uncheckedInVisit = $this->makeVisit($this->doctor, $this->waitingStatus, 5, $this->today);
+        $uncheckedInVisit->update(['checked_in_at' => null]);
 
         $this->actingAs($this->doctorUser)
             ->get(route('role.appointments.index', ['roleSlug' => self::DOCTOR_SLUG]))
@@ -254,27 +263,60 @@ class DoctorWaitingQueueTest extends TestCase
             ->assertSeeText($activeVisit->patient->full_name)
             ->assertDontSeeText($noShowVisit->patient->full_name)
             ->assertDontSeeText($expiredVisit->patient->full_name)
+            ->assertDontSeeText($cancelledVisit->patient->full_name)
+            ->assertDontSeeText($uncheckedInVisit->patient->full_name)
             ->assertViewHas('patientqueues', fn ($queue): bool => $queue->getCollection()->modelKeys() === [$activeVisit->id])
             ->assertViewHas('queueSummary', fn (array $summary): bool => $summary['total'] === 1 && $summary['waiting'] === 1);
     }
 
-    public function test_queue_is_ordered_by_queue_number(): void
+    public function test_queue_orders_appointments_by_time_then_walk_ins_by_check_in_time_across_views(): void
     {
-        $third = $this->makeVisit($this->doctor, $this->waitingStatus, 3, $this->today);
-        $first = $this->makeVisit($this->doctor, $this->waitingStatus, 1, $this->today);
-        $second = $this->makeVisit($this->doctor, $this->waitingStatus, 2, $this->today);
+        $lateArrivalEarlyAppointment = $this->makeVisit($this->doctor, $this->waitingStatus, 1, $this->today);
+        $earlyArrivalLateAppointment = $this->makeVisit($this->doctor, $this->waitingStatus, 2, $this->today);
+        $middleAppointment = $this->makeVisit($this->doctor, $this->waitingStatus, 3, $this->today);
+        $lateArrivalEarlyAppointment->appointment->update(['start_time' => '09:00:00']);
+        $earlyArrivalLateAppointment->appointment->update(['start_time' => '11:00:00']);
+        $middleAppointment->appointment->update(['start_time' => '10:00:00']);
+        $lateArrivalEarlyAppointment->update(['checked_in_at' => $this->today.' 11:30:00']);
+        $earlyArrivalLateAppointment->update(['checked_in_at' => $this->today.' 08:00:00']);
+        $middleAppointment->update(['checked_in_at' => $this->today.' 07:00:00']);
+
+        $lateWalkIn = $this->makeWalkInVisit(5, $this->today, $this->today.' 12:00:00');
+        $earlyWalkIn = $this->makeWalkInVisit(4, $this->today, $this->today.' 07:30:00');
+
+        $expectedIds = [
+            $lateArrivalEarlyAppointment->id,
+            $middleAppointment->id,
+            $earlyArrivalLateAppointment->id,
+            $earlyWalkIn->id,
+            $lateWalkIn->id,
+        ];
 
         $this->actingAs($this->doctorUser)
             ->get(route('role.appointments.index', ['roleSlug' => self::DOCTOR_SLUG]))
             ->assertOk()
-            ->assertViewHas('doctorWaitingQueue', function (Collection $queue) use (
-                $first,
-                $second,
-                $third
-            ): bool {
-                return $queue->pluck('queue_number')->all() === [1, 2, 3]
-                    && $queue->pluck('id')->all() === [$first->id, $second->id, $third->id];
-            });
+            ->assertViewHas('doctorWaitingQueue', fn (Collection $queue): bool => $queue->modelKeys() === $expectedIds);
+
+        $this->actingAs($this->doctorUser)
+            ->get(route('role.patient-visits.index', ['roleSlug' => self::DOCTOR_SLUG, 'status' => 'waiting']))
+            ->assertOk()
+            ->assertViewHas('patientqueues', fn ($queue): bool => $queue->getCollection()->modelKeys() === $expectedIds);
+
+        $receptionistRole = Role::firstOrCreate(['name' => 'Receptionist', 'guard_name' => 'web']);
+        $receptionistRole->givePermissionTo([
+            Permission::firstOrCreate(['name' => 'visits.view', 'guard_name' => 'web']),
+            Permission::firstOrCreate(['name' => 'dashboard.view', 'guard_name' => 'web']),
+            Permission::firstOrCreate(['name' => 'appointments.view', 'guard_name' => 'web']),
+        ]);
+        $receptionist = User::factory()->create();
+        $receptionist->assignRole($receptionistRole);
+
+        $this->actingAs($receptionist)
+            ->get(route('role.dashboard', ['roleSlug' => 'receptionist']))
+            ->assertOk()
+            ->assertViewHas('receptionistDashboard', fn (array $dashboard): bool =>
+                $dashboard['todayWaitingVisits']->modelKeys() === $expectedIds
+            );
     }
 
     public function test_other_roles_keep_the_existing_appointment_screen_without_a_queue(): void
@@ -344,6 +386,26 @@ class DoctorWaitingQueueTest extends TestCase
             'queue_number' => $queueNumber,
             'status_option_id' => $visitStatus->id,
             'checked_in_at' => now(),
+            'created_by' => $this->doctorUser->id,
+        ]);
+    }
+
+    private function makeWalkInVisit(int $queueNumber, string $visitDate, string $checkedInAt): PatientVisit
+    {
+        $patient = Patient::create([
+            'patient_code' => 'PT-WALKIN-'.str()->random(8),
+            'full_name' => 'Walk-in Patient '.str()->random(6),
+        ]);
+
+        return PatientVisit::create([
+            'visit_code' => 'VIS-WALKIN-'.str()->random(8),
+            'patient_id' => $patient->id,
+            'appointment_id' => null,
+            'doctor_profile_id' => $this->doctor->id,
+            'visit_date' => $visitDate,
+            'queue_number' => $queueNumber,
+            'status_option_id' => $this->waitingStatus->id,
+            'checked_in_at' => $checkedInAt,
             'created_by' => $this->doctorUser->id,
         ]);
     }

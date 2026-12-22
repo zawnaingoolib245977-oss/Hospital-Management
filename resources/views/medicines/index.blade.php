@@ -15,13 +15,7 @@
             <x-icon name="arrow-left" class="h-4 w-4" /> Back to Prescription
         </a>
     @endif
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <!-- <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#117D73]">ZENVORA Administration</p>
-            <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#07345F]">Medicine Catalog</h1>
-            <p class="mt-1 text-sm text-slate-500">Manage medicines, categories, pricing reference levels, and availability.</p>
-        </div> -->
-
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-end">
         @can('medicines.manage')
             <a href="{{ route('role.medicines.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2">
                 <x-icon name="plus" class="h-4 w-4" /> Add Medicine

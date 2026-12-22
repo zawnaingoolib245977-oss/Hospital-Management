@@ -16,6 +16,7 @@ use App\Models\Staff;
 use App\Models\User;
 use App\Services\AppointmentStatusResolver;
 use App\Services\VisitStatusResolver;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -233,6 +234,33 @@ class ConsultationWorkflowFeatureTest extends TestCase
         $this->assertSame($this->doctor->id, (int) $consultation->doctor_profile_id);
         $this->assertSame($this->doctorUser->id, (int) $consultation->updated_by);
         $this->assertSame($this->completedVisitStatus->id, (int) $visit->status_option_id);
+    }
+
+    public function test_doctor_can_start_an_early_checked_in_appointment_visit_before_its_scheduled_time(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-14 08:15:00', 'Asia/Yangon'));
+
+        try {
+            $appointment = $this->makeAppointment($this->doctor);
+            $appointment->update(['start_time' => '09:00:00']);
+            $visit = $this->makeVisit($appointment, $this->doctor, $this->waitingStatus, 1);
+            $visit->update(['checked_in_at' => '2026-12-14 08:00:00']);
+
+            $this->actingAs($this->doctorUser)
+                ->post(route('role.consultations.start', [
+                    'roleSlug' => self::ROLE_SLUG,
+                    'patientVisit' => $visit->id,
+                ]))
+                ->assertRedirect()
+                ->assertSessionHas('success');
+
+            $this->assertDatabaseHas('consultations', [
+                'patient_visit_id' => $visit->id,
+                'doctor_profile_id' => $this->doctor->id,
+            ]);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_no_show_appointment_visit_cannot_start_a_consultation(): void

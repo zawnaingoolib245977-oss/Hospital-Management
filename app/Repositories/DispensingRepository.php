@@ -4,6 +4,7 @@ namespace App\Repositories;
 
 use App\Contracts\DispensingInterface;
 use App\Models\Dispensing;
+use App\Models\Invoice;
 use App\Models\MedicineBatch;
 use App\Models\Prescription;
 use Illuminate\Support\Collection;
@@ -60,10 +61,42 @@ class DispensingRepository extends BaseRepository implements DispensingInterface
     public function lockPrescriptionForDispensing(int $prescriptionId): ?Prescription
     {
         return Prescription::query()
-            ->with(['items.medicine', 'statusOption'])
+            ->with(['items.medicine', 'statusOption', 'consultation.patientVisit'])
             ->whereKey($prescriptionId)
             ->lockForUpdate()
             ->first();
+    }
+
+    public function hasPaidInvoiceForVisit(int $visitId, int $patientId): bool
+    {
+        return $this->paidInvoiceQuery($visitId, $patientId)->exists();
+    }
+
+    public function lockPaidInvoiceForVisit(int $visitId, int $patientId): bool
+    {
+        return $this->paidInvoiceQuery($visitId, $patientId)
+            ->lockForUpdate()
+            ->first() !== null;
+    }
+
+    private function paidInvoiceQuery(int $visitId, int $patientId)
+    {
+        return Invoice::query()
+            ->where('patient_visit_id', $visitId)
+            ->where('patient_id', $patientId)
+            ->whereColumn('paid_amount', 'total_amount')
+            ->where('due_amount', 0)
+            ->whereHas('statusOption', fn ($status) => $status
+                ->where('key', 'paid')
+                ->whereHas('category', fn ($category) => $category->where('key', 'invoice-status')))
+            ->whereHas('payments', fn ($payments) => $payments
+                ->whereColumn('payments.successful_invoice_id', 'payments.invoice_id')
+                ->whereHas('statusOption', fn ($status) => $status
+                    ->where('key', 'paid')
+                    ->whereHas('category', fn ($category) => $category->where('key', 'payment-status')))
+                ->whereHas('paymentMethodOption', fn ($method) => $method
+                    ->where('key', 'cash')
+                    ->whereHas('category', fn ($category) => $category->where('key', 'payment-method'))));
     }
 
     public function availableBatchesForMedicine(int $medicineId): Collection

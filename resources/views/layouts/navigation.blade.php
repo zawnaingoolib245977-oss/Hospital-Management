@@ -422,60 +422,17 @@
 
                 <!-- Prescription Records -->
                 @if (($activeRole ?? null)?->name === 'Pharmacist')
-                    @canany(['prescriptions.view', 'prescriptions.create'])
-                        <div
-                            x-data="{ prescriptionsOpen: {{ request()->routeIs('role.prescriptions.*') ? 'true' : 'false' }} }"
-                            class="space-y-1"
-                        >
-                            <button
-                                type="button"
-                                @click="prescriptionsOpen = !prescriptionsOpen"
-                                @class([
-                                    'sidebar-link w-full',
-                                    'sidebar-link-active' => request()->routeIs('role.prescriptions.*'),
-                                ])
-                                :title="sidebarCollapsed ? 'Prescription' : null"
-                                :aria-expanded="prescriptionsOpen"
-                                aria-controls="pharmacist-prescription-submenu"
-                            >
+                    @can('prescriptions.view')
+                        @if (Route::has('role.prescriptions.index'))
+                            <a href="{{ route('role.prescriptions.index', ['roleSlug' => $roleSlugParam]) }}"
+                               @click="sidebarOpen = false"
+                               @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.prescriptions.*')])
+                               :title="sidebarCollapsed ? 'Prescription' : null">
                                 <x-icon name="file-heart" class="h-[18px] w-[18px] shrink-0" />
-                                <span class="flex-1 text-left" :class="{ 'lg:hidden': sidebarCollapsed }">Prescription</span>
-                                <x-icon name="chevron-down" class="h-4 w-4 shrink-0 transition-transform duration-200" x-bind:class="{ 'rotate-180': prescriptionsOpen }" />
-                            </button>
-
-                            <div
-                                id="pharmacist-prescription-submenu"
-                                x-show="prescriptionsOpen && !sidebarCollapsed"
-                                x-transition:enter="transition ease-out duration-150"
-                                x-transition:enter-start="opacity-0 -translate-y-1"
-                                x-transition:enter-end="opacity-100 translate-y-0"
-                                x-transition:leave="transition ease-in duration-100"
-                                x-transition:leave-start="opacity-100 translate-y-0"
-                                x-transition:leave-end="opacity-0 -translate-y-1"
-                                class="space-y-1"
-                            >
-                                @can('prescriptions.view')
-                                    <a href="{{ route('role.prescriptions.index', ['roleSlug' => $roleSlugParam]) }}"
-                                       @click="sidebarOpen = false"
-                                       @class(['sidebar-link pl-11', 'sidebar-link-active' => request()->routeIs('role.prescriptions.index', 'role.prescriptions.show')])
-                                       :title="sidebarCollapsed ? 'Prescription List' : null">
-                                        <span class="truncate">Prescription List</span>
-                                    </a>
-                                @endcan
-
-                                @can('prescriptions.create')
-                                    @if (Route::has('role.prescriptions.record'))
-                                        <a href="{{ route('role.prescriptions.record', ['roleSlug' => $roleSlugParam]) }}"
-                                           @click="sidebarOpen = false"
-                                           @class(['sidebar-link pl-11', 'sidebar-link-active' => request()->routeIs('role.prescriptions.record*')])
-                                           :title="sidebarCollapsed ? 'Prescription Recording' : null">
-                                            <span class="truncate">Prescription Recording</span>
-                                        </a>
-                                    @endif
-                                @endcan
-                            </div>
-                        </div>
-                    @endcanany
+                                <span :class="{ 'lg:hidden': sidebarCollapsed }">Prescription</span>
+                            </a>
+                        @endif
+                    @endcan
                 @elseif (($activeRole ?? null)?->name !== 'Hospital Admin')
                     @can('prescriptions.view')
                         @if (Route::has('role.prescriptions.index'))

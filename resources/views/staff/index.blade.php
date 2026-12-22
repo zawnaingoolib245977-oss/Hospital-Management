@@ -115,14 +115,12 @@
             </select>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><x-icon name="filter" class="h-4 w-4" />Search</button>
+            <button type="submit" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">Search</button>
             <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary whitespace-nowrap">Clear</a>
         </div>
     </form>
 
-    @if (session('success'))
-        <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('success') }}</div>
-    @endif
+
 
     <div class="surface-card overflow-hidden">
         <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">

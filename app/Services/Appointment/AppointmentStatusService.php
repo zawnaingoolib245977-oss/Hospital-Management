@@ -207,6 +207,19 @@ class AppointmentStatusService
             }
         }
 
+        if ($result->transitioned && $targetStatusKey === 'cancelled' && $result->appointment !== null) {
+            try {
+                $notifier = app(AppointmentCancellationNotifier::class);
+                $notifier->afterCommit(fn () => $notifier->appointmentCancelledByPatient(
+                    $result->appointment,
+                    $actor,
+                    $transitionReason,
+                ));
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
         if ($result->transitioned && $result->appointment !== null
             && in_array($targetStatusKey, ['confirmed', 'rejected', 'cancelled'], true)) {
             try {

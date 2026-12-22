@@ -111,11 +111,68 @@
         return (((hour + 11) % 12) + 1) + ':' + String(minute).padStart(2, '0') + ' ' + (hour < 12 ? 'AM' : 'PM');
     };
 
-    const showResult = (message, ok) => {
+    const escapeHtml = (value) => String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const showResult = (message, ok, appointmentCode = null) => {
+        if (ok) {
+            const safeCode = appointmentCode ? escapeHtml(appointmentCode) : '';
+            result.className = 'rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm sm:col-span-2';
+            result.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="font-semibold text-emerald-900">Appointment Booked Successfully</p>
+                        <p class="mt-1 text-emerald-800">Your appointment has been booked successfully.</p>
+                        ${safeCode ? `
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-medium uppercase tracking-wide text-emerald-700">Appointment Reference</span>
+                            <span class="inline-flex max-w-full items-center gap-2 rounded-lg border border-emerald-200 bg-white/80 px-3 py-1.5">
+                                <span id="profileBookingRefCode" class="break-all font-mono text-sm font-semibold text-emerald-950">${safeCode}</span>
+                                <button type="button" id="profileBookingCopyRefBtn" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-emerald-700 transition hover:bg-emerald-100 hover:text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500" aria-label="Copy appointment reference" title="Copy reference">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                                </button>
+                            </span>
+                            <span id="profileBookingCopyStatus" class="hidden text-xs font-medium text-emerald-700" role="status" aria-live="polite">Copied!</span>
+                        </div>` : ''}
+                    </div>
+                </div>
+            `;
+
+            const copyBtn = document.getElementById('profileBookingCopyRefBtn');
+            const codeEl = document.getElementById('profileBookingRefCode');
+            const statusEl = document.getElementById('profileBookingCopyStatus');
+            copyBtn?.addEventListener('click', async () => {
+                const code = codeEl?.textContent?.trim() || '';
+                if (!code) return;
+                try {
+                    await navigator.clipboard.writeText(code);
+                } catch (e) {
+                    const ta = document.createElement('textarea');
+                    ta.value = code;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                }
+                if (statusEl) {
+                    statusEl.classList.remove('hidden');
+                    setTimeout(() => statusEl.classList.add('hidden'), 1500);
+                }
+            });
+            return;
+        }
+
         result.textContent = message;
-        result.className = 'rounded-xl border px-4 py-3 text-sm sm:col-span-2 ' + (ok
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-            : 'border-amber-200 bg-amber-50 text-amber-800');
+        result.className = 'rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm sm:col-span-2 text-amber-800';
     };
 
     const showHint = (message) => {
@@ -330,7 +387,7 @@
             return;
         }
 
-        showResult(body.message || 'Appointment booked successfully.', true);
+        showResult(body.message || 'Appointment booked successfully.', true, body.appointment_code || null);
         slots.innerHTML = '';
         selectedStart = '';
         selectedEnd = '';

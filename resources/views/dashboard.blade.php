@@ -185,7 +185,7 @@
                         <p class="mt-1 text-sm font-medium text-slate-600">Not configured</p>
                     @endif
                 </div>
-                <span class="rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-medium text-neutral-600">Read only</span>
+                <!-- <span class="rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-medium text-neutral-600">Read only</span> -->
             </article>
         </section>
 

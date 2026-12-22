@@ -19,6 +19,10 @@ interface DispensingInterface extends BaseInterface
 
     public function lockPrescriptionForDispensing(int $prescriptionId): ?Prescription;
 
+    public function hasPaidInvoiceForVisit(int $visitId, int $patientId): bool;
+
+    public function lockPaidInvoiceForVisit(int $visitId, int $patientId): bool;
+
     /**
      * @return Collection<int, MedicineBatch>
      */

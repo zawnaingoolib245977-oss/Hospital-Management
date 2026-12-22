@@ -48,7 +48,7 @@ class UserController extends Controller
             'users' => $this->userService->paginateForAdministration($filters),
             'roles' => $request->ajax()
                 ? collect()
-                : $this->assignableRoles(),
+                : $this->filterableRoles(),
             'filters' => $filters,
         ];
 
@@ -217,6 +217,19 @@ class UserController extends Controller
             ->orderBy('name');
 
         return $query->get();
+    }
+
+    /**
+     * Roles available in the User Management filter (includes Patient for filtering).
+     */
+    private function filterableRoles(): Collection
+    {
+        return Role::query()
+            ->where('guard_name', 'web')
+            ->whereIn('name', [...self::HOSPITAL_ROLES, 'Patient'])
+            ->withCount('permissions')
+            ->orderBy('name')
+            ->get();
     }
 
     private function unlinkedStaffByRole(): array

@@ -18,12 +18,6 @@
     </div>
 
     <div class="relative z-10 space-y-6">
-        <header class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/70 bg-white/80 px-5 py-4 shadow-sm backdrop-blur-sm">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#117D73]">ZENVORA Finance</p>
-                <h1 class="mt-1 text-xl font-bold text-slate-900">Financial Reports</h1>
-            </div>
-        </header>
 
         <section class="surface-card p-5" aria-labelledby="report-filters-heading">
             <form method="GET" action="{{ route('role.reports.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="flex flex-wrap items-end gap-4">
@@ -44,10 +38,10 @@
                     </label>
                 @endif
                 <label class="block min-w-[160px] flex-1 text-sm font-medium text-slate-700">{{ $report['filters']['report'] === 'outstanding' ? 'Invoice Date From' : 'From' }}
-                    <input type="date" name="date_from" value="{{ $report['filters']['date_from'] }}" class="input-control mt-1">
+                    <input type="date" name="date_from" value="{{ request('date_from', '') }}" class="input-control mt-1">
                 </label>
                 <label class="block min-w-[160px] flex-1 text-sm font-medium text-slate-700">{{ $report['filters']['report'] === 'outstanding' ? 'Invoice Date To' : 'To' }}
-                    <input type="date" name="date_to" value="{{ $report['filters']['date_to'] }}" class="input-control mt-1">
+                    <input type="date" name="date_to" value="{{ request('date_to', '') }}" class="input-control mt-1">
                 </label>
                 @if($report['filters']['report'] === 'revenue')
                     <label class="block min-w-[180px] flex-1 text-sm font-medium text-slate-700">Payment Method

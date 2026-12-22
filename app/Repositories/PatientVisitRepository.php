@@ -116,18 +116,32 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
         string $visitDate,
         int $waitingStatusOptionId
     ): Collection {
-        return PatientVisit::query()
-            ->with(['patient', 'appointment'])
-            ->where('doctor_profile_id', $doctorProfileId)
-            ->whereDate('visit_date', $visitDate)
-            ->where('status_option_id', $waitingStatusOptionId)
-            ->where(function (Builder $query): void {
-                $query->whereNull('appointment_id')
-                    ->orWhereHas('appointment', fn (Builder $appointment) => $appointment
-                        ->whereDoesntHave('statusOption', fn (Builder $status) => $status->whereIn('key', ['no_show', 'expired'])));
-            })
-            ->orderBy('queue_number')
-            ->get();
+        return $this->eligibleWaitingVisitsForDate(
+            $visitDate,
+            $waitingStatusOptionId,
+            $doctorProfileId,
+        );
+    }
+
+    public function eligibleWaitingVisitsForDate(
+        string $visitDate,
+        int $waitingStatusOptionId,
+        ?int $doctorProfileId = null,
+        bool $includeAppointment = true
+    ): Collection {
+        $query = PatientVisit::query()
+            ->with($includeAppointment ? ['patient', 'appointment'] : ['patient'])
+            ->whereDate('patient_visits.visit_date', $visitDate)
+            ->where('patient_visits.status_option_id', $waitingStatusOptionId);
+
+        if ($doctorProfileId !== null) {
+            $query->where('patient_visits.doctor_profile_id', $doctorProfileId);
+        }
+
+        $this->applyEligibleWaitingVisitConditions($query);
+        $this->applyAppointmentTimePriorityOrdering($query);
+
+        return $query->get();
     }
 
     public function createVisit(array $attributes): PatientVisit
@@ -172,7 +186,12 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
             });
 
         return [
-            'waiting' => (clone $baseQuery)->where('status_option_id', $waitingStatusOptionId)->count(),
+            'waiting' => $this->eligibleWaitingVisitsForDate(
+                $visitDate,
+                $waitingStatusOptionId,
+                $doctorProfileId,
+                false,
+            )->count(),
             'in_consultation' => (clone $baseQuery)->where('status_option_id', $inConsultationStatusOptionId)->count(),
             'completed' => (clone $baseQuery)->where('status_option_id', $completedStatusOptionId)->count(),
         ];
@@ -196,17 +215,30 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
         $this->applyDoctorScope($query, $scope, $doctorProfileId);
         $this->excludeNoShowAppointments($query);
 
+        $totalQuery = clone $query;
+        $this->restrictIneligibleWaitingVisits(
+            $totalQuery,
+            (int) $statuses->get(VisitStatusResolver::WAITING_KEY)->getKey(),
+        );
+
         $countsByStatusId = $query
             ->selectRaw('status_option_id, COUNT(*) as total')
             ->groupBy('status_option_id')
             ->pluck('total', 'status_option_id');
 
-        $summary['total'] = (int) $countsByStatusId->sum();
+        $summary['total'] = (int) $totalQuery->count();
 
         foreach (VisitStatusResolver::REQUIRED_KEYS as $key) {
             $statusId = (int) $statuses->get($key)->getKey();
             $summary[$key] = (int) ($countsByStatusId[$statusId] ?? 0);
         }
+
+        $summary[VisitStatusResolver::WAITING_KEY] = $this->eligibleWaitingVisitsForDate(
+            $this->todayDate(),
+            (int) $statuses->get(VisitStatusResolver::WAITING_KEY)->getKey(),
+            $scope['doctorProfileId'] ?? $doctorProfileId,
+            false,
+        )->count();
 
         return $summary;
     }
@@ -235,7 +267,7 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
         $this->excludeNoShowAppointments($query);
 
         $visitDate = trim((string) ($filters['visit_date'] ?? ''));
-        $query->whereDate('visit_date', $visitDate !== '' ? $visitDate : $this->todayDate());
+        $query->whereDate('patient_visits.visit_date', $visitDate !== '' ? $visitDate : $this->todayDate());
 
         $statusKey = trim((string) ($filters['status'] ?? ''));
 
@@ -245,7 +277,7 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
             }
 
             $statusOption = $this->visitStatusResolver->resolve($statusKey);
-            $query->where('status_option_id', (int) $statusOption->getKey());
+            $query->where('patient_visits.status_option_id', (int) $statusOption->getKey());
         }
 
         $search = trim((string) ($filters['search'] ?? ''));
@@ -262,10 +294,10 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
             });
         }
 
+        $this->restrictIneligibleWaitingVisits($query, (int) $this->visitStatusResolver->resolveWaiting()->getKey());
+        $this->applyAppointmentTimePriorityOrdering($query);
+
         return $query
-            ->orderBy('queue_number')
-            ->orderBy('checked_in_at')
-            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
     }
@@ -388,11 +420,11 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
         ?int $requestedDoctorProfileId = null
     ): void {
         if ($scope['doctorProfileId'] !== null) {
-            $query->where('doctor_profile_id', $scope['doctorProfileId']);
+            $query->where('patient_visits.doctor_profile_id', $scope['doctorProfileId']);
         }
 
         if ($requestedDoctorProfileId !== null) {
-            $query->where('doctor_profile_id', $requestedDoctorProfileId);
+            $query->where('patient_visits.doctor_profile_id', $requestedDoctorProfileId);
         }
     }
 
@@ -403,6 +435,38 @@ class PatientVisitRepository extends BaseRepository implements PatientVisitInter
                 ->orWhereHas('appointment', fn (Builder $appointmentQuery) => $appointmentQuery
                     ->whereDoesntHave('statusOption', fn (Builder $statusQuery) => $statusQuery->whereIn('key', ['no_show', 'expired'])));
         });
+    }
+
+    private function restrictIneligibleWaitingVisits(Builder $query, int $waitingStatusOptionId): void
+    {
+        $query->where(function (Builder $visits) use ($waitingStatusOptionId): void {
+            $visits->where('patient_visits.status_option_id', '!=', $waitingStatusOptionId)
+                ->orWhere(function (Builder $waitingVisits): void {
+                    $this->applyEligibleWaitingVisitConditions($waitingVisits);
+                });
+        });
+    }
+
+    private function applyEligibleWaitingVisitConditions(Builder $query): void
+    {
+        $query->whereNotNull('patient_visits.checked_in_at')
+            ->where(function (Builder $eligible): void {
+                $eligible->whereNull('patient_visits.appointment_id')
+                    ->orWhereHas('appointment', fn (Builder $appointment) => $appointment
+                        ->whereColumn('appointments.appointment_date', 'patient_visits.visit_date')
+                        ->whereHas('statusOption', fn (Builder $status) => $status->where('key', 'confirmed')));
+            });
+    }
+
+    private function applyAppointmentTimePriorityOrdering(Builder $query): void
+    {
+        $query->leftJoin('appointments as queue_appointments', 'queue_appointments.id', '=', 'patient_visits.appointment_id')
+            ->select('patient_visits.*')
+            ->orderByRaw('CASE WHEN patient_visits.appointment_id IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('queue_appointments.appointment_date')
+            ->orderBy('queue_appointments.start_time')
+            ->orderBy('patient_visits.checked_in_at')
+            ->orderBy('patient_visits.id');
     }
 
     private function parsePositiveIntFilter(mixed $value): ?int

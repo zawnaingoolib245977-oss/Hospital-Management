@@ -4,17 +4,18 @@
 
 @section('content')
 <div class="space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-            <a href="{{ route('role.medicines.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-                <x-icon name="arrow-left" class="h-4 w-4" /> Back to Medicines
-            </a>
-            <h1 class="mt-4 text-xl font-bold text-slate-900">{{ $medicine->medicine_name }}</h1>
+            <h1 class="text-xl font-bold text-slate-900">{{ $medicine->medicine_name }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ $medicine->medicine_code }}</p>
         </div>
 
-        @can('medicines.manage')
-            <div class="flex gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <a href="{{ route('role.medicines.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                <x-icon name="arrow-left" class="h-4 w-4" /> Back to Medicines
+            </a>
+
+            @can('medicines.manage')
                 <a href="{{ route('role.medicines.edit', ['roleSlug' => request()->route('roleSlug'), 'medicine' => $medicine->id]) }}" class="btn-primary inline-flex items-center gap-2">
                     <x-icon name="pencil" class="h-4 w-4" /> Edit Medicine
                 </a>
@@ -30,8 +31,8 @@
                         <button type="submit" class="btn-secondary text-emerald-700">Reactivate</button>
                     </form>
                 @endif
-            </div>
-        @endcan
+            @endcan
+        </div>
     </div>
 
     <div class="surface-card overflow-hidden">

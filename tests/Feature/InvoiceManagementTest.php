@@ -88,6 +88,88 @@ class InvoiceManagementTest extends TestCase
         $this->actingAs($user)->get($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $invoice->id]))->assertForbidden();
     }
 
+    public function test_invoice_list_shows_paid_and_unpaid_invoices_and_inline_billable_visit_details(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['invoices.view', 'invoices.create']);
+        $paidStatus = $this->statusOption('invoice-status', 'paid');
+        $unpaidStatus = $this->statusOption('invoice-status', 'unpaid');
+
+        foreach ([[$paidStatus, 'INV-PAID-LIST'], [$unpaidStatus, 'INV-UNPAID-LIST']] as [$status, $code]) {
+            Invoice::query()->create([
+                'invoice_code' => $code,
+                'patient_id' => $this->patient()->id,
+                'invoice_date' => now(),
+                'subtotal' => 10,
+                'discount_amount' => 0,
+                'tax_amount' => 0,
+                'total_amount' => 10,
+                'paid_amount' => $status->key === 'paid' ? 10 : 0,
+                'due_amount' => $status->key === 'paid' ? 0 : 10,
+                'status_option_id' => $status->id,
+            ]);
+        }
+
+        [$patient, $doctor, $visit, $consultation] = $this->completedConsultation(125.50);
+        $patient->update(['full_name' => 'Inline Billing Patient']);
+        $visit->update(['visit_code' => 'VIS-INLINE-BILLING']);
+        $doctor->staff->update(['full_name' => 'Dr Inline Billing']);
+
+        $medicine = Medicine::query()->create([
+            'medicine_code' => 'MED-'.str()->upper(str()->random(8)),
+            'medicine_name' => 'Inline Dispensed Medicine',
+            'unit_of_measure' => 'tablet',
+        ]);
+        $batch = MedicineBatch::query()->create([
+            'medicine_id' => $medicine->id,
+            'batch_number' => 'BATCH-'.str()->upper(str()->random(6)),
+            'expiry_date' => now()->addYear()->toDateString(),
+            'selling_price' => 7.25,
+            'quantity_received' => 100,
+            'quantity_remaining' => 100,
+        ]);
+        $prescription = Prescription::query()->create([
+            'prescription_code' => 'RX-'.str()->upper(str()->random(8)),
+            'consultation_id' => $consultation->id,
+            'doctor_profile_id' => $doctor->id,
+            'prescribed_at' => now(),
+            'status_option_id' => $this->statusOption('prescription-status', 'issued')->id,
+        ]);
+        $prescriptionItem = PrescriptionItem::query()->create([
+            'prescription_id' => $prescription->id,
+            'medicine_id' => $medicine->id,
+            'dosage' => '1',
+            'frequency' => 'daily',
+            'quantity' => 4,
+        ]);
+        Dispensing::query()->create([
+            'dispensing_code' => 'DSP-'.str()->upper(str()->random(8)),
+            'prescription_id' => $prescription->id,
+            'dispensed_at' => now(),
+            'status_option_id' => $this->statusOption('dispensing-status', 'completed')->id,
+            'dispensed_by' => $accountant->id,
+        ])->items()->create([
+            'prescription_item_id' => $prescriptionItem->id,
+            'medicine_id' => $medicine->id,
+            'medicine_batch_id' => $batch->id,
+            'quantity_dispensed' => 4,
+            'unit_price' => 7.25,
+            'subtotal' => 29,
+        ]);
+
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertSeeText('INV-PAID-LIST')
+            ->assertSeeText('INV-UNPAID-LIST')
+            ->assertSeeText('Inline Billing Patient')
+            ->assertSeeText('VIS-INLINE-BILLING')
+            ->assertSeeText('Dr Inline Billing')
+            ->assertSeeText('Inline Dispensed Medicine')
+            ->assertSeeText('4')
+            ->assertSee('name="patient_visit_id" value="'.$visit->id.'"', false)
+            ->assertDontSee(route('role.invoices.create', ['roleSlug' => 'accountant']));
+    }
+
     public function test_incomplete_consultations_cannot_be_invoiced(): void
     {
         $accountant = $this->userWithPermissions('Accountant', ['invoices.create']);

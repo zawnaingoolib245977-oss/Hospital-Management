@@ -16,8 +16,9 @@ class PasswordUpdateTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this
+            ->followingRedirects()
             ->actingAs($user)
-            ->from('/profile')
+            ->from('/profile?tab=overview')
             ->put('/password', [
                 'current_password' => 'password',
                 'password' => 'new-password',
@@ -26,7 +27,26 @@ class PasswordUpdateTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/profile');
+            ->assertOk()
+            ->assertSeeText('Password Updated Successfully')
+            ->assertSeeText('Your password has been changed successfully.')
+            ->assertDontSeeText('password-updated')
+            ->assertDontSeeText('Saved.')
+            ->assertSee('id="password-update-section"', false)
+            ->assertSee('id="password-update-success"', false)
+            ->assertSee("sessionStorage.setItem('profile-password-scroll-y'", false)
+            ->assertSee("window.scrollTo({ top: previousScrollY, left: 0, behavior: 'instant' })", false)
+            ->assertDontSee('requestAnimationFrame', false)
+            ->assertDontSee('scrollIntoView', false)
+            ->assertDontSee('autofocus', false);
+
+        $renderedHtml = $response->getContent();
+        $this->assertLessThan(
+            strpos($renderedHtml, 'id="update_password_current_password"'),
+            strpos($renderedHtml, 'id="password-update-success"'),
+            'The success alert must be rendered above the password form fields.',
+        );
+        $this->assertStringContainsString("activeTab: 'profile'", $renderedHtml);
 
         $this->assertTrue(Hash::check('new-password', $user->refresh()->password));
     }

@@ -30,6 +30,13 @@ interface PatientVisitInterface extends BaseInterface
         int $waitingStatusOptionId
     ): Collection;
 
+    public function eligibleWaitingVisitsForDate(
+        string $visitDate,
+        int $waitingStatusOptionId,
+        ?int $doctorProfileId = null,
+        bool $includeAppointment = true
+    ): Collection;
+
     public function visitCountsForDoctorOnDate(
         int $doctorProfileId,
         string $visitDate,

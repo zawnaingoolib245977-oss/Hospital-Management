@@ -9,7 +9,37 @@
         </p>
     </header>
 
-    <form method="post" action="{{ route('password.update') }}" class="mt-6 space-y-6">
+    @if (session('status') === 'password-updated')
+        <div x-data="{ show: true }" x-show="show" x-transition
+             id="password-update-success" role="status" aria-live="polite"
+             class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700" aria-hidden="true">
+                    <x-icon name="shield-check" class="h-5 w-5" />
+                </span>
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold text-emerald-900">Password Updated Successfully</p>
+                    <p class="mt-1 text-emerald-800">Your password has been changed successfully.</p>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <form method="post" action="{{ route('password.update') }}" class="mt-6 space-y-6"
+          x-data
+          x-on:submit="sessionStorage.setItem('profile-password-scroll-y', String(window.scrollY))"
+          x-init="
+              @if (session('status') === 'password-updated')
+                  const savedScrollY = sessionStorage.getItem('profile-password-scroll-y');
+                  sessionStorage.removeItem('profile-password-scroll-y');
+                  if (savedScrollY !== null) {
+                      const previousScrollY = Number(savedScrollY);
+                      $nextTick(() => window.scrollTo({ top: previousScrollY, left: 0, behavior: 'instant' }));
+                  }
+              @else
+                  sessionStorage.removeItem('profile-password-scroll-y');
+              @endif
+          ">
         @csrf
         @method('put')
 
@@ -51,16 +81,7 @@
 
         <div class="flex items-center gap-4">
             <x-primary-button>{{ __('Save') }}</x-primary-button>
-
-            @if (session('status') === 'password-updated')
-                <p
-                    x-data="{ show: true }"
-                    x-show="show"
-                    x-transition
-                    x-init="setTimeout(() => show = false, 2000)"
-                    class="text-sm text-gray-600"
-                >{{ __('Saved.') }}</p>
-            @endif
         </div>
+
     </form>
 </section>

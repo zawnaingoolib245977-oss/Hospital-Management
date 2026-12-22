@@ -4,10 +4,13 @@
 
 @section('content')
 @php($submittedDemographics = $pending->submittedDemographics())
+@php($canReviewRequest = $pending->review_status === \App\Models\GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING && $pending->review_expires_at?->isFuture())
 <div class="mx-auto max-w-4xl space-y-5">
     <div class="flex items-center justify-between">
         <div><h1 class="text-2xl font-bold text-slate-900">Guest Appointment Request</h1><p class="text-sm text-slate-600">Review before confirmation or rejection.</p></div>
-        <a href="{{ route('role.guest-pending-bookings.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="text-sm text-slate-600">Back to queue</a>
+        <a href="{{ route('role.guest-pending-bookings.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+            <x-icon name="arrow-left" class="h-4 w-4" /> Back to queue
+        </a>
     </div>
 
     @if(session('error'))<div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ session('error') }}</div>@endif
@@ -17,6 +20,7 @@
         <div class="rounded-xl border border-slate-200 bg-white p-5"><h2 class="font-semibold">Requested appointment</h2><dl class="mt-3 space-y-2 text-sm"><div><dt class="text-slate-500">Doctor</dt><dd>{{ $pending->doctorProfile?->staff?->full_name ?? '—' }}</dd></div><div><dt class="text-slate-500">Date</dt><dd>{{ $pending->appointment_date->format('Y-m-d') }}</dd></div><div><dt class="text-slate-500">Time</dt><dd>{{ $pending->start_time }}–{{ $pending->end_time }}</dd></div><div><dt class="text-slate-500">Identity match</dt><dd class="font-medium">{{ $pending->match_status }}</dd></div></dl></div>
     </div>
 
+    @if ($canReviewRequest)
     <form method="POST" action="{{ route('role.guest-pending-bookings.confirm', ['roleSlug' => request()->route('roleSlug'), 'pending' => $pending->id]) }}" class="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         @csrf
         <h2 class="font-semibold">Confirm appointment</h2>
@@ -101,6 +105,7 @@
         <textarea name="rejection_reason" required minlength="3" maxlength="1000" class="w-full rounded-lg border-slate-300" placeholder="Required rejection reason"></textarea>
         <button class="rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white">Reject request</button>
     </form>
+    @endif
 </div>
 <script>
 (() => {

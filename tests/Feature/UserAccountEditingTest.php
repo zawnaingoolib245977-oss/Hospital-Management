@@ -172,6 +172,34 @@ class UserAccountEditingTest extends TestCase
         $this->assertTrue($user->fresh()->is_active);
     }
 
+    public function test_user_management_role_filter_includes_patient_and_returns_only_patient_users(): void
+    {
+        $patientRole = Role::firstOrCreate(['name' => 'Patient', 'guard_name' => 'web']);
+
+        $patientUser = User::factory()->create(['email' => 'patient-filter@example.test']);
+        $patientUser->assignRole($patientRole);
+
+        $staffUser = $this->nurseAccount('staff-filter@example.test');
+
+        $roleSlug = AdminDashboardAccess::slugFor($this->hospitalAdminRole);
+
+        $response = $this->actingAs($this->hospitalAdmin)->get(route('role.users.index', [
+            'roleSlug' => $roleSlug,
+            'role' => $patientRole->id,
+            'search' => 'filter@example.test',
+        ]));
+
+        $response->assertOk()
+            ->assertSee('Patient')
+            ->assertSee('patient-filter@example.test')
+            ->assertDontSee('staff-filter@example.test');
+
+        $users = $response->viewData('users');
+        $this->assertCount(1, $users->items());
+        $this->assertSame($patientUser->id, $users->items()[0]->id);
+        $this->assertSame((string) $patientRole->id, (string) ($response->viewData('filters')['role'] ?? ''));
+    }
+
     private function nurseAccount(string $email): User
     {
         $user = User::factory()->create(['email' => $email]);

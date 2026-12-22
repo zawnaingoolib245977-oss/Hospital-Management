@@ -12,7 +12,6 @@
 @endphp
 
 <div class="space-y-6">
-    @unless(($activeRole ?? null)?->name === 'Doctor')
     <div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <svg class="absolute -right-20 -top-24 h-[420px] w-[520px] opacity-80" viewBox="0 0 520 420" fill="none" preserveAspectRatio="xMidYMid slice">
@@ -27,6 +26,7 @@
     </div>
 
     <div class="relative z-10 space-y-6">
+        @unless(($activeRole ?? null)?->name === 'Doctor')
         @can('patients.create')
             <div class="flex justify-end">
                 <a href="{{ route('role.patients.create', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
@@ -49,9 +49,7 @@
                 <p class="mt-2 text-3xl font-bold text-amber-600">{{ $guestPatients ?? 0 }}</p>
             </div>
         </div>
-    </div>
-    </div>
-    @endunless
+        @endunless
 
     <form method="GET" action="{{ route('role.patients.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
         <div class="min-w-0 flex-1">

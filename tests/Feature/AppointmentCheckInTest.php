@@ -196,6 +196,32 @@ class AppointmentCheckInTest extends TestCase
             ->assertSeeText('Waiting');
     }
 
+    public function test_check_in_queue_numbers_still_increment_from_the_existing_doctor_date_sequence(): void
+    {
+        $firstAppointment = $this->makeAppointment($this->statuses['confirmed']);
+        $secondAppointment = $this->makeAppointment($this->statuses['confirmed']);
+
+        foreach ([$firstAppointment, $secondAppointment] as $appointment) {
+            $this->actingAs($this->actor)
+                ->patch(route('role.appointments.check-in', [
+                    'roleSlug' => self::ROLE_SLUG,
+                    'appointment' => $appointment->id,
+                ]))
+                ->assertRedirect();
+        }
+
+        $this->assertSame(
+            [1, 2],
+            PatientVisit::query()
+                ->where('doctor_profile_id', $this->doctor->id)
+                ->whereDate('visit_date', '2026-12-14')
+                ->orderBy('queue_number')
+                ->pluck('queue_number')
+                ->map(fn ($number) => (int) $number)
+                ->all(),
+        );
+    }
+
     public function test_user_without_visits_create_permission_cannot_check_in(): void
     {
         $role = Role::firstOrCreate([

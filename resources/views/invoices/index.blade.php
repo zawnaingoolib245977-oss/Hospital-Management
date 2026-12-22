@@ -5,18 +5,6 @@
 
 @section('content')
 <div class="space-y-6">
-    @if (strtolower((string) (($activeRole ?? null)?->name ?? '')) === 'accountant')
-        <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
-            <div><h2 class="text-lg font-bold text-slate-900">Invoice Management</h2><p class="mt-1 text-sm text-slate-600">Consultation and completed medicine dispensing charges.</p></div>
-            @can('invoices.create')<a class="btn-primary" href="{{ route('role.invoices.create', ['roleSlug' => request()->route('roleSlug')]) }}">Create Invoice</a>@endcan
-        </div>
-    @else
-        @can('invoices.create')
-            <div class="flex justify-end">
-                <a class="btn-primary" href="{{ route('role.invoices.create', ['roleSlug' => request()->route('roleSlug')]) }}">Create Invoice</a>
-            </div>
-        @endcan
-    @endif
     <form method="GET" class="surface-card grid min-w-0 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-12 xl:items-center">
         <input class="input-control min-w-0 sm:col-span-2 xl:col-span-3" type="search" name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Invoice, patient or visit code">
         <select class="input-control min-w-0 xl:col-span-2" name="status"><option value="">All statuses</option>@foreach($statuses as $status)<option value="{{ $status->key }}" @selected(($filters['status'] ?? '') === $status->key)>{{ $status->label }}</option>@endforeach</select>
@@ -32,5 +20,63 @@
             </tbody></table></div><div class="border-t border-slate-100 p-4">{{ $invoices->links() }}</div>
         @else<div class="px-6 py-14 text-center"><h3 class="font-semibold text-slate-900">No invoices found</h3><p class="mt-1 text-sm text-slate-500">Try changing your search or filters.</p></div>@endif
     </div>
+
+    @can('invoices.create')
+        <section class="surface-card overflow-hidden" aria-labelledby="billable-visits-heading">
+            <div class="border-b border-slate-100 px-5 py-4">
+                <h2 id="billable-visits-heading" class="text-base font-bold text-slate-900">Completed Visits Ready for Invoicing</h2>
+                <p class="mt-1 text-sm text-slate-500">Completed consultations and completed dispensing items that have not yet been invoiced.</p>
+            </div>
+            @if ($billableVisits->isNotEmpty())
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[1050px] text-left">
+                        <thead><tr class="table-heading border-b border-slate-100">
+                            <th class="px-5 py-4">Patient</th><th class="px-5 py-4">Visit</th><th class="px-5 py-4">Date</th><th class="px-5 py-4">Doctor</th><th class="px-5 py-4">Completed Dispensing</th><th class="px-5 py-4 text-right">Action</th>
+                        </tr></thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach ($billableVisits as $visit)
+                                @php
+                                    $unbilledConsultation = $visit->consultation && ! $visit->consultation->invoiceItem;
+                                    $completedDispensingItems = $visit->consultation?->prescription?->dispensing?->statusOption?->key === 'completed'
+                                        ? ($visit->consultation->prescription->dispensing->items?->filter(fn ($item) => ! $item->invoiceItem) ?? collect())
+                                        : collect();
+                                @endphp
+                                <tr class="hover:bg-slate-50/70">
+                                    <td class="px-5 py-4"><p class="font-semibold text-slate-900">{{ $visit->patient?->full_name ?? 'Unknown patient' }}</p><p class="text-xs text-slate-500">{{ $visit->patient?->patient_code ?? '—' }}</p></td>
+                                    <td class="px-5 py-4 font-mono text-sm">{{ $visit->visit_code }}</td>
+                                    <td class="px-5 py-4 text-sm">{{ $visit->visit_date?->format('M d, Y') ?? '—' }}</td>
+                                    <td class="px-5 py-4 text-sm">{{ $visit->consultation?->doctorProfile?->staff?->full_name ?? 'Attending doctor' }}</td>
+                                    <td class="px-5 py-4 text-sm">
+                                        @if ($completedDispensingItems->isNotEmpty())
+                                            <ul class="space-y-1">
+                                                @foreach ($completedDispensingItems as $item)
+                                                    <li>{{ $item->medicine?->medicine_name ?? $item->medicineBatch?->medicine?->medicine_name ?? 'Dispensed medicine' }} <span class="text-slate-500">× {{ $item->quantity_dispensed }}</span></li>
+                                                @endforeach
+                                            </ul>
+                                        @else
+                                            <span class="text-slate-500">None unbilled</span>
+                                        @endif
+                                        @if ($unbilledConsultation)
+                                            <p class="mt-1 text-xs text-slate-500">Consultation fee ready to bill</p>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-4 text-right">
+                                        <form method="POST" action="{{ route('role.invoices.store', ['roleSlug' => request()->route('roleSlug')]) }}">
+                                            @csrf
+                                            <input type="hidden" name="patient_visit_id" value="{{ $visit->id }}">
+                                            <button class="btn-primary whitespace-nowrap">Create Invoice</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="border-t border-slate-100 p-4">{{ $billableVisits->links() }}</div>
+            @else
+                <div class="px-6 py-10 text-center text-sm text-slate-500">No completed visits are waiting to be invoiced.</div>
+            @endif
+        </section>
+    @endcan
 </div>
 @endsection

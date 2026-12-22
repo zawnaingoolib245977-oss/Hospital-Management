@@ -90,6 +90,19 @@ class DispensingWorkflowService
                 );
             }
 
+            $visit = $lockedPrescription->consultation?->patientVisit;
+            $patientId = $visit?->patient_id;
+            if ($visit === null
+                || $patientId === null
+                || ($lockedPrescription->patient_id !== null
+                    && (int) $lockedPrescription->patient_id !== (int) $patientId)
+                || ! $this->dispensings->lockPaidInvoiceForVisit((int) $visit->getKey(), (int) $patientId)) {
+                return DispensingResult::failed(
+                    'payment_required',
+                    'A paid cash invoice for this patient and visit is required before dispensing.'
+                );
+            }
+
             $items = $lockedPrescription->items;
 
             if ($items->isEmpty()) {
@@ -228,6 +241,21 @@ class DispensingWorkflowService
         }
 
         return $result;
+    }
+
+    public function hasPaidInvoice(Prescription $prescription): bool
+    {
+        $prescription->loadMissing('consultation.patientVisit');
+        $visit = $prescription->consultation?->patientVisit;
+        $patientId = $visit?->patient_id;
+
+        if ($visit === null
+            || $patientId === null
+            || ($prescription->patient_id !== null && (int) $prescription->patient_id !== (int) $patientId)) {
+            return false;
+        }
+
+        return $this->dispensings->hasPaidInvoiceForVisit((int) $visit->getKey(), (int) $patientId);
     }
 
     private function generateDispensingCode(): string

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+﻿@extends('layouts.app')
 
 @section('title', 'Medicine Batch Details')
 
@@ -6,18 +6,20 @@
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a href="{{ route('role.medicine-batches.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-                <x-icon name="arrow-left" class="h-4 w-4" /> Back to Batches
-            </a>
-            <h1 class="mt-4 text-xl font-bold text-slate-900">Batch {{ $batch->batch_number }}</h1>
+            <h1 class="text-xl font-bold text-slate-900">Batch {{ $batch->batch_number }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ $batch->medicine->medicine_name }} — {{ $batch->medicine->medicine_code }}</p>
         </div>
 
-        @can('medicines.expiry.manage')
-            <a href="{{ route('role.medicine-batches.edit', ['roleSlug' => request()->route('roleSlug'), 'batch' => $batch->id]) }}" class="btn-primary inline-flex items-center gap-2">
-                <x-icon name="pencil" class="h-4 w-4" /> Edit Batch
+        <div class="flex flex-wrap items-center gap-2">
+            @can('medicines.expiry.manage')
+                <a href="{{ route('role.medicine-batches.edit', ['roleSlug' => request()->route('roleSlug'), 'batch' => $batch->id]) }}" class="btn-primary inline-flex items-center gap-2">
+                    <x-icon name="pencil" class="h-4 w-4" /> Edit Batch
+                </a>
+            @endcan
+            <a href="{{ route('role.medicine-batches.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                <x-icon name="arrow-left" class="h-4 w-4" /> Back to Batches
             </a>
-        @endcan
+        </div>
     </div>
 
     <div class="surface-card overflow-hidden">

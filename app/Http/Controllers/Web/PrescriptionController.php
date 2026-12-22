@@ -12,6 +12,7 @@ use App\Http\Requests\StorePrescriptionRequest;
 use App\Models\Consultation;
 use App\Models\Prescription;
 use App\Services\Prescription\PrescriptionWorkflowService;
+use App\Services\Dispensing\DispensingWorkflowService;
 use App\Services\Prescriptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
@@ -25,6 +26,7 @@ class PrescriptionController extends Controller
         private ConsultationInterface $consultations,
         private PatientInterface $patients,
         private DoctorProfileInterface $doctorProfiles,
+        private DispensingWorkflowService $dispensingWorkflowService,
         Prescriptions $prescriptions,
     ) {
         parent::__construct($prescriptions);
@@ -185,6 +187,7 @@ class PrescriptionController extends Controller
 
         return view('prescriptions.show', [
             'prescription' => $prescription,
+            'hasPaidInvoice' => $this->dispensingWorkflowService->hasPaidInvoice($prescription),
         ]);
     }
 

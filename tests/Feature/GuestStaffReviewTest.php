@@ -350,6 +350,41 @@ class GuestStaffReviewTest extends TestCase
         $this->assertDatabaseCount('appointments', 0);
     }
 
+    public function test_guest_request_detail_only_shows_review_actions_for_active_pending_requests(): void
+    {
+        $cases = [
+            'pending' => [GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING, now()->addDay(), true],
+            'approved' => [GuestAppointmentPendingBooking::REVIEW_STATUS_APPROVED, now()->addDay(), false],
+            'rejected' => [GuestAppointmentPendingBooking::REVIEW_STATUS_REJECTED, now()->addDay(), false],
+            'expired' => [GuestAppointmentPendingBooking::REVIEW_STATUS_PENDING, now()->subSecond(), false],
+        ];
+
+        foreach ($cases as $label => [$status, $reviewExpiresAt, $showsReviewActions]) {
+            $pending = $this->pending('none')->forceFill([
+                'submitted_full_name' => ucfirst($label).' Detail Guest',
+                'review_status' => $status,
+                'review_expires_at' => $reviewExpiresAt,
+            ]);
+            $pending->save();
+
+            $response = $this->actingAs($this->reviewer)
+                ->get(route('role.guest-pending-bookings.show', [
+                    'roleSlug' => 'hospital-admin',
+                    'pending' => $pending->id,
+                ]))
+                ->assertOk()
+                ->assertSeeText(ucfirst($label).' Detail Guest');
+
+            if ($showsReviewActions) {
+                $response->assertSeeText('Confirm appointment')
+                    ->assertSeeText('Reject request');
+            } else {
+                $response->assertDontSeeText('Confirm appointment')
+                    ->assertDontSeeText('Reject request');
+            }
+        }
+    }
+
     public function test_rejected_guest_request_history_pagination_preserves_search_and_status(): void
     {
         for ($index = 1; $index <= 16; $index++) {

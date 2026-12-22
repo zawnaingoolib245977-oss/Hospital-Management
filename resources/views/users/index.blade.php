@@ -5,7 +5,7 @@
 
 @section('content')
 <section aria-labelledby="users-heading">
-    <div class="relative isolate mb-5 overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
+    <div class="relative isolate overflow-hidden rounded-3xl border border-[#E2ECF3] bg-gradient-to-br from-[#F3F8FD] via-[#F8FBFE] to-[#EFF8F6] p-4 shadow-sm sm:p-6">
 
         {{-- Organic Curves Background Decoration --}}
         <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -94,34 +94,34 @@
                     <span class="absolute inset-x-0 bottom-0 h-0.5 bg-violet-500"></span>
                 </div>
             </div>
-        </div>
-    </div>
 
-    <form method="GET" action="{{ route('role.users.index') }}" data-live-search data-results="#users-results" data-default-sort="created_at" data-default-direction="desc" class="surface-card mb-4 grid min-w-0 grid-cols-1 gap-3 p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] lg:items-center">
-        <div class="relative min-w-0">
-            <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" class="input-control h-10 w-full min-w-0 pl-9" placeholder="Search name, email or role" aria-label="Search users" data-live-input>
-        </div>
-        <select name="role" class="input-control h-10 w-full min-w-0 px-3 py-1.5 text-sm" aria-label="Filter by role" data-live-filter>
-            <option value="">All roles</option>
-            @foreach ($roles as $role)
-                <option value="{{ $role->id }}" @selected((string) ($filters['role'] ?? '') === (string) $role->id)>{{ \Illuminate\Support\Str::headline($role->name) }}</option>
-            @endforeach
-        </select>
-        <select name="status" class="input-control h-10 w-full min-w-0 px-3 py-1.5 text-sm" aria-label="Filter by account status" data-live-filter>
-            <option value="">All Accounts</option>
-            <option value="1" @selected((string) ($filters['status'] ?? '') === '1')>Active</option>
-            <option value="0" @selected((string) ($filters['status'] ?? '') === '0')>Inactive</option>
-        </select>
-        <input type="hidden" name="sort" value="{{ $filters['sort'] ?? 'created_at' }}">
-        <input type="hidden" name="direction" value="{{ $filters['direction'] ?? 'desc' }}">
-        <button type="submit" class="btn-primary h-10 w-full whitespace-nowrap px-4 py-1.5 text-sm lg:w-auto">Search</button>
-        <button type="button" class="btn-secondary h-10 w-full whitespace-nowrap px-4 py-1.5 text-sm lg:w-auto" data-live-clear>Clear</button>
-    </form>
+            <form method="GET" action="{{ route('role.users.index') }}" data-live-search data-results="#users-results" data-default-sort="created_at" data-default-direction="desc" class="surface-card grid min-w-0 grid-cols-1 gap-3 p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto] lg:items-center">
+                <div class="relative min-w-0">
+                    <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input type="search" name="search" value="{{ $filters['search'] ?? '' }}" class="input-control h-10 w-full min-w-0 pl-9" placeholder="Search name, email or role" aria-label="Search users" data-live-input>
+                </div>
+                <select name="role" class="input-control h-10 w-full min-w-0 px-3 py-1.5 text-sm" aria-label="Filter by role" data-live-filter>
+                    <option value="">All roles</option>
+                    @foreach ($roles as $role)
+                        <option value="{{ $role->id }}" @selected((string) ($filters['role'] ?? '') === (string) $role->id)>{{ \Illuminate\Support\Str::headline($role->name) }}</option>
+                    @endforeach
+                </select>
+                <select name="status" class="input-control h-10 w-full min-w-0 px-3 py-1.5 text-sm" aria-label="Filter by account status" data-live-filter>
+                    <option value="">All Accounts</option>
+                    <option value="1" @selected((string) ($filters['status'] ?? '') === '1')>Active</option>
+                    <option value="0" @selected((string) ($filters['status'] ?? '') === '0')>Inactive</option>
+                </select>
+                <input type="hidden" name="sort" value="{{ $filters['sort'] ?? 'created_at' }}">
+                <input type="hidden" name="direction" value="{{ $filters['direction'] ?? 'desc' }}">
+                <button type="submit" class="btn-primary h-10 w-full whitespace-nowrap px-4 py-1.5 text-sm lg:w-auto">Search</button>
+                <button type="button" class="btn-secondary h-10 w-full whitespace-nowrap px-4 py-1.5 text-sm lg:w-auto" data-live-clear>Clear</button>
+            </form>
 
-    <p class="mb-2 min-h-5 text-sm text-slate-500" role="status" aria-live="polite" data-live-status></p>
-    <div id="users-results" data-live-results aria-busy="false">
-        @include('users.partials.results')
+            <p class="mb-2 min-h-5 text-sm text-slate-500" role="status" aria-live="polite" data-live-status></p>
+            <div id="users-results" data-live-results aria-busy="false">
+                @include('users.partials.results')
+            </div>
+        </div>
     </div>
 </section>
 @endsection

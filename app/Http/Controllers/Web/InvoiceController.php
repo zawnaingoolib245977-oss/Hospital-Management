@@ -25,6 +25,7 @@ class InvoiceController extends Controller
 
         return view('invoices.index', [
             'invoices' => $this->invoices->paginatedInvoices($filters),
+            'billableVisits' => $this->invoices->billableVisits($filters),
             'statuses' => $this->invoices->invoiceStatusOptions(),
             'filters' => $filters,
         ]);

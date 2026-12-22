@@ -6,12 +6,14 @@ use App\Models\Consultation;
 use App\Models\Department;
 use App\Models\Dispensing;
 use App\Models\DoctorProfile;
+use App\Models\Invoice;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Patient;
 use App\Models\PatientVisit;
+use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Prescription;
 use App\Models\Role;
@@ -259,6 +261,7 @@ class DispensingManagementTest extends TestCase
 
     public function test_pharmacist_can_dispense_a_pending_prescription(): void
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $doctor = $this->prescription->doctorProfile->staff->user;
         $doctor->assignRole($this->makeRole('Doctor', ['prescriptions.view']));
         $this->actingAs($this->pharmacist)
@@ -267,6 +270,9 @@ class DispensingManagementTest extends TestCase
                 'prescription' => $this->prescription->id,
             ]))
             ->assertOk()
+            ->assertSeeText('Prescription')
+            ->assertSeeText('Dispensing History')
+            ->assertDontSeeText('Prescription Recording')
             ->assertSee('Dispense Prescription')
             ->assertSee($this->storeUrl(), false);
 
@@ -324,6 +330,7 @@ class DispensingManagementTest extends TestCase
 
     public function test_dashboard_low_stock_count_uses_updated_batch_quantity_after_dispensing(): void
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $this->medicine->update(['reorder_level' => 15]);
 
         $response = $this->actingAs($this->pharmacist)
@@ -339,6 +346,7 @@ class DispensingManagementTest extends TestCase
 
     public function test_doctor_alert_and_stock_changes_roll_back_with_failed_outer_transaction(): void
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $doctor = $this->prescription->doctorProfile->staff->user;
         $doctor->assignRole($this->makeRole('Doctor', ['prescriptions.view']));
         $quantityBefore = (float) $this->batch->quantity_remaining;
@@ -358,7 +366,7 @@ class DispensingManagementTest extends TestCase
         $this->assertSame(0, $doctor->notifications()->where('type', InAppAlert::class)->count());
     }
 
-    public function test_pharmacist_can_record_a_handwritten_prescription_dispense_it_and_view_history(): void
+    public function test_handwritten_prescription_without_a_visit_invoice_cannot_be_dispensed(): void
     {
         Storage::fake('private');
 
@@ -369,9 +377,8 @@ class DispensingManagementTest extends TestCase
             ->get($recordUrl)
             ->assertOk()
             ->assertSee('Prescription Recording')
-            ->assertSee('Prescription List')
+            ->assertSee('Prescription')
             ->assertSee('Dispensing History')
-            ->assertSee('Medicine Management')
             ->assertSee($this->prescription->consultation->patientVisit->patient->full_name)
             ->assertSee('Never guess unclear handwriting');
 
@@ -424,30 +431,16 @@ class DispensingManagementTest extends TestCase
             ->assertOk();
 
         $this->actingAs($this->pharmacist)
+            ->from($showUrl)
             ->post(route('role.dispensings.store', [
                 'roleSlug' => $this->pharmacistSlug,
                 'prescription' => $recorded->id,
             ]))
             ->assertRedirect($showUrl)
-            ->assertSessionHas('success');
+            ->assertSessionHas('error', 'A paid cash invoice for this patient and visit is required before dispensing.');
 
-        $dispensing = Dispensing::query()->where('prescription_id', $recorded->id)->firstOrFail();
-        $this->assertDatabaseHas('dispensing_items', [
-            'dispensing_id' => $dispensing->id,
-            'prescription_item_id' => $recorded->items()->firstOrFail()->id,
-            'medicine_id' => $this->medicine->id,
-            'medicine_batch_id' => $this->batch->id,
-            'quantity_dispensed' => 5,
-        ]);
-        $this->assertEquals(15, (float) $this->batch->refresh()->quantity_remaining);
-
-        $this->actingAs($this->pharmacist)
-            ->get(route('role.dispensing-history.index', ['roleSlug' => $this->pharmacistSlug]))
-            ->assertOk()
-            ->assertSee($recorded->prescription_code)
-            ->assertSee($dispensing->dispensing_code)
-            ->assertSee('Paracetamol')
-            ->assertSee('BATCH-DISPENSING-HTTP');
+        $this->assertDatabaseMissing('dispensings', ['prescription_id' => $recorded->id]);
+        $this->assertEquals(20, (float) $this->batch->refresh()->quantity_remaining);
     }
 
     public function test_only_a_pharmacist_can_access_handwritten_prescription_recording(): void
@@ -552,6 +545,7 @@ class DispensingManagementTest extends TestCase
 
     public function test_client_supplied_stock_batch_price_subtotal_and_status_are_ignored(): void
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $this->actingAs($this->pharmacist)
             ->post($this->storeUrl(), [
                 'notes' => 'Use server calculations.',
@@ -678,6 +672,7 @@ class DispensingManagementTest extends TestCase
 
     public function test_workflow_failure_is_returned_as_a_validation_style_error(): void
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $this->batch->update(['quantity_remaining' => 3]);
         $prescriptionUrl = route('role.prescriptions.show', [
             'roleSlug' => $this->pharmacistSlug,
@@ -722,8 +717,56 @@ class DispensingManagementTest extends TestCase
         $this->assertEquals(10, (float) $this->batch->refresh()->quantity_remaining);
     }
 
+    public function test_dispensing_is_blocked_without_an_invoice_or_with_an_unpaid_invoice(): void
+    {
+        $this->assertDispensingBlockedForPayment();
+
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit, paid: false);
+        $this->assertDispensingBlockedForPayment();
+    }
+
+    public function test_paid_invoice_must_match_the_prescriptions_patient_and_visit(): void
+    {
+        $visit = $this->prescription->consultation->patientVisit;
+        $otherPatient = Patient::create([
+            'patient_code' => 'PT-WRONG-INVOICE',
+            'full_name' => 'Wrong Invoice Patient',
+        ]);
+        $this->createInvoiceForVisit($visit, patientId: $otherPatient->id, paid: true);
+        $this->assertDispensingBlockedForPayment();
+
+        Payment::query()->delete();
+        Invoice::query()->delete();
+        $otherVisit = PatientVisit::create([
+            'visit_code' => 'VIS-WRONG-INVOICE',
+            'patient_id' => $visit->patient_id,
+            'doctor_profile_id' => $visit->doctor_profile_id,
+            'visit_date' => now()->toDateString(),
+            'queue_number' => 2,
+            'status_option_id' => $visit->status_option_id,
+            'checked_in_at' => now(),
+        ]);
+        $this->createInvoiceForVisit($otherVisit, paid: true);
+        $this->assertDispensingBlockedForPayment();
+    }
+
+    public function test_pharmacist_can_review_unpaid_prescription_but_sees_payment_required_message(): void
+    {
+        $url = route('role.prescriptions.show', [
+            'roleSlug' => $this->pharmacistSlug,
+            'prescription' => $this->prescription->id,
+        ]);
+
+        $this->actingAs($this->pharmacist)
+            ->get($url)
+            ->assertOk()
+            ->assertSeeText('Dispensing is locked until a paid cash invoice for this patient and visit is recorded.')
+            ->assertDontSee('Dispense Prescription');
+    }
+
     public function test_workflow_failure_returns_json_reason_for_json_requests(): void
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $this->batch->update(['quantity_remaining' => 3]);
 
         $this->actingAs($this->pharmacist)
@@ -741,12 +784,75 @@ class DispensingManagementTest extends TestCase
 
     private function dispenseAsPharmacist(): Dispensing
     {
+        $this->createInvoiceForVisit($this->prescription->consultation->patientVisit);
         $this->actingAs($this->pharmacist)
             ->post($this->storeUrl())
             ->assertRedirect()
             ->assertSessionHas('success');
 
         return Dispensing::query()->firstOrFail();
+    }
+
+    private function assertDispensingBlockedForPayment(): void
+    {
+        $stockBefore = (float) $this->batch->refresh()->quantity_remaining;
+        $this->actingAs($this->pharmacist)
+            ->post($this->storeUrl())
+            ->assertRedirect()
+            ->assertSessionHas('error', 'A paid cash invoice for this patient and visit is required before dispensing.');
+
+        $this->assertSame(0, Dispensing::query()->count());
+        $this->assertEquals($stockBefore, (float) $this->batch->refresh()->quantity_remaining);
+    }
+
+    private function createInvoiceForVisit(
+        PatientVisit $visit,
+        ?int $patientId = null,
+        bool $paid = true,
+    ): Invoice {
+        $invoiceStatus = $this->billingStatus('invoice-status', $paid ? 'paid' : 'unpaid');
+        $invoice = Invoice::query()->create([
+            'invoice_code' => 'INV-'.str()->upper(str()->random(10)),
+            'patient_id' => $patientId ?? $visit->patient_id,
+            'patient_visit_id' => $visit->id,
+            'invoice_date' => now(),
+            'subtotal' => 100,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => 100,
+            'paid_amount' => $paid ? 100 : 0,
+            'due_amount' => $paid ? 0 : 100,
+            'status_option_id' => $invoiceStatus->id,
+            'created_by' => $this->pharmacist->id,
+        ]);
+
+        if ($paid) {
+            Payment::query()->create([
+                'payment_code' => 'PAY-'.str()->upper(str()->random(10)),
+                'invoice_id' => $invoice->id,
+                'successful_invoice_id' => $invoice->id,
+                'paid_at' => now(),
+                'amount' => 100,
+                'payment_method_option_id' => $this->billingStatus('payment-method', 'cash')->id,
+                'received_by' => $this->pharmacist->id,
+                'status_option_id' => $this->billingStatus('payment-status', 'paid')->id,
+            ]);
+        }
+
+        return $invoice;
+    }
+
+    private function billingStatus(string $categoryKey, string $key): MasterDataItem
+    {
+        $category = MasterDataCategory::query()->firstOrCreate(
+            ['key' => $categoryKey],
+            ['name' => ucfirst(str_replace('-', ' ', $categoryKey)), 'sort_order' => 10, 'is_active' => true],
+        );
+
+        return MasterDataItem::query()->firstOrCreate(
+            ['master_data_category_id' => $category->id, 'key' => $key],
+            ['value' => ucfirst($key), 'label' => ucfirst($key), 'sort_order' => 1, 'is_active' => true],
+        );
     }
 
     private function storeUrl(): string

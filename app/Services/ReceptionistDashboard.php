@@ -254,10 +254,10 @@ class ReceptionistDashboard extends Common
             VisitStatusResolver::IN_CONSULTATION_KEY
         );
 
-        $waitingVisits = $this->visitsForDateAndStatus(
+        $waitingVisits = $this->patientVisits->eligibleWaitingVisitsForDate(
             $today,
             (int) $waitingStatus->getKey(),
-            $canViewAppointments,
+            includeAppointment: $canViewAppointments,
         );
 
         $inConsultationVisits = $this->visitsForDateAndStatus(
