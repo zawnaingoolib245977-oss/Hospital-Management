@@ -96,6 +96,9 @@
                 <div class="detail"><span class="label">Invoice Number</span><span class="value">{{ $payment->invoice?->invoice_code ?? '—' }}</span></div>
                 <div class="detail"><span class="label">Payment Date</span><span class="value">{{ $payment->paid_at?->format('F j, Y') ?? '—' }}</span></div>
                 <div class="detail"><span class="label">Payment Method</span><span class="value">{{ $payment->paymentMethodOption?->label ?? '—' }}</span></div>
+                @if($payment->transaction_reference)
+                    <div class="detail"><span class="label">Transaction Reference</span><span class="value">{{ $payment->transaction_reference }}</span></div>
+                @endif
                 <div class="detail"><span class="label">Received By</span><span class="value">{{ $payment->receiver?->name ?? $payment->receiver?->email ?? '—' }}</span></div>
                 @if($payment->verified_by)
                     <div class="detail"><span class="label">Verified By</span><span class="value">{{ $payment->verifier?->name ?? $payment->verifier?->email ?? '—' }}</span></div>

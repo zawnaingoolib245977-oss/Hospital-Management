@@ -179,7 +179,14 @@
                         <span :class="{ 'lg:hidden': sidebarCollapsed }">Doctors</span>
                     </a>
                 @endcan
-
+                @can('doctors.manage')
+                    <a href="{{ route('role.doctor-schedule-requests.index', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
+                       @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.doctor-schedule-requests.*')])
+                       :title="sidebarCollapsed ? 'Schedule Requests' : null">
+                        <x-icon name="calendar-check" class="h-[18px] w-[18px] shrink-0" />
+                        <span :class="{ 'lg:hidden': sidebarCollapsed }">Schedule Requests</span>
+                    </a>
+                @endcan
                 <!-- 6. Staff -->
                 @can('staff.view')
                     @if (Route::has('role.staff.index'))

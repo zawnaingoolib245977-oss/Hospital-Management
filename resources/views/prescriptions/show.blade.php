@@ -67,7 +67,7 @@
         && ! $prescription->dispensing()->exists()
         && ! ($hasPaidInvoice ?? false))
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800" role="status">
-            Dispensing is locked until a paid cash invoice for this patient and visit is recorded.
+            Dispensing is locked until a paid invoice for this patient and visit is recorded.
         </div>
     @endif
 

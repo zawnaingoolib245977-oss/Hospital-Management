@@ -125,6 +125,37 @@ class PaymentManagementTest extends TestCase
         $this->assertSame(1, Payment::query()->count());
     }
 
+    public function test_cash_amount_is_readonly_and_server_rejects_tampered_or_stale_balance(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['payments.view', 'payments.create']);
+        $invoice = $this->invoice(100);
+        $createUrl = $this->roleRoute('role.payments.create', 'accountant').'?invoice_id='.$invoice->id;
+
+        $this->actingAs($accountant)->get($createUrl)
+            ->assertOk()
+            ->assertSee('readonly', false)
+            ->assertSee('value="100.00" readonly', false)
+            ->assertSee('data-full-amount="100.00"', false);
+
+        $payload = [
+            'invoice_id' => $invoice->id,
+            'payment_method_option_id' => $this->option('payment-method', 'cash')->id,
+        ];
+        $this->actingAs($accountant)->post($this->roleRoute('role.payments.store', 'accountant'), $payload + ['amount' => '99.00'])
+            ->assertSessionHasErrors('amount');
+        $this->assertSame(0, Payment::query()->count());
+
+        $invoice->update(['total_amount' => 87.25, 'due_amount' => 87.25]);
+        $this->actingAs($accountant)->post($this->roleRoute('role.payments.store', 'accountant'), $payload + ['amount' => '100.00'])
+            ->assertSessionHasErrors('amount');
+        $this->actingAs($accountant)->post($this->roleRoute('role.payments.store', 'accountant'), $payload + ['amount' => '87.25'])
+            ->assertSessionHasNoErrors();
+
+        $payment = Payment::query()->firstOrFail();
+        $this->assertSame('87.25', $payment->amount);
+        $this->assertEquals(87.25, (float) $invoice->fresh()->paid_amount);
+    }
+
     public function test_receipt_itemizes_all_invoice_charges_and_shows_reconciled_totals(): void
     {
         $accountant = $this->userWithPermissions('Accountant', ['payments.view', 'payments.create']);

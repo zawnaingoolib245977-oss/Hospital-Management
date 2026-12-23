@@ -122,6 +122,7 @@ class LocalRbacSeeder extends Seeder
         'invoices.create',
         'payments.view',
         'payments.create',
+        'payments.verify',
 
         // Dashboard and Reports
         'dashboard.view',
@@ -291,6 +292,7 @@ class LocalRbacSeeder extends Seeder
                 'invoices.create',
                 'payments.view',
                 'payments.create',
+                'payments.verify',
             ],
 
             'Pharmacist' => [

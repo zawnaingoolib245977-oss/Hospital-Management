@@ -63,14 +63,13 @@ class DoctorAvailabilityService
 
         $dayOfWeek = CarbonImmutable::parse($date, $timezone)->dayOfWeek;
 
-        $override = DoctorScheduleOverride::query()
+        $overrides = DoctorScheduleOverride::query()
             ->where('doctor_profile_id', $doctor->getKey())
             ->whereDate('date', $date)
-            ->first();
+            ->orderBy('start_time')
+            ->get();
         $weeklySchedules = $this->weeklySchedules($doctor, $dayOfWeek);
-        $schedules = $override === null
-            ? $weeklySchedules
-            : $this->overrideAsSchedule($override);
+        $schedules = $weeklySchedules->concat($this->overridesAsSchedules($overrides));
 
         if ($schedules->isEmpty()) {
             return $this->unavailable('no_schedule');
@@ -80,7 +79,7 @@ class DoctorAvailabilityService
 
         // Recurring breaks remain restrictions on their associated weekly slots,
         // even when the date's working hours are overridden.
-        if ($scheduleFailure === null && $override !== null) {
+        if ($scheduleFailure === null && $overrides->isNotEmpty()) {
             $weeklyFailure = $this->evaluateSchedules($weeklySchedules, $startSeconds, $endSeconds);
             if ($weeklyFailure === 'break') {
                 $scheduleFailure = 'break';
@@ -115,19 +114,18 @@ class DoctorAvailabilityService
     public function schedulesForDate(DoctorProfile $doctor, CarbonInterface $date): Collection
     {
         $dateString = $date->format('Y-m-d');
-        $override = DoctorScheduleOverride::query()
+        $overrides = DoctorScheduleOverride::query()
             ->where('doctor_profile_id', $doctor->getKey())
             ->whereDate('date', $dateString)
-            ->first();
+            ->orderBy('start_time')
+            ->get();
 
-        if ($override !== null) {
-            return $this->overrideAsSchedule($override);
-        }
-
-        return $this->weeklySchedules(
+        $weeklySchedules = $this->weeklySchedules(
             $doctor,
             CarbonImmutable::parse($dateString, $this->hospitalTimezone())->dayOfWeek,
         );
+
+        return $weeklySchedules->concat($this->overridesAsSchedules($overrides));
     }
 
     private function weeklySchedules(DoctorProfile $doctor, int $dayOfWeek): Collection
@@ -141,17 +139,19 @@ class DoctorAvailabilityService
     }
 
     /** @return Collection<int, DoctorSchedule> */
-    private function overrideAsSchedule(DoctorScheduleOverride $override): Collection
+    private function overridesAsSchedules(Collection $overrides): Collection
     {
-        $schedule = new DoctorSchedule([
-            'start_time' => $override->start_time,
-            'end_time' => $override->end_time,
-            'slot_duration_minutes' => $override->slot_duration_minutes,
-            'is_active' => true,
-        ]);
-        $schedule->setRelation('breaks', new Collection);
+        return $overrides->map(function (DoctorScheduleOverride $override): DoctorSchedule {
+            $schedule = new DoctorSchedule([
+                'start_time' => $override->start_time,
+                'end_time' => $override->end_time,
+                'slot_duration_minutes' => $override->slot_duration_minutes,
+                'is_active' => true,
+            ]);
+            $schedule->setRelation('breaks', new Collection);
 
-        return new Collection([$schedule]);
+            return $schedule;
+        });
     }
 
     private function checkEligibility(DoctorProfile $doctor): ?string

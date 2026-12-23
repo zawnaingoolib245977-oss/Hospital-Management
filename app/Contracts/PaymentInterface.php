@@ -19,11 +19,15 @@ interface PaymentInterface extends BaseInterface
 
     public function lockInvoice(int $invoiceId): ?Invoice;
 
-    public function hasPendingPayment(int $invoiceId): bool;
+    public function lockPayment(int $paymentId): ?Payment;
+
+    public function hasPendingPayment(int $invoiceId, ?int $exceptPaymentId = null): bool;
 
     public function hasSuccessfulPayment(int $invoiceId): bool;
 
     public function createPayment(array $attributes): Payment;
+
+    public function updatePayment(Payment $payment, array $attributes): Payment;
 
     public function updateInvoice(Invoice $invoice, array $attributes): Invoice;
 

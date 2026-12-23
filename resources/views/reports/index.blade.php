@@ -48,6 +48,7 @@
                         <select name="payment_method" class="input-control mt-1">
                             <option value="">All methods</option>
                             <option value="cash" @selected($report['filters']['payment_method'] === 'cash')>Cash</option>
+                            <option value="kpay" @selected($report['filters']['payment_method'] === 'kpay')>KBZPay (KPay)</option>
                         </select>
                     </label>
                 @endif

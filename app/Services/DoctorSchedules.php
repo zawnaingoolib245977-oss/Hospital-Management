@@ -49,12 +49,13 @@ class DoctorSchedules extends Common
         DB::transaction(function () use ($doctor, $dates, $values): void {
             $doctor = DoctorProfile::query()->whereKey($doctor->getKey())->lockForUpdate()->firstOrFail();
             foreach ($dates as $date) {
-                if (DoctorScheduleOverride::query()->where('doctor_profile_id', $doctor->getKey())->whereDate('date', $date)->lockForUpdate()->exists()) {
-                    throw ValidationException::withMessages(['dates' => 'A date-specific schedule already exists for '.CarbonImmutable::parse($date)->format('M d, Y').'. Edit the existing override instead.']);
-                }
                 $attributes = ['doctor_profile_id' => $doctor->getKey(), 'date' => $date] + $values;
-                $this->assertOverridePreservesAppointments($doctor, $date, $attributes);
+                $this->assertOverrideValuesValid($attributes);
+                $existing = DoctorScheduleOverride::query()->where('doctor_profile_id', $doctor->getKey())->whereDate('date', $date)->lockForUpdate()->get();
+                $this->assertNoOverrideOverlap($existing, $attributes);
+                $this->assertNoPartialOverlapWithWeeklySlots($doctor, $date, $attributes);
                 $override = DoctorScheduleOverride::query()->create($attributes);
+                $this->assertEffectiveSchedulePreservesAppointments($doctor, $date);
                 $this->recordHistory('schedule_override', $override, 'created', null, $override->getAttributes());
             }
         });
@@ -67,9 +68,13 @@ class DoctorSchedules extends Common
             $override = DoctorScheduleOverride::query()->whereKey($override->getKey())->lockForUpdate()->firstOrFail();
             abort_unless((int) $override->doctor_profile_id === (int) $doctor->getKey(), 404);
             $attributes = array_merge($override->getAttributes(), $values);
-            $this->assertOverridePreservesAppointments($doctor, $override->date->toDateString(), $attributes);
+            $this->assertOverrideValuesValid($attributes);
+            $existing = DoctorScheduleOverride::query()->where('doctor_profile_id', $doctor->getKey())->whereDate('date', $override->date)->where('id', '<>', $override->getKey())->lockForUpdate()->get();
+            $this->assertNoOverrideOverlap($existing, $attributes);
+            $this->assertNoPartialOverlapWithWeeklySlots($doctor, $override->date->toDateString(), $attributes);
             $before = $override->getAttributes();
             $override->update($values);
+            $this->assertEffectiveSchedulePreservesAppointments($doctor, $override->date->toDateString());
             $this->recordHistory('schedule_override', $override, 'updated', $before, $override->getAttributes());
         });
     }
@@ -80,57 +85,93 @@ class DoctorSchedules extends Common
             $doctor = DoctorProfile::query()->whereKey($doctor->getKey())->lockForUpdate()->firstOrFail();
             $override = DoctorScheduleOverride::query()->whereKey($override->getKey())->lockForUpdate()->firstOrFail();
             abort_unless((int) $override->doctor_profile_id === (int) $doctor->getKey(), 404);
-            $this->assertWeeklySchedulePreservesAppointments($doctor, $override->date->toDateString());
             $before = $override->getAttributes();
             $override->delete();
+            $this->assertEffectiveSchedulePreservesAppointments($doctor, $override->date->toDateString());
             $this->recordHistory('schedule_override', $override, 'deleted', $before, null);
         });
     }
 
-    private function assertOverridePreservesAppointments(DoctorProfile $doctor, string $date, array $schedule): void
+    private function assertOverrideValuesValid(array $schedule): void
     {
-        $confirmedId = (int) $this->appointmentStatuses->resolveStatus('confirmed')->getKey();
-        $appointments = Appointment::query()->where('doctor_profile_id', $doctor->getKey())
-            ->where('status_option_id', $confirmedId)->whereDate('appointment_date', $date)
-            ->orderBy('start_time')->lockForUpdate()->get(['appointment_date', 'start_time', 'end_time']);
         $start = $this->timeToSeconds((string) $schedule['start_time']);
         $end = $this->timeToSeconds((string) $schedule['end_time']);
-        $duration = (int) $schedule['slot_duration_minutes'] * 60;
-        $conflicts = [];
-        foreach ($appointments as $appointment) {
-            $appointmentStart = $this->timeToSeconds((string) $appointment->start_time);
-            $appointmentEnd = $this->timeToSeconds((string) $appointment->end_time);
-            if ($duration <= 0 || $appointmentStart < $start || $appointmentEnd > $end
-                || $appointmentEnd - $appointmentStart !== $duration || ($appointmentStart - $start) % $duration !== 0) {
-                $conflicts[] = $this->formatAppointmentRange($appointment);
-            }
-        }
-        if ($conflicts !== []) {
-            throw ValidationException::withMessages(['start_time' => 'This override conflicts with confirmed appointments at '.implode('; ', $conflicts).'. Existing appointments were not changed.']);
+        if ($start >= $end || (int) $schedule['slot_duration_minutes'] < 1) {
+            throw ValidationException::withMessages(['start_time' => 'The specific schedule must have a valid time range and slot duration.']);
         }
     }
 
-    private function assertWeeklySchedulePreservesAppointments(DoctorProfile $doctor, string $date): void
+    private function assertNoOverrideOverlap($existing, array $schedule): void
     {
-        $day = CarbonImmutable::parse($date, $this->hospitalTimezone())->dayOfWeek;
-        $schedules = $doctor->schedules()->where('day_of_week', $day)->where('is_active', true)->with('breaks')->get();
+        $start = $this->timeToSeconds((string) $schedule['start_time']);
+        $end = $this->timeToSeconds((string) $schedule['end_time']);
+        foreach ($existing as $override) {
+            if ($start < $this->timeToSeconds((string) $override->end_time)
+                && $end > $this->timeToSeconds((string) $override->start_time)) {
+                throw ValidationException::withMessages(['start_time' => 'Specific schedule entries on the same date cannot overlap.']);
+            }
+        }
+    }
+
+    private function assertNoPartialOverlapWithWeeklySlots(DoctorProfile $doctor, string $date, array $schedule): void
+    {
+        $duration = (int) $schedule['slot_duration_minutes'] * 60;
+        $start = $this->timeToSeconds((string) $schedule['start_time']);
+        $end = $this->timeToSeconds((string) $schedule['end_time']);
+        $weeklySchedules = $doctor->schedules()
+            ->where('day_of_week', CarbonImmutable::parse($date, $this->hospitalTimezone())->dayOfWeek)
+            ->where('is_active', true)->get();
+
+        for ($overrideStart = $start; $overrideStart + $duration <= $end; $overrideStart += $duration) {
+            $overrideEnd = $overrideStart + $duration;
+            foreach ($weeklySchedules as $weekly) {
+                $weeklyDuration = (int) $weekly->slot_duration_minutes * 60;
+                $weeklyStart = $this->timeToSeconds((string) $weekly->start_time);
+                $weeklyEnd = $this->timeToSeconds((string) $weekly->end_time);
+                if ($weeklyDuration <= 0) continue;
+                for ($weeklySlotStart = $weeklyStart; $weeklySlotStart + $weeklyDuration <= $weeklyEnd; $weeklySlotStart += $weeklyDuration) {
+                    $weeklySlotEnd = $weeklySlotStart + $weeklyDuration;
+                    $overlaps = $overrideStart < $weeklySlotEnd && $overrideEnd > $weeklySlotStart;
+                    if ($overlaps && ($overrideStart !== $weeklySlotStart || $overrideEnd !== $weeklySlotEnd)) {
+                        throw ValidationException::withMessages(['start_time' => 'Specific schedule slots must not partially overlap regular schedule slots.']);
+                    }
+                }
+            }
+        }
+    }
+
+    private function assertEffectiveSchedulePreservesAppointments(DoctorProfile $doctor, string $date): void
+    {
+        $schedules = $doctor->schedules()->where('day_of_week', CarbonImmutable::parse($date, $this->hospitalTimezone())->dayOfWeek)
+            ->where('is_active', true)->with('breaks')->get();
+        foreach (DoctorScheduleOverride::query()->where('doctor_profile_id', $doctor->getKey())->whereDate('date', $date)->get() as $override) {
+            $schedule = new DoctorSchedule([
+                'start_time' => $override->start_time,
+                'end_time' => $override->end_time,
+                'slot_duration_minutes' => $override->slot_duration_minutes,
+                'is_active' => true,
+            ]);
+            $schedule->setRelation('breaks', new \Illuminate\Database\Eloquent\Collection);
+            $schedules->push($schedule);
+        }
         $confirmedId = (int) $this->appointmentStatuses->resolveStatus('confirmed')->getKey();
         $conflicts = [];
-        foreach (Appointment::query()->where('doctor_profile_id', $doctor->getKey())->where('status_option_id', $confirmedId)
-            ->whereDate('appointment_date', $date)->orderBy('start_time')->lockForUpdate()
-            ->get(['appointment_date', 'start_time', 'end_time']) as $appointment) {
-            $start = $this->timeToSeconds((string) $appointment->start_time);
-            $end = $this->timeToSeconds((string) $appointment->end_time);
-            $covered = $schedules->contains(function (DoctorSchedule $schedule) use ($start, $end): bool {
+        foreach (Appointment::query()->where('doctor_profile_id', $doctor->getKey())
+            ->where('status_option_id', $confirmedId)->whereDate('appointment_date', $date)
+            ->orderBy('start_time')->lockForUpdate()->get(['appointment_date', 'start_time', 'end_time']) as $appointment) {
+            $appointmentStart = $this->timeToSeconds((string) $appointment->start_time);
+            $appointmentEnd = $this->timeToSeconds((string) $appointment->end_time);
+            $covered = $schedules->contains(function (DoctorSchedule $schedule) use ($appointmentStart, $appointmentEnd): bool {
+                $start = $this->timeToSeconds((string) $schedule->start_time);
+                $end = $this->timeToSeconds((string) $schedule->end_time);
                 $duration = (int) $schedule->slot_duration_minutes * 60;
-                $scheduleStart = $this->timeToSeconds((string) $schedule->start_time);
-                $scheduleEnd = $this->timeToSeconds((string) $schedule->end_time);
-                if ($duration <= 0 || $start < $scheduleStart || $end > $scheduleEnd || $end - $start !== $duration || ($start - $scheduleStart) % $duration !== 0) {
+                if ($duration <= 0 || $appointmentStart < $start || $appointmentEnd > $end
+                    || $appointmentEnd - $appointmentStart !== $duration || ($appointmentStart - $start) % $duration !== 0) {
                     return false;
                 }
                 return ! $schedule->breaks->contains(fn ($break) =>
-                    $start < $this->timeToSeconds((string) $break->break_end_time)
-                    && $end > $this->timeToSeconds((string) $break->break_start_time)
+                    $appointmentStart < $this->timeToSeconds((string) $break->break_end_time)
+                    && $appointmentEnd > $this->timeToSeconds((string) $break->break_start_time)
                 );
             });
             if (! $covered) {
@@ -138,7 +179,7 @@ class DoctorSchedules extends Common
             }
         }
         if ($conflicts !== []) {
-            throw ValidationException::withMessages(['date' => 'Removing this override would conflict with confirmed appointments at '.implode('; ', $conflicts).'. Existing appointments were not changed.']);
+            throw ValidationException::withMessages(['start_time' => 'This change would leave confirmed appointments outside the effective schedule at '.implode('; ', $conflicts).'. Existing appointments were not changed.']);
         }
     }
 

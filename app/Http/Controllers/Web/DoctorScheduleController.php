@@ -12,18 +12,32 @@ use App\Models\DoctorSchedule;
 use App\Models\DoctorScheduleOverride;
 use App\Models\DoctorScheduleBreak;
 use App\Models\DoctorUnavailability;
+use App\Models\DoctorScheduleRequest;
+use App\Services\DoctorScheduleApproval;
 use App\Services\DoctorSchedules;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 
 class DoctorScheduleController extends Controller
 {
-    public function __construct(private DoctorSchedules $schedules)
+    public function __construct(private DoctorScheduleApproval $approval, private DoctorSchedules $schedules) {}
+
+    public function requests(string $roleSlug): View
     {
+        abort_unless(request()->user()?->hasRole('Hospital Admin'), 403);
+        return view('doctor-schedules.requests', ['requests' => DoctorScheduleRequest::query()->with(['doctorProfile.staff.user', 'reviewer'])->latest()->paginate(25)]);
     }
 
+    public function reviewRequest(Request $request, string $roleSlug, DoctorScheduleRequest $scheduleRequest): RedirectResponse
+    {
+        abort_unless(request()->user()?->hasRole('Hospital Admin'), 403);
+        $data = $request->validate(['decision' => ['required', 'in:approve,reject'], 'rejection_reason' => ['required_if:decision,reject', 'nullable', 'string', 'max:2000']]);
+        $this->approval->review($scheduleRequest, (int) $request->user()->getKey(), $data['decision'] === 'approve', $data['rejection_reason'] ?? null);
+        return back()->with('success', 'Schedule request reviewed.');
+    }
     public function listSchedules(string $roleSlug, DoctorProfile $doctor): View
     {
         $this->authorizeScheduleAccess($doctor);
@@ -164,6 +178,7 @@ class DoctorScheduleController extends Controller
             'overrides' => $this->schedules->overridesForDoctor($doctor),
             'selfService' => true,
             'unavailabilities' => $doctor->unavailabilities()->where('is_active', true)->orderBy('start_datetime')->get(),
+            'requests' => DoctorScheduleRequest::query()->where('doctor_profile_id', $doctor->getKey())->latest()->get(),
         ]);
     }
 
@@ -171,11 +186,17 @@ class DoctorScheduleController extends Controller
     {
         $data = $request->validated();
         try {
-            $this->schedules->createOverrides($this->currentDoctor(), $data['dates'], [
-                'start_time' => $data['start_time'],
-                'end_time' => $data['end_time'],
-                'slot_duration_minutes' => $data['slot_duration_minutes'],
-            ]);
+            DB::transaction(function () use ($data): void {
+                $doctor = $this->currentDoctor();
+                foreach ($data['dates'] as $date) {
+                    $this->approval->submit($doctor, 'specific_schedule', 'create', null, [
+                        'date' => $date,
+                        'start_time' => $data['start_time'],
+                        'end_time' => $data['end_time'],
+                        'slot_duration_minutes' => $data['slot_duration_minutes'],
+                    ]);
+                }
+            });
         } catch (ValidationException $exception) {
             $message = $exception->errors()['start_time'][0] ?? null;
             if (is_string($message) && str_starts_with($message, 'This override conflicts with confirmed appointments at ')) {
@@ -186,7 +207,7 @@ class DoctorScheduleController extends Controller
             throw $exception;
         }
 
-        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedules were saved.');
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule requests were submitted for review.');
     }
 
     public function updateMyOverride(Request $request, string $roleSlug, DoctorScheduleOverride $override): RedirectResponse
@@ -199,7 +220,7 @@ class DoctorScheduleController extends Controller
             'slot_duration_minutes' => ['required', 'integer', 'min:1'],
         ]);
         try {
-            $this->schedules->updateOverride($doctor, $override, $data);
+            $this->approval->submit($doctor, 'specific_schedule', 'update', (int) $override->getKey(), $data);
         } catch (ValidationException $exception) {
             $message = $exception->errors()['start_time'][0] ?? null;
             if (is_string($message) && str_starts_with($message, 'This override conflicts with confirmed appointments at ')) {
@@ -210,16 +231,16 @@ class DoctorScheduleController extends Controller
             throw $exception;
         }
 
-        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule updated.');
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule change was submitted for review.');
     }
 
     public function deleteMyOverride(string $roleSlug, DoctorScheduleOverride $override): RedirectResponse
     {
         $doctor = $this->currentDoctor();
         abort_unless((int) $override->doctor_profile_id === (int) $doctor->getKey(), 404);
-        $this->schedules->deleteOverride($doctor, $override);
+        $this->approval->submit($doctor, 'specific_schedule', 'delete', (int) $override->getKey(), []);
 
-        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule removed.');
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Date-specific schedule removal was submitted for review.');
     }
 
     public function myCreateSchedulePage(string $roleSlug): View
@@ -288,16 +309,17 @@ class DoctorScheduleController extends Controller
 
     public function addMyUnavailability(DoctorUnavailabilityRequest $request, string $roleSlug): RedirectResponse
     {
-        $this->schedules->createUnavailability($this->currentDoctor(), $request->validated());
+        $this->approval->submit($this->currentDoctor(), 'leave', 'create', null, $request->validated());
 
-        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Unavailable dates were added.');
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Leave request was submitted for review.');
     }
 
     public function deactivateMyUnavailability(string $roleSlug, DoctorUnavailability $unavailability): RedirectResponse
     {
-        $this->schedules->deactivateUnavailability($this->currentDoctor(), $unavailability);
+        abort_unless((int) $unavailability->doctor_profile_id === (int) $this->currentDoctor()->getKey(), 404);
+        $this->approval->submit($this->currentDoctor(), 'leave', 'deactivate', (int) $unavailability->getKey(), []);
 
-        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Unavailable dates were removed.');
+        return redirect()->route('role.doctor-schedules.index', ['roleSlug' => $roleSlug])->with('success', 'Leave removal was submitted for review.');
     }
 
     public function addMyBreak(DoctorScheduleBreakRequest $request, string $roleSlug, DoctorSchedule $schedule): RedirectResponse

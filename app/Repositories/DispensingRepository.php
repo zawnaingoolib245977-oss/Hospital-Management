@@ -95,7 +95,7 @@ class DispensingRepository extends BaseRepository implements DispensingInterface
                     ->where('key', 'paid')
                     ->whereHas('category', fn ($category) => $category->where('key', 'payment-status')))
                 ->whereHas('paymentMethodOption', fn ($method) => $method
-                    ->where('key', 'cash')
+                    ->whereIn('key', ['cash', 'kpay'])
                     ->whereHas('category', fn ($category) => $category->where('key', 'payment-method'))));
     }
 

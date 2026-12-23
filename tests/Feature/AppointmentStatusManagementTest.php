@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Appointment;
 use App\Models\AppointmentStatusHistory;
+use App\Models\Consultation;
 use App\Models\Department;
 use App\Models\DoctorProfile;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
+use App\Models\PatientVisit;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Staff;
@@ -339,7 +341,7 @@ class AppointmentStatusManagementTest extends TestCase
         $this->assertSame('Patient requested cancellation.', $cancelledAppointment->cancellation_reason);
     }
 
-    public function test_confirmed_appointment_shows_completion_no_show_and_cancel_actions(): void
+    public function test_confirmed_future_appointment_shows_completion_and_cancel_but_not_no_show(): void
     {
         $this->statuses['confirmed']->update([
             'value' => 'Approved',
@@ -359,13 +361,184 @@ class AppointmentStatusManagementTest extends TestCase
             ]))
             ->assertOk()
             ->assertSeeText('Complete')
-            ->assertSeeText('No Show')
+            ->assertDontSeeText('No Show')
             ->assertSeeText('Cancel')
             ->assertDontSeeText('Confirm')
             ->assertDontSee(route('role.appointments.confirm', [
                 'roleSlug' => 'appointment-status-admin',
                 'appointment' => $this->appointment->id,
             ], false));
+    }
+
+    public function test_no_show_is_hidden_and_rejected_until_todays_full_scheduled_end_datetime_passes(): void
+    {
+        $this->appointment->update([
+            'appointment_date' => '2026-12-13',
+            'start_time' => '19:00:00',
+            'end_time' => '19:30:00',
+            'status_option_id' => $this->statuses['confirmed']->id,
+        ]);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-13 18:59:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-12-13 18:59:00', 'Asia/Yangon'));
+        $noShowUrl = route('role.appointments.no-show', ['roleSlug' => 'appointment-status-admin', 'appointment' => $this->appointment->id]);
+
+        $this->actingAs($this->actor)
+            ->get(route('role.appointments.show', ['roleSlug' => 'appointment-status-admin', 'id' => $this->appointment->id]))
+            ->assertOk()->assertDontSee($noShowUrl, false);
+        $this->actingAs($this->actor)
+            ->get(route('role.appointments.index', ['roleSlug' => 'appointment-status-admin']))
+            ->assertOk()->assertDontSee($noShowUrl, false);
+        $this->actingAs($this->actor)
+            ->patch($noShowUrl)
+            ->assertRedirect()
+            ->assertSessionHas('error', 'An appointment can be marked as no show only after its scheduled end time has passed.');
+        $this->assertSame('confirmed', $this->appointment->fresh()->statusOption->key);
+        $this->assertNull($this->appointment->fresh()->no_show_at);
+        $this->assertDatabaseCount('appointment_status_histories', 0);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-13 19:30:01', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-12-13 19:30:01', 'Asia/Yangon'));
+        $this->actingAs($this->actor)
+            ->get(route('role.appointments.show', ['roleSlug' => 'appointment-status-admin', 'id' => $this->appointment->id]))
+            ->assertOk()->assertSee($noShowUrl, false);
+        $this->actingAs($this->actor)
+            ->get(route('role.appointments.index', ['roleSlug' => 'appointment-status-admin']))
+            ->assertOk()->assertSee($noShowUrl, false);
+        $this->actingAs($this->actor)->patch($noShowUrl)->assertSessionHas('success');
+
+        $this->assertSame('no_show', $this->appointment->fresh()->statusOption->key);
+        $this->assertNotNull($this->appointment->fresh()->no_show_at);
+        $this->assertSame($this->actor->id, $this->appointment->fresh()->no_show_by);
+        $this->assertDatabaseHas('appointment_status_histories', ['appointment_id' => $this->appointment->id, 'action' => 'no_show', 'changed_by_user_id' => $this->actor->id]);
+    }
+
+    public function test_non_confirmed_appointment_cannot_be_marked_no_show_even_after_its_end_time(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 10:00:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-12-15 10:00:00', 'Asia/Yangon'));
+        $noShowUrl = route('role.appointments.no-show', ['roleSlug' => 'appointment-status-admin', 'appointment' => $this->appointment->id]);
+
+        $this->actingAs($this->actor)
+            ->get(route('role.appointments.show', ['roleSlug' => 'appointment-status-admin', 'id' => $this->appointment->id]))
+            ->assertOk()->assertDontSee($noShowUrl, false);
+        $this->actingAs($this->actor)->patch($noShowUrl)->assertRedirect()->assertSessionHas('error');
+        $this->assertSame('pending', $this->appointment->fresh()->statusOption->key);
+        $this->assertNull($this->appointment->fresh()->no_show_at);
+        $this->assertDatabaseCount('appointment_status_histories', 0);
+    }
+
+    public function test_existing_past_confirmed_appointment_shows_mark_as_no_show_in_list_and_details(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 10:00:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-12-15 10:00:00', 'Asia/Yangon'));
+        $this->appointment->update(['status_option_id' => $this->statuses['confirmed']->id]);
+        $visitCategory = MasterDataCategory::create([
+            'key' => 'visit-status',
+            'name' => 'Visit Status',
+            'sort_order' => 3,
+            'is_active' => true,
+        ]);
+        $waitingStatus = MasterDataItem::create([
+            'master_data_category_id' => $visitCategory->id,
+            'key' => 'waiting',
+            'value' => 'Waiting',
+            'label' => 'Waiting',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $legacyVisit = PatientVisit::create([
+            'visit_code' => 'VIS-LEGACY-NO-CHECKIN',
+            'patient_id' => $this->appointment->patient_id,
+            'appointment_id' => $this->appointment->id,
+            'doctor_profile_id' => $this->appointment->doctor_profile_id,
+            'visit_date' => $this->appointment->appointment_date->toDateString(),
+            'queue_number' => 1,
+            'status_option_id' => $waitingStatus->id,
+            'checked_in_at' => null,
+        ]);
+        $this->assertNull($legacyVisit->checked_in_at);
+        $this->assertDatabaseMissing('consultations', ['patient_visit_id' => $legacyVisit->id]);
+        $adminRole = Role::firstOrCreate(['name' => 'Hospital Admin', 'guard_name' => 'web']);
+        foreach (['appointments.view', 'appointments.update'] as $permissionName) {
+            $permission = Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
+            $adminRole->givePermissionTo($permission);
+        }
+        $admin = User::factory()->create();
+        $admin->assignRole($adminRole);
+        $roleSlug = 'hospital-admin';
+        $noShowUrl = route('role.appointments.no-show', ['roleSlug' => $roleSlug, 'appointment' => $this->appointment->id]);
+
+        $this->actingAs($admin)
+            ->get(route('role.appointments.show', ['roleSlug' => $roleSlug, 'id' => $this->appointment->id]))
+            ->assertOk()->assertSee('Mark as No Show')->assertSee($noShowUrl, false);
+        $this->actingAs($admin)
+            ->get(route('role.appointments.index', ['roleSlug' => $roleSlug]))
+            ->assertOk()
+            ->assertSeeInOrder(['Mark as No Show', 'aria-label="Manage '.$this->appointment->appointment_code.'"'])
+            ->assertSee($noShowUrl, false);
+
+        $this->actingAs($admin)->patch($noShowUrl)->assertSessionHas('success');
+        $appointment = $this->appointment->fresh();
+        $this->assertSame('no_show', $appointment->statusOption->key);
+        $this->assertNotNull($appointment->no_show_at);
+        $this->assertSame($admin->id, $appointment->no_show_by);
+        $this->assertDatabaseHas('appointment_status_histories', [
+            'appointment_id' => $appointment->id,
+            'action' => 'no_show',
+            'changed_by_user_id' => $admin->id,
+        ]);
+    }
+
+    public function test_past_confirmed_appointment_with_consultation_cannot_be_marked_no_show_even_without_appointment_checkin_timestamp(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 10:00:00', 'Asia/Yangon'));
+        LaravelCarbon::setTestNow(LaravelCarbon::parse('2026-12-15 10:00:00', 'Asia/Yangon'));
+        $this->appointment->update(['status_option_id' => $this->statuses['confirmed']->id]);
+        $visitCategory = MasterDataCategory::create([
+            'key' => 'visit-status',
+            'name' => 'Visit Status',
+            'sort_order' => 3,
+            'is_active' => true,
+        ]);
+        $waitingStatus = MasterDataItem::create([
+            'master_data_category_id' => $visitCategory->id,
+            'key' => 'waiting',
+            'value' => 'Waiting',
+            'label' => 'Waiting',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        $visit = PatientVisit::create([
+            'visit_code' => 'VIS-LEGACY-CONSULTED',
+            'patient_id' => $this->appointment->patient_id,
+            'appointment_id' => $this->appointment->id,
+            'doctor_profile_id' => $this->appointment->doctor_profile_id,
+            'visit_date' => $this->appointment->appointment_date->toDateString(),
+            'queue_number' => 1,
+            'status_option_id' => $waitingStatus->id,
+            'checked_in_at' => null,
+        ]);
+        Consultation::create([
+            'consultation_code' => 'CON-LEGACY-CONSULTED',
+            'patient_visit_id' => $visit->id,
+            'doctor_profile_id' => $this->appointment->doctor_profile_id,
+            'consulted_at' => '2026-12-14 09:10:00',
+        ]);
+        $noShowUrl = route('role.appointments.no-show', [
+            'roleSlug' => 'appointment-status-admin',
+            'appointment' => $this->appointment->id,
+        ]);
+
+        $this->actingAs($this->actor)
+            ->get(route('role.appointments.show', ['roleSlug' => 'appointment-status-admin', 'id' => $this->appointment->id]))
+            ->assertOk()
+            ->assertDontSee($noShowUrl, false);
+        $this->actingAs($this->actor)
+            ->patch($noShowUrl)
+            ->assertRedirect()
+            ->assertSessionHas('error', 'A checked-in appointment cannot be marked as no show.');
+        $this->assertSame('confirmed', $this->appointment->fresh()->statusOption->key);
+        $this->assertDatabaseCount('appointment_status_histories', 0);
     }
 
     public function test_unauthenticated_users_cannot_access_appointment_routes(): void

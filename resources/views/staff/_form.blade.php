@@ -238,7 +238,7 @@
             >
                 <option value="">Select status</option>
 
-                @foreach ($employmentStatuses as $status)
+                @foreach ($employmentStatuses->whereIn('key', ['active', 'inactive']) as $status)
                     <option
                         value="{{ $status->id }}"
                         {{ (string) old('employment_status_option_id', $currentStaff?->employment_status_option_id ?? '') === (string) $status->id ? 'selected' : '' }}

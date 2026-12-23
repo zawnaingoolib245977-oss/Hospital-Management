@@ -15,11 +15,13 @@ class FinancialStatusBadgeTest extends TestCase
         $this->assertBadge('invoice', 'partial', 'Legacy record', 'border-slate-200 bg-slate-100 text-slate-700', 'Partial');
     }
 
-    public function test_payment_badges_only_present_paid_and_unpaid_as_active_statuses(): void
+    public function test_payment_badges_present_paid_pending_failed_and_unpaid_as_active_statuses(): void
     {
         $this->assertBadge('payment', 'paid', 'Paid', 'border-emerald-200 bg-emerald-50 text-emerald-800');
         $this->assertBadge('payment', 'unpaid', 'Unpaid', 'border-amber-200 bg-amber-50 text-amber-800');
-        $this->assertBadge('payment', 'pending', 'Legacy record', 'border-slate-200 bg-slate-100 text-slate-700', 'Pending');
+        $this->assertBadge('payment', 'pending', 'Pending', 'border-amber-200 bg-amber-50 text-amber-800');
+        $this->assertBadge('payment', 'failed', 'Failed', 'border-red-200 bg-red-50 text-red-800');
+        $this->assertBadge('payment', 'processing', 'Legacy record', 'border-slate-200 bg-slate-100 text-slate-700', 'Processing');
     }
 
     private function assertBadge(string $type, string $statusKey, string $expectedLabel, string $expectedClasses, ?string $storedLabel = null): void

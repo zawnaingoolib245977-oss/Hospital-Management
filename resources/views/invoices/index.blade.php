@@ -13,7 +13,7 @@
         <button class="btn-primary inline-flex w-full justify-center whitespace-nowrap xl:col-span-1" type="submit">Search</button>
         <a class="btn-secondary inline-flex w-full justify-center whitespace-nowrap xl:col-span-2" href="{{ route('role.invoices.index', ['roleSlug' => request()->route('roleSlug')]) }}">Clear</a>
     </form>
-    <div class="surface-card overflow-hidden">
+    <div class="surface-card overflow-hidden text-sm">
         @if($invoices->isNotEmpty())
             <div class="overflow-x-auto"><table class="w-full min-w-[850px] text-left"><thead><tr class="table-heading border-b border-slate-100"><th class="px-5 py-4">Invoice</th><th class="px-5 py-4">Patient</th><th class="px-5 py-4">Visit</th><th class="px-5 py-4">Date</th><th class="px-5 py-4">Status</th><th class="px-5 py-4 text-right">Total</th><th class="px-5 py-4"></th></tr></thead><tbody class="divide-y divide-slate-100">
             @foreach($invoices as $invoice)<tr class="hover:bg-slate-50/70"><td class="px-5 py-4 font-semibold">{{ $invoice->invoice_code }}</td><td class="px-5 py-4">{{ $invoice->patient?->full_name }}<div class="text-xs text-slate-500">{{ $invoice->patient?->patient_code }}</div></td><td class="px-5 py-4">{{ $invoice->patientVisit?->visit_code ?? '—' }}</td><td class="px-5 py-4">{{ $invoice->invoice_date?->format('M d, Y') }}</td><td class="px-5 py-4"><x-financial-status-badge type="invoice" :status-key="$invoice->statusOption?->key" :label="$invoice->statusOption?->label ?? 'Unknown'" /></td><td class="px-5 py-4 text-right"><x-currency-amount :amount="$invoice->total_amount" /></td><td class="px-5 py-4 text-right"><a class="icon-button" href="{{ route('role.invoices.show', ['roleSlug' => request()->route('roleSlug'), 'invoice' => $invoice]) }}" aria-label="View invoice {{ $invoice->invoice_code }}" title="View invoice"><x-icon name="eye" class="h-4 w-4" /></a></td></tr>@endforeach
@@ -22,7 +22,7 @@
     </div>
 
     @can('invoices.create')
-        <section class="surface-card overflow-hidden" aria-labelledby="billable-visits-heading">
+        <section class="surface-card overflow-hidden text-sm" aria-labelledby="billable-visits-heading">
             <div class="border-b border-slate-100 px-5 py-4">
                 <h2 id="billable-visits-heading" class="text-base font-bold text-slate-900">Completed Visits Ready for Invoicing</h2>
                 <p class="mt-1 text-sm text-slate-500">Completed consultations and completed dispensing items that have not yet been invoiced.</p>

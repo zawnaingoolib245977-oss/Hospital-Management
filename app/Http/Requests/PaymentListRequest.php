@@ -16,7 +16,7 @@ class PaymentListRequest extends FormRequest
     {
         return [
             'search' => ['nullable', 'string', 'max:255'],
-            'status' => ['nullable', Rule::in(['paid', 'unpaid'])],
+            'status' => ['nullable', Rule::in(['paid', 'pending', 'failed', 'unpaid'])],
         ];
     }
 }

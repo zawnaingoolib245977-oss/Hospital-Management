@@ -66,6 +66,7 @@ class Staffs extends Common
                 ->get(['id', 'name']),
             'employmentStatuses' => MasterDataItem::query()
                 ->whereHas('category', fn ($query) => $query->where('key', 'status'))
+                ->whereIn('key', ['active', 'inactive'])
                 ->where('is_active', true)
                 ->orderBy('sort_order')
                 ->get(['id', 'key', 'value', 'label', 'is_active']),

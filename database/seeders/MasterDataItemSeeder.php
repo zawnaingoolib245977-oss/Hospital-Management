@@ -49,6 +49,7 @@ class MasterDataItemSeeder extends Seeder
 
             'payment-method' => [
                 ['key' => 'cash', 'value' => 'Cash', 'label' => 'Cash'],
+                ['key' => 'kpay', 'value' => 'KBZPay (KPay)', 'label' => 'KBZPay (KPay)'],
             ],
 
             'shipping-status' => [

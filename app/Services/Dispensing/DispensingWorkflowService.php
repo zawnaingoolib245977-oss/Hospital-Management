@@ -99,7 +99,7 @@ class DispensingWorkflowService
                 || ! $this->dispensings->lockPaidInvoiceForVisit((int) $visit->getKey(), (int) $patientId)) {
                 return DispensingResult::failed(
                     'payment_required',
-                    'A paid cash invoice for this patient and visit is required before dispensing.'
+                    'A paid invoice for this patient and visit is required before dispensing.'
                 );
             }
 

@@ -150,6 +150,8 @@ class AppointmentRepository extends BaseRepository implements AppointmentInterfa
             'doctorProfile.staff.user:id,first_name,middle_name,last_name,email',
             'doctorProfile.staff.department:id,name',
             'statusOption:id,key,value,label,is_active',
+            'visit:id,appointment_id,checked_in_at',
+            'visit.consultation:id,patient_visit_id',
             'creator:id,first_name,middle_name,last_name,email',
         ]);
 

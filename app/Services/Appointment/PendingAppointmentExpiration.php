@@ -9,6 +9,26 @@ use Carbon\CarbonInterface;
 /** Shared cutoff rules for scheduled expiration and slot availability. */
 class PendingAppointmentExpiration
 {
+    public function hasScheduledEndPassed(Appointment $appointment, ?CarbonInterface $currentTime = null): bool
+    {
+        $timezone = $this->hospitalTimezone();
+        $now = $currentTime !== null
+            ? CarbonImmutable::instance($currentTime)->setTimezone($timezone)
+            : CarbonImmutable::now($timezone);
+
+        try {
+            $scheduledEnd = CarbonImmutable::createFromFormat(
+                '!Y-m-d H:i:s',
+                $appointment->appointment_date->format('Y-m-d').' '.(string) $appointment->end_time,
+                $timezone,
+            );
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $scheduledEnd !== false && $now->greaterThanOrEqualTo($scheduledEnd);
+    }
+
     public function isExpired(Appointment $appointment, ?CarbonInterface $currentTime = null): bool
     {
         $timezone = $this->hospitalTimezone();

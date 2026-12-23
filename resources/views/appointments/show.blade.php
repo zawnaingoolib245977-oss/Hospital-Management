@@ -89,11 +89,11 @@
                             @method('PATCH')
                             <button type="submit" class="btn-primary">Complete</button>
                         </form>
-                        @if (! $appointment->checked_in_at && ! $visit)
+                        @if (! $appointment->checked_in_at && ! $visit?->checked_in_at && ! $visit?->consultation && app(\App\Services\Appointment\PendingAppointmentExpiration::class)->hasScheduledEndPassed($appointment))
                             <form method="POST" action="{{ route('role.appointments.no-show', ['roleSlug' => request()->route('roleSlug'), 'appointment' => $appointment->id]) }}">
                                 @csrf
                                 @method('PATCH')
-                                <button type="submit" class="btn-secondary">No Show</button>
+                                <button type="submit" class="btn-secondary">Mark as No Show</button>
                             </form>
                         @endif
                     @endcan

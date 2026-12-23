@@ -82,7 +82,14 @@ class StaffManagementRequest extends FormRequest
             'address_line_2' => ['nullable', 'string', 'max:255'],
             'country_id' => ['nullable', 'required_with:address_line_1', 'integer', 'exists:countries,id'],
             'hire_date' => ['nullable', 'date'],
-            'employment_status_option_id' => ['nullable', 'integer', 'exists:master_data_items,id'],
+            'employment_status_option_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('master_data_items', 'id')->where(fn ($query) => $query
+                    ->where('master_data_category_id', MasterDataCategory::query()->where('key', 'status')->select('id'))
+                    ->where('is_active', true)
+                    ->whereIn('key', ['active', 'inactive'])),
+            ],
         ];
 
         return $rules;

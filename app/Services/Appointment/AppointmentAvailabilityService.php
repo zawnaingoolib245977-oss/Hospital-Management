@@ -156,6 +156,16 @@ class AppointmentAvailabilityService
                     $reason = $conflict->reasonCode;
                 }
 
+                $overlapsGeneratedSlot = collect($slots)->contains(function (array $slot) use ($candidateStart, $candidateEnd): bool {
+                    $existingStart = $this->parseTimeToSeconds($slot['start_time'], 'existing slot start');
+                    $existingEnd = $this->parseTimeToSeconds($slot['end_time'], 'existing slot end');
+
+                    return $candidateStart < $existingEnd && $candidateEnd > $existingStart;
+                });
+                if ($overlapsGeneratedSlot) {
+                    continue;
+                }
+
                 if (! $includeUnavailable && $status !== 'available') {
                     continue;
                 }

@@ -35,6 +35,42 @@ class AccountantNotifications
         );
     }
 
+    public function paymentSubmittedForVerification(Payment $payment): void
+    {
+        $payment->loadMissing('invoice.patient');
+        $this->notify(
+            'payment:'.$payment->getKey().':pending_verification',
+            'KPay payment awaiting verification',
+            sprintf('Invoice %s for %s: %s submitted via KPay (ref: %s).', $payment->invoice?->invoice_code ?? '—', $payment->invoice?->patient?->full_name ?? 'patient', $this->amount((float) $payment->amount), $payment->transaction_reference ?: '—'),
+            route('role.payments.show', ['roleSlug' => 'accountant', 'payment' => $payment->getKey()], false),
+            'payments.view',
+        );
+    }
+
+    public function paymentVerified(Payment $payment): void
+    {
+        $payment->loadMissing('invoice.patient', 'paymentMethodOption');
+        $this->notify(
+            'payment:'.$payment->getKey().':verified',
+            'KPay payment verified',
+            sprintf('Invoice %s for %s: %s verified via %s.', $payment->invoice?->invoice_code ?? '—', $payment->invoice?->patient?->full_name ?? 'patient', $this->amount((float) $payment->amount), $payment->paymentMethodOption?->label ?? 'KPay'),
+            route('role.payments.show', ['roleSlug' => 'accountant', 'payment' => $payment->getKey()], false),
+            'payments.view',
+        );
+    }
+
+    public function paymentRejected(Payment $payment): void
+    {
+        $payment->loadMissing('invoice.patient');
+        $this->notify(
+            'payment:'.$payment->getKey().':rejected',
+            'KPay payment rejected',
+            sprintf('Invoice %s for %s: %s KPay submission was rejected.', $payment->invoice?->invoice_code ?? '—', $payment->invoice?->patient?->full_name ?? 'patient', $this->amount((float) $payment->amount)),
+            route('role.payments.show', ['roleSlug' => 'accountant', 'payment' => $payment->getKey()], false),
+            'payments.view',
+        );
+    }
+
     private function notify(string $eventKey, string $title, string $message, string $url, string $permission): void
     {
         User::query()->where('is_active', true)

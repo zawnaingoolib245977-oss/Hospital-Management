@@ -15,11 +15,6 @@
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
-                @unless ($selfService)
-                    <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-[#07345F]">
-                        <x-icon name="arrow-left" class="h-4 w-4" /> Back to Doctors
-                    </a>
-                @endunless
                 <h2 class="{{ $selfService ? '' : 'mt-3 ' }}text-lg font-bold text-slate-900">Schedules for {{ $doctorName }}</h2>
                 <p class="mt-1 text-sm text-slate-600">{{ $doctor->staff?->department?->name ?: 'No department' }} · {{ $doctor->license_number }}</p>
             </div>
@@ -29,16 +24,16 @@
                         <x-icon name="arrow-left" class="h-4 w-4" /> Back to Dashboard
                     </a>
                 @endif
-                @if (! $selfService && auth()->user()?->can('doctors.manage'))
-                    <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-secondary inline-flex items-center gap-2">
-                        <x-icon name="activity" class="h-4 w-4" /> Schedule History
-                    </a>
-                @endif
                 @if ($selfService || auth()->user()?->can('doctors.manage'))
                     <a href="{{ route($scheduleRoutePrefix.'.create', $selfService ? ['roleSlug' => request()->route('roleSlug')] : ['roleSlug' => request()->route('roleSlug'), 'doctor' => $doctor->id]) }}" class="btn-primary inline-flex items-center gap-2">
                         <x-icon name="plus" class="h-4 w-4" /> Add Schedule
                     </a>
                 @endif
+                @unless ($selfService)
+                    <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                        <x-icon name="arrow-left" class="h-4 w-4" /> Back to Doctors
+                    </a>
+                @endunless
             </div>
         </div>
     </div>
@@ -123,10 +118,18 @@
     </div>
 
     @if ($selfService)
+        @if (($requests ?? collect())->isNotEmpty())
+            <section class="surface-card space-y-2 p-5">
+                <h3 class="font-semibold text-slate-900">Request Status</h3>
+                @foreach ($requests as $requestItem)
+                    <div class="text-sm text-slate-700">{{ str_replace('_', ' ', ucfirst($requestItem->request_type)) }} · {{ ucfirst($requestItem->action) }} · <strong>{{ ucfirst($requestItem->status) }}</strong>@if ($requestItem->rejection_reason) — {{ $requestItem->rejection_reason }}@endif</div>
+                @endforeach
+            </section>
+        @endif
         <section class="surface-card space-y-5 p-5">
             <div>
                 <h3 class="font-semibold text-slate-900">Unavailable Dates / Leave</h3>
-                <p class="mt-1 text-sm text-slate-500">Bookings are blocked during active leave. Leave that conflicts with confirmed appointments cannot be saved.</p>
+                <p class="mt-1 text-sm text-slate-500">Leave requests affect bookings after Hospital Admin approval. Requests that conflict with confirmed appointments cannot be approved.</p>
             </div>
             @if ($errors->any())
                 <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ $errors->first() }}</div>
@@ -135,7 +138,7 @@
                 @csrf
                 <label class="text-sm text-slate-600">From<input type="datetime-local" name="start_datetime" value="{{ old('start_datetime') }}" class="input-control mt-1" required></label>
                 <label class="text-sm text-slate-600">Until<input type="datetime-local" name="end_datetime" value="{{ old('end_datetime') }}" class="input-control mt-1" required></label>
-                <label class="text-sm text-slate-600">Reason<input type="text" name="reason" value="{{ old('reason') }}" class="input-control mt-1" maxlength="1000"></label>
+                <label class="text-sm text-slate-600 sm:col-span-2">Reason<textarea name="reason" rows="3" class="input-control mt-1" maxlength="1000">{{ old('reason') }}</textarea></label>
                 <div class="flex items-end"><button type="submit" class="btn-primary">Add Leave</button></div>
             </form>
             @if ($unavailabilities->isNotEmpty())
@@ -157,7 +160,7 @@
     <section class="surface-card space-y-5 p-5">
         <div>
             <h3 class="font-semibold text-slate-900">Date-Specific Schedule</h3>
-            <p class="mt-1 text-sm text-slate-500">Temporary working hours apply only to selected dates. Other dates continue using the weekly schedule.</p>
+        <p class="mt-1 text-sm text-slate-500">Temporary working hours affect bookings after Hospital Admin approval. Other dates continue using the weekly schedule.</p>
         </div>
         @if ($errors->any())
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{{ $errors->first() }}</div>

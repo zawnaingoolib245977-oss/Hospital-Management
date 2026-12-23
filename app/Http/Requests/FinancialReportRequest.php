@@ -21,7 +21,7 @@ class FinancialReportRequest extends FormRequest
             'grouping' => ['nullable', Rule::in(['daily', 'monthly', 'yearly'])],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
-            'payment_method' => ['nullable', Rule::in(['cash'])],
+            'payment_method' => ['nullable', Rule::in(['cash', 'kpay'])],
         ];
     }
 }

@@ -11,10 +11,13 @@
         'payment' => [
             'paid' => ['border-emerald-200 bg-emerald-50 text-emerald-800', 'bg-emerald-500'],
             'unpaid' => ['border-amber-200 bg-amber-50 text-amber-800', 'bg-amber-500'],
+            'pending' => ['border-amber-200 bg-amber-50 text-amber-800', 'bg-amber-500'],
+            'failed' => ['border-red-200 bg-red-50 text-red-800', 'bg-red-500'],
         ],
     ];
 
-    $supportedStatus = in_array($normalizedStatusKey, ['paid', 'unpaid'], true);
+    $supportedStatusKeys = $type === 'payment' ? ['paid', 'unpaid', 'pending', 'failed'] : ['paid', 'unpaid'];
+    $supportedStatus = in_array($normalizedStatusKey, $supportedStatusKeys, true);
     [$statusClasses, $dotClasses] = $palettes[$type][$normalizedStatusKey]
         ?? ['border-slate-200 bg-slate-100 text-slate-700', 'bg-slate-400'];
 

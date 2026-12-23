@@ -5,11 +5,16 @@
 
 @section('content')
 <div class="mx-auto max-w-5xl space-y-5">
-    <div>
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wide text-[#117D73]">Staff Management</p>
+            <h1 class="mt-1 text-xl font-bold text-slate-900">Add New Staff</h1>
+            <p class="mt-1 text-sm text-slate-500">Create a staff account and assign department and role information.</p>
+        </div>
         <a href="{{ route('role.staff.index', ['roleSlug' => request()->route('roleSlug')]) }}"
-           class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-[#07345F]">
+           class="btn-secondary inline-flex shrink-0 items-center gap-2">
             <x-icon name="arrow-left" class="h-4 w-4" />
-            Back to staff
+            Back to Staff
         </a>
     </div>
 

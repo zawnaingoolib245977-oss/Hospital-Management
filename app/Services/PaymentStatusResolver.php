@@ -8,9 +8,19 @@ use RuntimeException;
 
 class PaymentStatusResolver
 {
+    public function pending(): MasterDataItem
+    {
+        return $this->resolve('pending');
+    }
+
+    public function failed(): MasterDataItem
+    {
+        return $this->resolve('failed');
+    }
+
     public function resolve(string $key): MasterDataItem
     {
-        if ($key !== 'paid') {
+        if (! in_array($key, ['pending', 'paid', 'failed'], true)) {
             throw new RuntimeException("Unknown payment status [{$key}].");
         }
         $category = MasterDataCategory::query()->where('key', 'payment-status')->first();

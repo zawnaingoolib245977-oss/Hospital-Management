@@ -86,13 +86,28 @@ class AppointmentStatusService
                 );
             }
 
+            if ($targetStatusKey === 'no_show') {
+                $visit = $appointment->visit()->with('consultation')->first();
+
+                if (
+                    $appointment->checked_in_at !== null
+                    || $visit?->checked_in_at !== null
+                    || $visit?->consultation !== null
+                ) {
+                    return AppointmentStatusTransitionResult::failed(
+                        'appointment_already_checked_in',
+                        'A checked-in appointment cannot be marked as no show.'
+                    );
+                }
+            }
+
             if (
                 $targetStatusKey === 'no_show'
-                && ($appointment->checked_in_at !== null || $appointment->visit()->exists())
+                && ! ($this->expiration ?? new PendingAppointmentExpiration)->hasScheduledEndPassed($appointment)
             ) {
                 return AppointmentStatusTransitionResult::failed(
-                    'appointment_already_checked_in',
-                    'A checked-in appointment cannot be marked as no show.'
+                    'appointment_not_ended',
+                    'An appointment can be marked as no show only after its scheduled end time has passed.'
                 );
             }
 

@@ -22,4 +22,14 @@ class PaymentPolicy
         return $user->can('payments.create');
     }
 
+    public function submitKPay(User $user): bool
+    {
+        return $user->hasRole('Accountant') && $user->can('payments.create');
+    }
+
+    public function verifyPayment(User $user, Payment $payment): bool
+    {
+        return $user->hasRole('Accountant') && $user->can('payments.verify');
+    }
+
 }

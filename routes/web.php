@@ -267,6 +267,11 @@ Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'resolve.
                 Route::delete('/{schedule}/breaks/{breakRecord}', [DoctorScheduleController::class, 'removeMyBreak'])->name('breaks.destroy');
             });
 
+        Route::get('/doctor-schedule-requests', [DoctorScheduleController::class, 'requests'])
+            ->middleware('can:doctors.manage')->name('doctor-schedule-requests.index');
+        Route::post('/doctor-schedule-requests/{scheduleRequest}/review', [DoctorScheduleController::class, 'reviewRequest'])
+            ->middleware('can:doctors.manage')->name('doctor-schedule-requests.review');
+
         Route::prefix('staff')
             ->name('staff.')
             ->middleware('can:staff.view')
@@ -323,6 +328,8 @@ Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'resolve.
             Route::get('/', [PaymentManagementController::class, 'listing'])->middleware('can:payments.view')->name('index');
             Route::get('/create', [PaymentManagementController::class, 'createPaymentPage'])->middleware('can:payments.create')->name('create');
             Route::post('/', [PaymentManagementController::class, 'recordPayment'])->middleware('can:payments.create')->name('store');
+            Route::patch('/{payment}/verify', [PaymentManagementController::class, 'verifyPayment'])->name('verify');
+            Route::patch('/{payment}/reject', [PaymentManagementController::class, 'rejectPayment'])->name('reject');
             Route::get('/{payment}', [PaymentManagementController::class, 'showPayment'])->middleware('can:payments.view')->name('show');
             Route::get('/{payment}/receipt', [PaymentManagementController::class, 'showReceipt'])->middleware('can:payments.view')->name('receipt');
         });

@@ -334,7 +334,10 @@
                                     $showConfirm = $statusKey === 'pending' && $canUpdateAppointment;
                                     $showCheckIn = ! $isGuestRecord && $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canCheckInVisit;
                                     $showComplete = $statusKey === 'confirmed' && $canUpdateAppointment;
-                                    $showNoShow = ! $isGuestRecord && $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canUpdateAppointment;
+                                    $showNoShow = ! $isGuestRecord && $statusKey === 'confirmed' && ! $appointment->checked_in_at && $canUpdateAppointment
+                                        && ! $appointment->visit?->checked_in_at
+                                        && ! $appointment->visit?->consultation
+                                        && app(\App\Services\Appointment\PendingAppointmentExpiration::class)->hasScheduledEndPassed($appointment);
                                     $showCancel = in_array($statusKey, ['pending', 'confirmed'], true) && $canCancelAppointment;
                                     $hasStatusActions = $showConfirm || $showCheckIn || $showComplete || $showNoShow || $showCancel;
                                     $hasManageActions = $canViewAppointment || (! $isGuestRecord && $hasStatusActions);
@@ -402,6 +405,15 @@
 
                                     <td class="px-2 py-2.5 text-right align-middle">
                                         @if ($hasManageActions)
+                                            @if ($showNoShow)
+                                                <form method="POST" action="{{ route('role.appointments.no-show', ['roleSlug' => $roleSlug, 'appointment' => $appointment->id]) }}" class="mr-1 inline-block">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <button type="submit" class="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-amber-700 shadow-sm transition hover:bg-amber-50">
+                                                        Mark as No Show
+                                                    </button>
+                                                </form>
+                                            @endif
                                             <div
                                                 class="relative inline-block text-left"
                                                 x-data="{
@@ -507,19 +519,6 @@
                                                                     class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-emerald-700 transition hover:bg-emerald-50">
                                                                 <x-icon name="check" class="h-3.5 w-3.5" />
                                                                 Complete
-                                                            </button>
-                                                        </form>
-                                                    @endif
-
-                                                    @if ($showNoShow)
-                                                        <form method="POST" action="{{ route('role.appointments.no-show', ['roleSlug' => $roleSlug, 'appointment' => $appointment->id]) }}">
-                                                            @csrf
-                                                            @method('PATCH')
-                                                            <button type="submit"
-                                                                    role="menuitem"
-                                                                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50">
-                                                                <x-icon name="clock-3" class="h-3.5 w-3.5" />
-                                                                No Show
                                                             </button>
                                                         </form>
                                                     @endif

@@ -437,7 +437,7 @@ class DispensingManagementTest extends TestCase
                 'prescription' => $recorded->id,
             ]))
             ->assertRedirect($showUrl)
-            ->assertSessionHas('error', 'A paid cash invoice for this patient and visit is required before dispensing.');
+            ->assertSessionHas('error', 'A paid invoice for this patient and visit is required before dispensing.');
 
         $this->assertDatabaseMissing('dispensings', ['prescription_id' => $recorded->id]);
         $this->assertEquals(20, (float) $this->batch->refresh()->quantity_remaining);
@@ -760,7 +760,7 @@ class DispensingManagementTest extends TestCase
         $this->actingAs($this->pharmacist)
             ->get($url)
             ->assertOk()
-            ->assertSeeText('Dispensing is locked until a paid cash invoice for this patient and visit is recorded.')
+            ->assertSeeText('Dispensing is locked until a paid invoice for this patient and visit is recorded.')
             ->assertDontSee('Dispense Prescription');
     }
 
@@ -799,7 +799,7 @@ class DispensingManagementTest extends TestCase
         $this->actingAs($this->pharmacist)
             ->post($this->storeUrl())
             ->assertRedirect()
-            ->assertSessionHas('error', 'A paid cash invoice for this patient and visit is required before dispensing.');
+            ->assertSessionHas('error', 'A paid invoice for this patient and visit is required before dispensing.');
 
         $this->assertSame(0, Dispensing::query()->count());
         $this->assertEquals($stockBefore, (float) $this->batch->refresh()->quantity_remaining);
