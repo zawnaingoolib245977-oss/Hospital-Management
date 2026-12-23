@@ -16,7 +16,8 @@ class GuestAppointmentOtpMail extends Mailable
 
     public function build(): self
     {
-        return $this->subject('Your ZENVORA appointment verification code')
+        $websiteName = app(\App\Services\WebsiteSettings::class)->current()['website_name'];
+        return $this->subject('Your '.$websiteName.' appointment verification code')
             ->markdown('emails.guest-appointment-otp');
     }
 }

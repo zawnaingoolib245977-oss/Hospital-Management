@@ -40,7 +40,10 @@
                 <p class="mt-1 text-sm text-slate-600">{{ $patient?->full_name ?: 'Unknown Patient' }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <a href="{{ route('role.prescriptions.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">Back to prescriptions</a>
+                <a href="{{ route('role.prescriptions.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary inline-flex items-center gap-2">
+                    <x-icon name="arrow-left" class="h-4 w-4" />
+                    Back to prescriptions
+                </a>
             <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold {{ $statusClasses }}">
                 {{ $statusLabel ?: '—' }}
             </span>

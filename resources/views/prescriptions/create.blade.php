@@ -65,6 +65,7 @@
         $medicine = $medicines->firstWhere('id', (int) $option['id']);
         $option['name'] = (string) ($medicine?->medicine_name ?? 'Medicine');
         $option['brand_name'] = (string) ($medicine?->brand_name ?? '');
+        $option['quantity_type'] = \App\Support\UnitQuantity::classification($medicine?->unit_of_measure) === 'integer' ? 'integer' : 'decimal';
         $option['strength'] = (string) ($medicine?->strength ?? '');
         $option['search'] = implode(' ', array_filter([
             $option['label'],
@@ -204,7 +205,7 @@
                                     </div>
                                     <div>
                                         <label for="draft-quantity" class="field-label">Quantity <span class="text-rose-600">*</span></label>
-                                        <input id="draft-quantity" type="number" x-model="draft.quantity" min="0.001" max="999999999.999" step="0.001" placeholder="e.g. 10" class="input-control">
+                                        <input id="draft-quantity" type="number" x-model="draft.quantity" min="0.001" max="999999999.999" :step="medicineById(draft.medicine_id)?.quantity_type === 'integer' ? '1' : '0.001'" placeholder="e.g. 10" class="input-control">
                                         <p x-show="draftErrors.quantity" x-text="draftErrors.quantity" class="mt-1.5 text-sm text-rose-600"></p>
                                     </div>
                                     <div class="sm:col-span-2">
@@ -213,7 +214,7 @@
                                     </div>
                                 </div>
                                 <div class="mt-4 flex justify-end">
-                                    <button type="button" class="btn-primary" @click="saveDraft()" x-text="editingIndex !== null ? 'Save Medicine Changes' : (items.length > 0 ? 'Add Another Medicine' : 'Add Medicine')"></button>
+                                    <button type="button" class="btn-primary" @click="saveDraft()" x-text="editingIndex !== null ? 'Save Medicine Changes' : (items.length > 0 ? 'Add Medicine' : 'Add Medicine')"></button>
                                 </div>
                             </div>
                         </div>
@@ -389,6 +390,7 @@
                 if (!this.draft.frequency.trim()) errors.frequency = 'Enter the frequency.';
                 if (this.draft.duration_days && (!Number.isInteger(Number(this.draft.duration_days)) || Number(this.draft.duration_days) < 1 || Number(this.draft.duration_days) > 65535)) errors.duration_days = 'Duration must be between 1 and 65535 days.';
                 if (!this.draft.quantity || Number(this.draft.quantity) <= 0 || Number(this.draft.quantity) > 999999999.999) errors.quantity = 'Enter a quantity greater than zero.';
+                else if (this.medicineById(this.draft.medicine_id)?.quantity_type === 'integer' && !Number.isInteger(Number(this.draft.quantity))) errors.quantity = 'Enter a whole number for this medicine.';
                 if (Object.keys(errors).length) {
                     this.draftErrors = errors;
                     return;

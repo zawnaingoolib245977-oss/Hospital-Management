@@ -40,7 +40,7 @@
 {{ $salutation }}
 @else
 @lang('Regards,')<br>
-ZENVORA
+{{ $websiteSettings['website_name'] ?? config('mail.from.name', 'ZENVORA') }}
 @endif
 
 {{-- Subcopy --}}

@@ -4,12 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'ZENVORA') | {{ config('app.name', 'ZENVORA') }}</title>
+    <title>@yield('title', $websiteSettings['website_name'] ?? 'ZENVORA') | {{ $websiteSettings['website_name'] ?? 'ZENVORA' }}</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=3" sizes="any">
+    <link rel="icon" href="{{ $websiteSettings['favicon_url'] ?? asset('favicon.svg') }}" sizes="any">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
@@ -38,7 +38,7 @@
         'bg-white/70 border-white/60' => ! request()->routeIs('profile.edit'),
         'profile-nav-pill bg-white/70 border-white/60' => request()->routeIs('profile.edit'),
     ])>
-        <a href="{{ route('home') }}" class="text-lg font-medium tracking-tight uppercase">ZENVORA</a>
+        <a href="{{ route('home') }}" class="flex items-center gap-2 text-lg font-medium tracking-tight uppercase">@if($websiteSettings['logo_url'] ?? null)<img src="{{ $websiteSettings['logo_url'] }}" alt="" class="h-8 max-w-32 object-contain">@endif{{ $websiteSettings['website_name'] ?? 'ZENVORA' }}</a>
 
         <nav class="hidden lg:flex items-center gap-8 text-[13px]">
             <a href="{{ route('home') }}#home" class="nav-link-landing">Home</a>
@@ -149,7 +149,7 @@
 <footer class="bg-white text-[#0e0e0e]">
     <div class="relative z-10 max-w-[1400px] mx-auto px-5 md:px-10 py-8">
         <div class="pt-5 border-t border-neutral-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-neutral-500 text-xs">
-            <a href="{{ route('home') }}" class="text-[#0e0e0e] text-base font-medium tracking-tight uppercase">ZENVORA</a>
+            <a href="{{ route('home') }}" class="text-[#0e0e0e] text-base font-medium tracking-tight uppercase">{{ $websiteSettings['website_name'] ?? 'ZENVORA' }}</a>
             <nav class="flex flex-wrap gap-x-6 gap-y-2">
                 <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#home">Home</a>
                 <a class="hover:text-[#0e0e0e] transition" href="{{ route('home') }}#departments">Departments</a>
@@ -162,7 +162,14 @@
                     <a class="hover:text-[#0e0e0e] transition" href="{{ route('register') }}">Register</a>
                 @endguest
             </nav>
-            <p>&copy; {{ date('Y') }} ZENVORA. All rights reserved.</p>
+            @if (! empty($websiteSettings['social_links']))
+                <nav class="flex flex-wrap gap-4" aria-label="Social media">
+                    @foreach ($websiteSettings['social_links'] as $network => $url)
+                        @if ($url)<a class="hover:text-[#0e0e0e] transition" href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ ucfirst($network) }}</a>@endif
+                    @endforeach
+                </nav>
+            @endif
+            <p>&copy; {{ date('Y') }} {{ $websiteSettings['website_name'] ?? 'ZENVORA' }}. All rights reserved.</p>
         </div>
     </div>
 </footer>

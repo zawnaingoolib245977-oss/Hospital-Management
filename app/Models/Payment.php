@@ -21,9 +21,10 @@ class Payment extends BaseModel
         'verified_at',
         'verification_notes',
         'notes',
+        'receipt_branding_snapshot',
     ];
 
-    protected $casts = ['paid_at' => 'datetime', 'verified_at' => 'datetime', 'amount' => 'decimal:2'];
+    protected $casts = ['paid_at' => 'datetime', 'verified_at' => 'datetime', 'amount' => 'decimal:2', 'receipt_branding_snapshot' => 'array'];
 
     public function invoice(): BelongsTo
     {

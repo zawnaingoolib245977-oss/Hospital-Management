@@ -1,6 +1,6 @@
 @extends('layouts.public')
 
-@section('title', 'ZENVORA | Intelligent Healthcare. Better Tomorrow')
+@section('title', ($websiteSettings['website_name'] ?? 'ZENVORA').' | '.($websiteSettings['tagline'] ?? 'Intelligent Healthcare. Better Tomorrow'))
 
 @push('styles')
 <style>
@@ -117,6 +117,9 @@
 @endpush
 
 @section('content')
+    @if (!empty($draftPreview))
+        <div class="relative z-20 border-b border-amber-200 bg-amber-50 px-5 py-3 text-center text-sm font-semibold text-amber-900">Draft preview — visible only to Hospital Admin.</div>
+    @endif
     @include('public.sections.landing-hero')
     @include('public.sections.landing-departments')
     @include('public.sections.landing-doctors')

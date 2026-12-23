@@ -1,8 +1,11 @@
 import "./bootstrap";
 
 import Alpine from "alpinejs";
+import { installNumberInputWheelGuard } from "./number-input-wheel-guard";
 
 window.Alpine = Alpine;
+
+installNumberInputWheelGuard();
 
 Alpine.start();
 

@@ -23,6 +23,7 @@ class AppointmentConfirmedNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $websiteName = app(\App\Services\WebsiteSettings::class)->current()['website_name'];
         return (new MailMessage)
             ->subject('Appointment Confirmed')
             ->greeting('Hello '.$this->details['patient_name'].',')
@@ -30,7 +31,7 @@ class AppointmentConfirmedNotification extends Notification
             ->line('Doctor: '.$this->details['doctor_name'])
             ->line('Date and time: '.$this->details['appointment_at'])
             ->line('Appointment reference: '.$this->details['appointment_code'])
-            ->salutation('ZENVORA');
+            ->salutation($websiteName);
     }
 
     public function toDatabase(object $notifiable): array

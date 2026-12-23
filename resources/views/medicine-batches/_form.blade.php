@@ -6,7 +6,7 @@
         <select id="medicine_id" name="medicine_id" class="input-control" required>
             <option value="">Select medicine</option>
             @foreach ($medicines as $medicine)
-                <option value="{{ $medicine->id }}" @selected((string) old('medicine_id', $batch?->medicine_id) === (string) $medicine->id)
+                <option value="{{ $medicine->id }}" data-unit="{{ \App\Support\UnitQuantity::normalize($medicine->unit_of_measure) }}" @selected((string) old('medicine_id', $batch?->medicine_id) === (string) $medicine->id)
                     >{{ $medicine->medicine_name }} — {{ $medicine->medicine_code }}</option>
             @endforeach
         </select>
@@ -24,3 +24,24 @@
     <x-crud.field name="quantity_received" label="Quantity Received" type="number" :value="$batch?->quantity_received ?? 0" min="0" step="0.001" is-required />
     <x-crud.field name="quantity_remaining" label="Remaining Quantity" type="number" :value="$batch?->quantity_remaining ?? 0" min="0" step="0.001" is-required />
 </div>
+<script>
+(() => {
+    const medicine = document.getElementById('medicine_id');
+    const quantityFields = ['quantity_received', 'quantity_remaining'].map(name => document.querySelector(`[name="${name}"]`));
+    const integerUnits = @js(['tablet','capsule','bottle','inhaler','sachet','tube']);
+    const originalMedicine = @js((string) old('medicine_id', $batch?->medicine_id ?? ''));
+    const originalValues = @js(['quantity_received' => (string) ($batch?->quantity_received ?? ''), 'quantity_remaining' => (string) ($batch?->quantity_remaining ?? '')]);
+    const update = () => {
+        const isInteger = integerUnits.includes(medicine?.selectedOptions[0]?.dataset.unit ?? '');
+        quantityFields.forEach(field => {
+            if (!field) return;
+            const legacyUnchanged = medicine?.value === originalMedicine && field.value === originalValues[field.name] && !Number.isInteger(Number(field.value));
+            field.step = isInteger && !legacyUnchanged ? '1' : '0.001';
+            field.setCustomValidity(isInteger && !legacyUnchanged && !Number.isInteger(Number(field.value)) ? 'Enter a whole number for this medicine.' : '');
+        });
+    };
+    medicine?.addEventListener('change', update);
+    quantityFields.forEach(field => field?.addEventListener('input', update));
+    update();
+})();
+</script>

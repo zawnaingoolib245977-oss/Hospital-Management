@@ -31,6 +31,8 @@ use App\Contracts\PrescriptionInterface;
 use App\Contracts\roleInterface;
 use App\Contracts\StaffInterface;
 use App\Contracts\UserInterface;
+use App\Contracts\WebsitePageInterface;
+use App\Contracts\WebsiteSettingsInterface;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\ClientProfileRepository;
 use App\Repositories\CommonTableRepository;
@@ -60,10 +62,16 @@ use App\Repositories\PrescriptionRepository;
 use App\Repositories\roleRepository;
 use App\Repositories\StaffRepository;
 use App\Repositories\UserRepository;
+use App\Repositories\WebsitePageRepository;
+use App\Repositories\WebsiteSettingsRepository;
+use App\Services\WebsiteContent;
+use App\Services\WebsiteSettings;
 use App\Services\configFiles;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -99,6 +107,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(MedicineInterface::class, MedicineRepository::class);
         $this->app->bind(MedicineBatchInterface::class, MedicineBatchRepository::class);
         $this->app->bind(PrescriptionInterface::class, PrescriptionRepository::class);
+        $this->app->bind(WebsitePageInterface::class, WebsitePageRepository::class);
+        $this->app->bind(WebsiteSettingsInterface::class, WebsiteSettingsRepository::class);
     }
 
     public function boot(): void
@@ -113,6 +123,36 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('public.sections.guest-booking-modal', function ($view): void {
             $view->with('guestBookingGenders', app(AppointmentInterface::class)->genderOptions());
+        });
+
+        View::composer('home', function ($view): void {
+            $content = app(WebsiteContent::class);
+            $data = $view->getData();
+            $preview = $data['websitePreview'] ?? null;
+            $previewPage = $data['websitePreviewPage'] ?? null;
+            $view->with('websiteHome', $previewPage === 'home' ? $preview : $content->content('home'));
+            $view->with('websiteDepartments', $previewPage === 'departments' ? $preview : $content->content('departments'));
+            $view->with('websiteServices', $previewPage === 'services' ? $preview : $content->content('services'));
+            $view->with('websiteContact', $previewPage === 'contact' ? $preview : $content->content('contact'));
+        });
+
+        View::composer('public.about', function ($view): void {
+            $view->with('websiteAbout', $view->getData()['websitePreview'] ?? app(WebsiteContent::class)->content('about'));
+        });
+
+        View::composer('*', function ($view): void {
+            if (\Illuminate\Support\Facades\Schema::hasTable('website_settings')) {
+                $view->with('websiteSettings', app(WebsiteSettings::class)->current());
+            }
+        });
+        Event::listen(MessageSending::class, function (MessageSending $event): void {
+            if (! \Illuminate\Support\Facades\Schema::hasTable('website_settings')) {
+                return;
+            }
+            $event->message->from(new \Symfony\Component\Mime\Address(
+                config('mail.from.address'),
+                app(WebsiteSettings::class)->current()['website_name'],
+            ));
         });
     }
 }

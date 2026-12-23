@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ config('app.name', 'ZENVORA') }} - Account</title>
+    <title>{{ $websiteSettings['website_name'] ?? 'ZENVORA' }} - Account</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=3" sizes="any">
+    <link rel="icon" href="{{ $websiteSettings['favicon_url'] ?? asset('favicon.svg') }}" sizes="any">
     <style>
         body { font-family: 'Inter Tight', system-ui, sans-serif; color: #0e0e0e; -webkit-font-smoothing: antialiased; }
         .auth-bg {
@@ -43,7 +43,7 @@
         <img src="{{ asset('image/login bg.jpeg') }}" alt="" class="auth-photo absolute inset-0 w-full h-full object-cover object-top" />
         <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/10"></div>
 
-        <a href="{{ route('home') }}" class="relative z-10 text-lg font-medium tracking-tight w-fit uppercase">ZENVORA</a>
+        <a href="{{ route('home') }}" class="relative z-10 flex w-fit items-center gap-2 text-lg font-medium tracking-tight uppercase">@if($websiteSettings['logo_url'] ?? null)<img src="{{ $websiteSettings['logo_url'] }}" alt="" class="h-8 max-w-32 object-contain">@endif{{ $websiteSettings['website_name'] ?? 'ZENVORA' }}</a>
 
         <div class="relative z-10 max-w-[520px]">
             {{ $brand ?? '' }}
@@ -51,7 +51,7 @@
     </aside>
 
     <section class="flex flex-col justify-center px-6 sm:px-12 py-12">
-        <a href="{{ route('home') }}" class="lg:hidden text-lg font-medium tracking-tight mb-10 uppercase">ZENVORA</a>
+        <a href="{{ route('home') }}" class="lg:hidden mb-10 flex items-center gap-2 text-lg font-medium tracking-tight uppercase">@if($websiteSettings['logo_url'] ?? null)<img src="{{ $websiteSettings['logo_url'] }}" alt="" class="h-8 max-w-32 object-contain">@endif{{ $websiteSettings['website_name'] ?? 'ZENVORA' }}</a>
         <div class="w-full max-w-[460px] mx-auto">
             {{ $slot }}
             <p class="rise mt-10 text-center text-[12px] text-neutral-500" style="animation-delay:.65s"><a href="{{ route('home') }}" class="link-u">&larr; Back to home</a></p>

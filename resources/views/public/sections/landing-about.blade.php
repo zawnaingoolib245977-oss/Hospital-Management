@@ -10,9 +10,9 @@
             <div class="absolute top-6 left-6 bg-white/90 backdrop-blur rounded-2xl px-5 py-4"><div class="text-3xl font-light tracking-tight">Connected</div><div class="text-[11px] text-neutral-600">Care across departments</div></div>
         </div>
         <div class="reveal reveal-right">
-            <p class="text-xs uppercase tracking-wide text-neutral-500 mb-3">About ZENVORA</p>
-            <h2 class="text-3xl md:text-[40px] font-medium tracking-tight leading-[1.05]">Care that feels personal,<br />powered by teamwork.</h2>
-            <p class="mt-5 text-[14px] text-neutral-600 leading-relaxed max-w-[520px]">ZENVORA is built around a simple idea: patients should not have to navigate healthcare alone. Our staff, doctors, and departments work with shared information to support better care.</p>
+            <p class="text-xs uppercase tracking-wide text-neutral-500 mb-3">{{ $websiteHome['about_eyebrow'] ?? 'About ZENVORA' }}</p>
+            <h2 class="text-3xl md:text-[40px] font-medium tracking-tight leading-[1.05]">{{ $websiteHome['about_heading'] ?? 'Care that feels personal, powered by teamwork.' }}</h2>
+            <p class="mt-5 text-[14px] text-neutral-600 leading-relaxed max-w-[520px]">{{ $websiteHome['about_description'] ?? 'ZENVORA is built around a simple idea: patients should not have to navigate healthcare alone. Our staff, doctors, and departments work with shared information to support better care.' }}</p>
             <ul class="mt-8 space-y-4 text-[14px]">
                 <li class="flex gap-3"><span class="mt-0.5 w-5 h-5 shrink-0 rounded-full bg-[#0e0e0e] text-white grid place-items-center"><svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>Coordinated support across medical services</li>
                 <li class="flex gap-3"><span class="mt-0.5 w-5 h-5 shrink-0 rounded-full bg-[#0e0e0e] text-white grid place-items-center"><svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>Organized records and patient information</li>

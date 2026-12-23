@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', config('app.name', 'ZENVORA')) - {{ config('app.name', 'ZENVORA') }}</title>
+    <title>@yield('title', $websiteSettings['website_name'] ?? 'ZENVORA') - {{ $websiteSettings['website_name'] ?? 'ZENVORA' }}</title>
 
     <script>
         (function () {
@@ -18,7 +18,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}?v=3" sizes="any">
+    <link rel="icon" href="{{ $websiteSettings['favicon_url'] ?? asset('favicon.svg') }}" sizes="any">
 @stack('styles')
 </head>
 

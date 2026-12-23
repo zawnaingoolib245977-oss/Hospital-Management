@@ -22,14 +22,15 @@
     <!-- Brand -->
     <div class="flex h-[76px] shrink-0 items-center border-b border-white/10 px-5" :class="{ 'lg:justify-center lg:px-0': sidebarCollapsed }">
         <div class="min-w-0" :class="{ 'lg:hidden': sidebarCollapsed }">
+            @if($websiteSettings['logo_url'] ?? null)<img src="{{ $websiteSettings['logo_url'] }}" alt="" class="mb-1 h-7 max-w-28 object-contain">@endif
             <p class="truncate text-base font-bold tracking-[0.12em] text-white">
-                ZENVORA
+                {{ $websiteSettings['website_name'] ?? 'ZENVORA' }}
             </p>
             <p class="truncate text-[9px] font-medium tracking-wider text-white/60">
-                INTELLIGENT HEALTHCARE
+                {{ $websiteSettings['tagline'] ?? 'INTELLIGENT HEALTHCARE' }}
             </p>
         </div>
-        <span class="hidden text-base font-bold tracking-[0.12em] text-white" :class="{ 'lg:block': sidebarCollapsed }" aria-label="ZENVORA">Z</span>
+        <span class="hidden text-base font-bold tracking-[0.12em] text-white" :class="{ 'lg:block': sidebarCollapsed }" aria-label="{{ $websiteSettings['website_name'] ?? 'ZENVORA' }}">{{ strtoupper(substr($websiteSettings['website_name'] ?? 'ZENVORA', 0, 1)) }}</span>
     </div>
 
     <!-- Navigation Content -->
@@ -130,6 +131,7 @@
             || auth()->user()->can('medicines.manage')
             || auth()->user()->can('medicines.expiry.view')
             || auth()->user()->can('medicines.expiry.manage')
+            || auth()->user()->can('website-content.manage')
         )
             <p class="sidebar-label mt-8" :class="{ 'lg:hidden': sidebarCollapsed }">
                 {{ ($activeRole ?? null)?->name === 'Pharmacist' ? 'Pharmacy' : 'Hospital Management' }}
@@ -403,6 +405,28 @@
                         <span :class="{ 'lg:hidden': sidebarCollapsed }">Reports</span>
                     </a>
                 @endcan
+
+                @if (strcasecmp((string) (($activeRole ?? null)?->name), 'Hospital Admin') === 0)
+                    @if (auth()->user()->can('website-content.manage') || auth()->user()->can('website-settings.manage'))
+                        <p class="sidebar-label">Website Administration</p>
+                    @endif
+                    @can('website-content.manage')
+                        <a href="{{ route('role.website-content.index', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.website-content.*')])
+                           :title="sidebarCollapsed ? 'Website Content' : null">
+                            <x-icon name="panels-top-left" class="h-[18px] w-[18px] shrink-0" />
+                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Website Content</span>
+                        </a>
+                    @endcan
+                    @can('website-settings.manage')
+                        <a href="{{ route('role.website-settings.edit', ['roleSlug' => $roleSlugParam]) }}" @click="sidebarOpen = false"
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.website-settings.*')])
+                           :title="sidebarCollapsed ? 'Website Settings' : null">
+                            <x-icon name="settings-2" class="h-[18px] w-[18px] shrink-0" />
+                            <span :class="{ 'lg:hidden': sidebarCollapsed }">Website Settings</span>
+                        </a>
+                    @endcan
+                @endif
 
                 <!-- Consultation Records -->
                 @if (($activeRole ?? null)?->name !== 'Hospital Admin')

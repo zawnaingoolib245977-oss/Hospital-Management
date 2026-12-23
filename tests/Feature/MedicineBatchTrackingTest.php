@@ -177,4 +177,29 @@ class MedicineBatchTrackingTest extends TestCase
 
         $this->assertDatabaseCount('medicine_batches', 1);
     }
+
+    public function test_batch_quantities_follow_unit_rules_and_keep_unchanged_legacy_fractions(): void
+    {
+        $tablet = Medicine::create(['medicine_code' => 'MED-BATCH-TAB-Q', 'medicine_name' => 'Tablet quantity', 'unit_of_measure' => 'tablet', 'reorder_level' => 0, 'is_active' => true]);
+        $url = route('role.medicine-batches.store', ['roleSlug' => $this->roleSlug]);
+        $payload = ['medicine_id' => $tablet->id, 'batch_number' => 'COUNTABLE-Q', 'expiry_date' => '2027-12-31', 'purchase_price' => 10, 'selling_price' => 15, 'quantity_received' => '10.5', 'quantity_remaining' => '10'];
+        $this->actingAs($this->pharmacist)->post($url, $payload)->assertSessionHasErrors('quantity_received');
+        $payload['quantity_received'] = '10';
+        $payload['quantity_remaining'] = '9.5';
+        $payload['batch_number'] = 'COUNTABLE-REMAINING-Q';
+        $this->actingAs($this->pharmacist)->post($url, $payload)->assertSessionHasErrors('quantity_remaining');
+
+        $ml = Medicine::create(['medicine_code' => 'MED-BATCH-ML-Q', 'medicine_name' => 'Liquid quantity', 'unit_of_measure' => 'ml', 'reorder_level' => 0, 'is_active' => true]);
+        $payload = ['medicine_id' => $ml->id, 'batch_number' => 'DECIMAL-Q', 'expiry_date' => '2027-12-31', 'purchase_price' => 10, 'selling_price' => 15, 'quantity_received' => '10.125', 'quantity_remaining' => '9.375'];
+        $this->actingAs($this->pharmacist)->post($url, $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('medicine_batches', ['batch_number' => 'DECIMAL-Q', 'quantity_received' => '10.125', 'quantity_remaining' => '9.375']);
+
+        $legacy = MedicineBatch::create(['medicine_id' => $tablet->id, 'batch_number' => 'LEGACY-FRACTION', 'expiry_date' => '2027-12-31', 'purchase_price' => 10, 'selling_price' => 15, 'quantity_received' => '10.500', 'quantity_remaining' => '9.250']);
+        $updateUrl = route('role.medicine-batches.update', ['roleSlug' => $this->roleSlug, 'batch' => $legacy->id]);
+        $legacyPayload = ['medicine_id' => $tablet->id, 'batch_number' => $legacy->batch_number, 'expiry_date' => '2027-12-31', 'purchase_price' => 10, 'selling_price' => 15, 'quantity_received' => '10.500', 'quantity_remaining' => '9.250'];
+        $this->actingAs($this->pharmacist)->put($updateUrl, $legacyPayload)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('medicine_batches', ['id' => $legacy->id, 'quantity_received' => '10.500', 'quantity_remaining' => '9.250']);
+        $legacyPayload['quantity_remaining'] = '9.5';
+        $this->actingAs($this->pharmacist)->put($updateUrl, $legacyPayload)->assertSessionHasErrors('quantity_remaining');
+    }
 }

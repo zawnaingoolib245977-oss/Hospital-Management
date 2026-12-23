@@ -1,34 +1,30 @@
 <section id="doctors" class="max-w-[1400px] mx-auto px-5 md:px-10 pt-16 md:pt-20">
     <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
         <h2 class="reveal text-3xl md:text-[40px] font-medium tracking-tight leading-[1.05]">Meet the specialists<br />Behind your care</h2>
-        <p class="reveal max-w-[380px] text-[13px] text-neutral-600 leading-snug" data-delay="1">Board-certified physicians who collaborate across departments.</p>
+        <div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <p class="reveal max-w-[380px] text-[13px] text-neutral-600 leading-snug" data-delay="1">Board-certified physicians who collaborate across departments.</p>
+            @if ($doctorTotal > 12)
+                <a href="{{ route('public.doctors.index') }}" class="inline-flex shrink-0 items-center gap-2 rounded-full border border-neutral-300 px-5 py-3 text-xs font-medium transition hover:border-[#07345F] hover:bg-[#07345F] hover:text-white">View All Doctors <span aria-hidden="true">→</span></a>
+            @endif
+        </div>
     </div>
-
-    @php
-        $featuredDoctors = \App\Models\DoctorProfile::query()
-            ->with(['staff.user.media', 'staff.department', 'staff.employmentStatusOption'])
-            ->whereHas('staff.employmentStatusOption', fn ($query) => $query->where('key', 'active'))
-            ->latest('id')
-            ->get();
-        $filters = $featuredDoctors->pluck('staff.department.name')->filter()->unique()->values();
-    @endphp
 
     <div class="reveal mt-8 flex gap-2 overflow-x-auto pb-2" style="scrollbar-width:none">
         <button class="doc-filter active shrink-0 rounded-full border border-neutral-300 px-4 py-2 text-xs" type="button" data-filter="all">All</button>
-        @foreach ($filters as $filter)
+        @foreach ($doctorDepartmentFilters as $filter)
             <button class="doc-filter shrink-0 rounded-full border border-neutral-300 px-4 py-2 text-xs" type="button" data-filter="{{ $filter }}">{{ $filter }}</button>
         @endforeach
     </div>
 
     <div id="docGrid" class="mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 md:gap-x-4 gap-y-8">
-        @forelse ($featuredDoctors as $i => $doctor)
+        @forelse ($landingDoctors as $i => $doctor)
             @php
                 $doctorName = $doctor->staff?->user?->name ?: ($doctor->staff?->full_name ?: 'Doctor');
                 $deptName = $doctor->staff?->department?->name ?: 'Unassigned';
                 $specialization = $doctor->specialization ?: 'Healthcare Professional';
                 $profileImage = $doctor->staff?->user?->profileImage();
             @endphp
-            <article class="doc-card reveal" data-dept="{{ $deptName }}" data-department-id="{{ $doctor->staff?->department_id }}" data-doctor-id="{{ $doctor->id }}" data-delay="{{ ($i % 4) + 1 }}">
+            <article class="doc-card reveal" data-landing-doctor data-dept="{{ $deptName }}" data-department-id="{{ $doctor->staff?->department_id }}" data-doctor-id="{{ $doctor->id }}" data-delay="{{ ($i % 4) + 1 }}">
                 <div class="doc-photo relative aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100">
                     @if ($profileImage)
                         <img src="{{ route('public.doctors.image', ['doctor' => $doctor->id]) }}?v={{ sha1($profileImage->url) }}" alt="{{ $doctorName }}" class="absolute inset-0 h-full w-full object-cover">

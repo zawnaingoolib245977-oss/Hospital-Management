@@ -239,12 +239,7 @@
 
                     <div class="flex gap-2 sm:col-span-2 lg:col-span-2">
                         <button type="submit" class="btn-primary flex-1 px-3">
-                            @if ($roleSlug === 'doctor')
-                                Search
-                            @else
-                                <x-icon name="filter" class="h-4 w-4" />
-                                Filter
-                            @endif
+                            Search
                         </button>
                         <a href="{{ route('role.appointments.index', ['roleSlug' => $roleSlug]) }}" class="btn-secondary flex-1 px-3">
                             Clear

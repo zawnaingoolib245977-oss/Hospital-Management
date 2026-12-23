@@ -1,9 +1,17 @@
 <!DOCTYPE html>
+@php
+    $receiptBranding = $payment->receipt_branding_snapshot ?? [
+        'website_name' => 'ZENVORA', 'tagline' => 'Intelligent Healthcare. Better Tomorrow.',
+        'logo_path' => null, 'receipt_footer_text' => 'Thank you for choosing ZENVORA. We appreciate your trust in our care.',
+    ];
+    $receiptImagePath = $receiptBranding['logo_path'] ?? $receiptBranding['favicon_path'] ?? null;
+    $receiptLogo = $receiptImagePath ? \Illuminate\Support\Facades\Storage::disk('public')->url($receiptImagePath) : asset('favicon.svg');
+@endphp
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Receipt {{ $payment->payment_code }} | ZENVORA</title>
+    <title>Receipt {{ $payment->payment_code }} | {{ $receiptBranding['website_name'] }}</title>
     <style>
         :root { color-scheme: light; font-family: Arial, Helvetica, sans-serif; color: #17212b; }
         * { box-sizing: border-box; }
@@ -71,8 +79,8 @@
 <body>
     <main class="receipt">
         <header class="brand">
-            <img src="{{ asset('favicon.svg') }}" alt="ZENVORA logo">
-            <div><h1 class="brand-name">ZENVORA</h1><p class="tagline">Intelligent Healthcare. Better Tomorrow.</p></div>
+            <img src="{{ $receiptLogo }}" alt="{{ $receiptBranding['website_name'] }} logo">
+            <div><h1 class="brand-name">{{ $receiptBranding['website_name'] }}</h1><p class="tagline">{{ $receiptBranding['tagline'] }}</p></div>
         </header>
 
         <div class="heading">
@@ -141,7 +149,7 @@
         </section>
 
         <div class="amount"><span>Amount Paid</span><strong><x-currency-amount :amount="$payment->amount" /></strong></div>
-        <p class="thanks">Thank you for choosing ZENVORA. We appreciate your trust in our care.</p>
+        <p class="thanks">{{ $receiptBranding['receipt_footer_text'] }}</p>
     </main>
     <nav class="actions" aria-label="Receipt actions">
         <button type="button" onclick="window.print()">Print Receipt</button>

@@ -2,7 +2,7 @@
 {{-- Header --}}
 <x-slot:header>
 <x-mail::header :url="config('app.url')">
-ZENVORA
+{{ $websiteSettings['website_name'] ?? config('mail.from.name', 'ZENVORA') }}
 </x-mail::header>
 </x-slot:header>
 
@@ -21,7 +21,7 @@ ZENVORA
 {{-- Footer --}}
 <x-slot:footer>
 <x-mail::footer>
-© {{ date('Y') }} ZENVORA. {{ __('All rights reserved.') }}
+© {{ date('Y') }} {{ $websiteSettings['website_name'] ?? config('mail.from.name', 'ZENVORA') }}. {{ __('All rights reserved.') }}
 </x-mail::footer>
 </x-slot:footer>
 </x-mail::layout>

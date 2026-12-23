@@ -4,6 +4,10 @@
 
 @section('content')
 
+@if (!empty($draftPreview))
+    <div class="border-b border-amber-200 bg-amber-50 px-5 py-3 text-center text-sm font-semibold text-amber-900">Draft preview — visible only to Hospital Admin.</div>
+@endif
+
 {{-- =========================================================
     ABOUT HERO
 ========================================================== --}}
@@ -22,18 +26,15 @@
 
         <div>
             <span class="inline-flex items-center gap-2 rounded-full border border-[#A9E0E3]/30 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#A9E0E3]">
-                About ZENVORA
+                {{ $websiteAbout['hero_eyebrow'] ?? 'About ZENVORA' }}
             </span>
 
             <h1 class="mt-6 max-w-2xl text-4xl font-bold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
-                Healthcare Built Around
-                <span class="text-[#A9E0E3]">You.</span>
+                {{ $websiteAbout['hero_heading'] ?? 'Healthcare Built Around You.' }}
             </h1>
 
             <p class="mt-6 max-w-xl text-base leading-8 text-white/75 sm:text-lg">
-                At ZENVORA, we believe that better healthcare begins with
-                understanding people. Our commitment is to provide thoughtful,
-                coordinated, and patient-centered healthcare experiences.
+                {{ $websiteAbout['hero_description'] ?? 'At ZENVORA, we believe that better healthcare begins with understanding people. Our commitment is to provide thoughtful, coordinated, and patient-centered healthcare experiences.' }}
             </p>
 
             <div class="mt-9 flex flex-wrap gap-4">
@@ -41,7 +42,7 @@
                     href="{{ \App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()) }}"
                     class="inline-flex items-center justify-center gap-2 rounded-full bg-[#117D73] px-7 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#0D9488]"
                 >
-                    Book an Appointment
+                    {{ $websiteAbout['hero_button'] ?? 'Book an Appointment' }}
 
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/>
@@ -52,7 +53,7 @@
                     href="#who-we-are"
                     class="inline-flex items-center justify-center rounded-full border border-white/40 px-7 py-3.5 text-sm font-semibold text-white transition hover:border-[#A9E0E3] hover:bg-white/10"
                 >
-                    Discover Our Story
+                    {{ $websiteAbout['hero_secondary_button'] ?? 'Discover Our Story' }}
                 </a>
             </div>
         </div>
@@ -72,18 +73,15 @@
                 </div>
 
                 <p class="mt-7 text-sm font-semibold uppercase tracking-[0.18em] text-[#A9E0E3]">
-                    Our Commitment
+                    {{ $websiteAbout['commitment_eyebrow'] ?? 'Our Commitment' }}
                 </p>
 
                 <h2 class="mt-3 text-2xl font-bold leading-snug text-white sm:text-3xl">
-                    Intelligent Healthcare,
-                    Better Tomorrow.
+                    {{ $websiteAbout['commitment_heading'] ?? 'Intelligent Healthcare, Better Tomorrow.' }}
                 </h2>
 
                 <p class="mt-5 text-sm leading-7 text-white/70">
-                    Bringing people, healthcare professionals, and essential
-                    hospital services together through a more connected
-                    healthcare experience.
+                    {{ $websiteAbout['commitment_description'] ?? 'Bringing people, healthcare professionals, and essential hospital services together through a more connected healthcare experience.' }}
                 </p>
 
                 <div class="mt-8 border-t border-white/15 pt-6">
@@ -184,14 +182,11 @@
             </span>
 
             <h2 class="mt-4 text-3xl font-bold leading-tight text-[#07345F] sm:text-4xl lg:text-[2.7rem]">
-                A Healthcare Experience
-                That Puts People First
+                {{ $websiteAbout['who_heading'] ?? 'A Healthcare Experience That Puts People First' }}
             </h2>
 
             <p class="mt-6 text-base leading-8 text-slate-600">
-                ZENVORA is designed around the idea that healthcare should be
-                accessible, coordinated, and centered on the needs of every
-                individual.
+                {{ $websiteAbout['who_paragraph_one'] ?? 'ZENVORA is designed around the idea that healthcare should be accessible, coordinated, and centered on the needs of every individual.' }}
             </p>
 
             <p class="mt-4 text-base leading-8 text-slate-600">
@@ -284,14 +279,11 @@
                 </p>
 
                 <h3 class="mt-3 text-2xl font-bold text-[#07345F]">
-                    Making Better Healthcare Possible
+                    {{ $websiteAbout['mission_heading'] ?? 'Making Better Healthcare Possible' }}
                 </h3>
 
                 <p class="mt-5 text-sm leading-8 text-slate-600">
-                    Our mission is to support quality, patient-centered
-                    healthcare by encouraging compassionate service,
-                    effective coordination, and the responsible use of
-                    technology in hospital management.
+                    {{ $websiteAbout['mission_description'] ?? 'Our mission is to support quality, patient-centered healthcare by encouraging compassionate service, effective coordination, and the responsible use of technology in hospital management.' }}
                 </p>
 
             </div>
@@ -311,7 +303,7 @@
                 </p>
 
                 <h3 class="mt-3 text-2xl font-bold text-white">
-                    A Smarter, Healthier Tomorrow
+                    {{ $websiteAbout['vision_heading'] ?? 'A Smarter, Healthier Tomorrow' }}
                 </h3>
 
                 <p class="mt-5 text-sm leading-8 text-white/70">

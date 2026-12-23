@@ -78,6 +78,7 @@ class Payments extends Common
                     'verified_at' => null,
                     'verification_notes' => null,
                     'notes' => $notes,
+                    'receipt_branding_snapshot' => app(WebsiteSettings::class)->receiptSnapshot(),
                 ]);
 
                 $this->confirmInvoice($invoice, $amountCents);

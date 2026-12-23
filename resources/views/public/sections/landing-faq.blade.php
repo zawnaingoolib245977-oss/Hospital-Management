@@ -5,13 +5,7 @@
 
         <div id="faq" class="reveal" data-delay="1">
             @php
-                $faqs = [
-                    ['How do I schedule an appointment?', 'Book online through ZENVORA in a few clicks. You can choose a department, select a doctor, and confirm an available time.'],
-                    ['Do you accept insurance?', 'Insurance support depends on the hospital policy and provider. Our team can assist you with the information you need before your visit.'],
-                    ['Can I choose my doctor?', 'Yes. Browse our doctors by department and book directly with the physician you prefer, based on availability.'],
-                    ['Are walk-ins accepted?', 'Walk-ins may be accepted depending on department availability. Booking ahead helps reduce waiting time.'],
-                    ['Do specialists coordinate with each other?', 'Yes. ZENVORA is designed to support connected care so departments and staff can work from shared patient information.'],
-                ];
+                $faqs = collect($websiteHome['faqs'] ?? [])->map(fn ($faq) => [$faq['question'] ?? '', $faq['answer'] ?? ''])->all();
             @endphp
             @foreach ($faqs as [$q, $a])
                 <div class="faq-item">

@@ -4,6 +4,9 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Models\Medicine;
+use App\Models\MedicineBatch;
+use App\Support\UnitQuantity;
 
 class MedicineBatchesRequest extends FormRequest
 {
@@ -40,7 +43,9 @@ class MedicineBatchesRequest extends FormRequest
             ],
             'purchase_price' => ['required', 'numeric', 'min:0'],
             'selling_price' => ['required', 'numeric', 'min:0'],
-            'quantity_received' => ['required', 'numeric', 'min:0'],
+            'quantity_received' => ['required', 'numeric', 'min:0', function (string $attribute, mixed $value, \Closure $fail) use ($batch): void {
+                $this->validateUnitQuantity($value, $fail, $batch, 'quantity_received');
+            }],
             'quantity_remaining' => [
                 'required',
                 'numeric',
@@ -50,8 +55,28 @@ class MedicineBatchesRequest extends FormRequest
                     if ((float) $value > $received) {
                         $fail('Remaining quantity cannot exceed quantity received.');
                     }
+                    $this->validateUnitQuantity($value, $fail, $this->route('batch'), 'quantity_remaining');
                 },
             ],
         ];
+    }
+
+    private function validateUnitQuantity(mixed $value, \Closure $fail, mixed $batch, string $field): void
+    {
+        $medicine = Medicine::find($this->input('medicine_id'));
+        if (! $medicine || UnitQuantity::accepts($medicine, $value)) {
+            return;
+        }
+
+        // Permit an unchanged legacy fractional value so routine edits remain safe.
+        $batch = $batch instanceof MedicineBatch
+            ? $batch
+            : (is_numeric($batch) ? MedicineBatch::find((int) $batch) : null);
+        if ($batch && (int) $batch->medicine_id === (int) $medicine->getKey()
+            && (string) $batch->{$field} === number_format((float) $value, 3, '.', '')) {
+            return;
+        }
+
+        $fail('Quantity must be a whole number for this medicine unit.');
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Permission;
 use App\Models\Payment;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WebsiteSetting;
 use App\Notifications\InAppAlert;
 use App\Services\AccountantNotifications;
 use App\Services\Payments;
@@ -21,6 +22,47 @@ use Tests\TestCase;
 class PaymentManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_receipt_uses_immutable_issue_time_branding_and_legacy_receipts_keep_original_fallback(): void
+    {
+        $actor = $this->userWithPermissions('Accountant', ['payments.view', 'payments.create']);
+        $setting = WebsiteSetting::query()->create([
+            'website_name' => 'Original Hospital',
+            'tagline' => 'Original tagline',
+            'receipt_footer_text' => 'Original receipt footer',
+        ]);
+        $invoice = $this->invoice(19);
+        $payment = app(Payments::class)->createForInvoice(
+            (int) $invoice->id,
+            (int) $this->option('payment-method', 'cash')->id,
+            19,
+            null,
+            $actor,
+        );
+
+        $this->assertSame('Original Hospital', $payment->receipt_branding_snapshot['website_name']);
+        $setting->update([
+            'website_name' => 'Updated Hospital',
+            'tagline' => 'Updated tagline',
+            'receipt_footer_text' => 'Updated footer',
+        ]);
+
+        $this->actingAs($actor)
+            ->get($this->roleRoute('role.payments.receipt', 'accountant', ['payment' => $payment->id]))
+            ->assertOk()
+            ->assertSeeText('Original Hospital')
+            ->assertSeeText('Original tagline')
+            ->assertSeeText('Original receipt footer')
+            ->assertDontSeeText('Updated Hospital');
+
+        $payment->forceFill(['receipt_branding_snapshot' => null])->save();
+        $this->actingAs($actor)
+            ->get($this->roleRoute('role.payments.receipt', 'accountant', ['payment' => $payment->id]))
+            ->assertOk()
+            ->assertSeeText('ZENVORA')
+            ->assertSeeText('Intelligent Healthcare. Better Tomorrow.')
+            ->assertSeeText('Thank you for choosing ZENVORA. We appreciate your trust in our care.');
+    }
 
     public function test_cash_full_payment_confirms_invoice_and_prevents_a_second_successful_payment(): void
     {

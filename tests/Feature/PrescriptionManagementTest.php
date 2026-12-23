@@ -260,6 +260,26 @@ class PrescriptionManagementTest extends TestCase
             ->assertSee('Prescription Feature Patient');
     }
 
+    public function test_normal_prescription_quantity_rules_follow_medicine_unit(): void
+    {
+        $consultation = $this->makeConsultation($this->doctor, VisitStatusResolver::COMPLETED_KEY);
+        $url = route('role.prescriptions.store', ['roleSlug' => self::ROLE_SLUG, 'consultation' => $consultation->id]);
+        $item = ['dosage' => '1', 'frequency' => 'Daily', 'duration_days' => 1];
+
+        $this->actingAs($this->doctorUser)->post($url, ['items' => [$item + ['medicine_id' => $this->activeMedicine->id, 'quantity' => '1.5']]])
+            ->assertSessionHasErrors('items.0.quantity');
+
+        $this->activeMedicine->update(['unit_of_measure' => ' ML ']);
+        $this->actingAs($this->doctorUser)->post($url, ['items' => [$item + ['medicine_id' => $this->activeMedicine->id, 'quantity' => '1.250']]])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('prescription_items', ['medicine_id' => $this->activeMedicine->id, 'quantity' => '1.250']);
+
+        $unknown = Medicine::create(['medicine_code' => 'MED-UNKNOWN-UNIT', 'medicine_name' => 'Unknown Unit', 'unit_of_measure' => 'vial', 'reorder_level' => 0, 'is_active' => true]);
+        $secondConsultation = $this->makeConsultation($this->doctor, VisitStatusResolver::COMPLETED_KEY);
+        $this->actingAs($this->doctorUser)->post(route('role.prescriptions.store', ['roleSlug' => self::ROLE_SLUG, 'consultation' => $secondConsultation->id]), ['items' => [$item + ['medicine_id' => $unknown->id, 'quantity' => '0.375']]])
+            ->assertSessionHas('success');
+    }
+
     public function test_doctor_prescription_notifies_only_active_pharmacists_with_view_access(): void
     {
         $pharmacistRole = Role::firstOrCreate(['name' => 'Pharmacist', 'guard_name' => 'web']);

@@ -6,6 +6,8 @@ use App\Contracts\DoctorProfileInterface;
 use App\Contracts\PrescriptionInterface;
 use App\Models\Consultation;
 use App\Models\User;
+use App\Models\Medicine;
+use App\Support\UnitQuantity;
 use App\Services\PrescriptionStatusResolver;
 use App\Services\VisitStatusResolver;
 use Illuminate\Support\Facades\Auth;
@@ -242,6 +244,9 @@ class PrescriptionWorkflowService
         }
 
         $normalized = [];
+        $medicineIds = collect($items)->filter(fn ($item) => is_array($item))
+            ->pluck('medicine_id')->filter(fn ($id) => is_numeric($id))->unique()->all();
+        $medicines = Medicine::query()->whereIn('id', $medicineIds)->get()->keyBy('id');
 
         foreach ($items as $item) {
             if (! is_array($item)) {
@@ -260,6 +265,8 @@ class PrescriptionWorkflowService
                 || $frequency === ''
                 || ! is_numeric($quantity)
                 || (float) $quantity <= 0
+                || ! ($medicine = $medicines->get((int) $medicineId))
+                || ! UnitQuantity::accepts($medicine, $quantity)
             ) {
                 continue;
             }

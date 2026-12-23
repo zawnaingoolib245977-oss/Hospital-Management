@@ -115,6 +115,7 @@ class LocalRbacSeeder extends Seeder
 
         // Website Content Management
         'website-content.manage',
+        'website-settings.manage',
 
         // Billing
         'invoices.view',
@@ -189,6 +190,7 @@ class LocalRbacSeeder extends Seeder
 
         // Website Content
         'website-content.manage',
+        'website-settings.manage',
 
         // Billing Management
         'invoices.view',

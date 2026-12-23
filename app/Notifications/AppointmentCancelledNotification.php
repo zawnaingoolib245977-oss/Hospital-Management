@@ -23,6 +23,7 @@ class AppointmentCancelledNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $websiteName = app(\App\Services\WebsiteSettings::class)->current()['website_name'];
         $mail = (new MailMessage)
             ->subject('Appointment Cancelled')
             ->greeting('Hello '.$this->details['patient_name'].',')
@@ -36,7 +37,7 @@ class AppointmentCancelledNotification extends Notification
             $mail->line('Cancellation reason: '.$reason);
         }
 
-        return $mail->salutation('ZENVORA');
+        return $mail->salutation($websiteName);
     }
 
     public function toDatabase(object $notifiable): array

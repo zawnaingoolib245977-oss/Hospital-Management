@@ -24,6 +24,7 @@ use App\Models\Prescription;
 use App\Models\Role;
 use App\Models\Staff;
 use App\Models\User;
+use App\Models\WebsiteSetting;
 use App\Policies\AppointmentPolicy;
 use App\Policies\ClientProfilePolicy;
 use App\Policies\CommonTablePolicy;
@@ -46,6 +47,7 @@ use App\Policies\PrescriptionPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StaffPolicy;
 use App\Policies\UserPolicy;
+use App\Policies\WebsiteSettingPolicy;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Gate;
@@ -71,6 +73,7 @@ class AuthServiceProvider extends ServiceProvider
         PatientVisit::class => PatientVisitPolicy::class,
         Invoice::class => InvoicePolicy::class,
         Payment::class => PaymentPolicy::class,
+        WebsiteSetting::class => WebsiteSettingPolicy::class,
         Appointment::class => AppointmentPolicy::class,
         Medicine::class => MedicinePolicy::class,
         MedicineBatch::class => MedicineBatchPolicy::class,
@@ -104,6 +107,13 @@ class AuthServiceProvider extends ServiceProvider
                 ->exists();
 
             if (! $isWebPermission) {
+                // Spatie's Gate hook otherwise falls through and throws
+                // PermissionDoesNotExist when a newly added permission has
+                // not yet been created by the deployment migration/seed.
+                if ($ability === 'website-settings.manage') {
+                    return false;
+                }
+
                 return null;
             }
 

@@ -4,16 +4,16 @@
     <div class="absolute inset-0 bg-gradient-to-r from-[#cdbfb9]/75 via-[#cdbfb9]/20 to-transparent md:from-transparent"></div>
 
     <div class="relative z-10 max-w-[1400px] mx-auto h-full px-5 md:px-10 flex flex-col justify-center pt-28 pb-10">
-        <p class="fade-in text-white/90 text-xs md:text-sm uppercase tracking-wide mb-3" style="animation-delay:.2s">Intelligent Healthcare</p>
+        <p class="fade-in text-white/90 text-xs md:text-sm uppercase tracking-wide mb-3" style="animation-delay:.2s">{{ $websiteHome['hero_eyebrow'] ?? 'Intelligent Healthcare' }}</p>
 
         <h1 class="hero-title text-white font-medium uppercase text-[56px] sm:text-[84px] lg:text-[112px] xl:text-[124px] max-w-[760px]">
-            <span class="word"><span style="animation-delay:.25s">Healthcare</span></span><br />
+            <span class="word"><span style="animation-delay:.25s">{{ $websiteHome['hero_line_one'] ?? 'Healthcare' }}</span></span><br />
             <span class="word"><span style="animation-delay:.4s">
                     <span class="inline-block align-middle w-[0.85em] h-[0.5em] rounded-md overflow-hidden bg-gradient-to-br from-rose-200 to-amber-100 mr-2 -translate-y-1">
                         <img src="{{ asset('image/download-static.png') }}" alt="" class="w-full h-full object-cover" />
-                    </span>Designed
+                    </span>{{ $websiteHome['hero_line_two'] ?? 'Designed' }}
                 </span></span><br />
-            <span class="word"><span style="animation-delay:.55s">Around you</span></span>
+            <span class="word"><span style="animation-delay:.55s">{{ $websiteHome['hero_line_three'] ?? 'Around you' }}</span></span>
         </h1>
 
         <div class="fade-in mt-8 flex flex-wrap gap-3" style="animation-delay:.9s">
@@ -22,14 +22,14 @@
                     <rect x="3" y="5" width="18" height="16" rx="2" />
                     <path d="M3 10h18M8 3v4M16 3v4" />
                 </svg>
-                Book an Appointment
+                {{ $websiteHome['hero_primary_button'] ?? 'Book an Appointment' }}
             </a>
             <a href="#doctors" class="btn-syn inline-flex items-center gap-2 bg-white text-[#0e0e0e] text-[11px] font-medium uppercase tracking-wide rounded-full px-6 py-3.5">
                 <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <circle cx="11" cy="11" r="7" />
                     <path d="m20 20-3.5-3.5" />
                 </svg>
-                Find a Doctor
+                {{ $websiteHome['hero_secondary_button'] ?? 'Find a Doctor' }}
             </a>
         </div>
 

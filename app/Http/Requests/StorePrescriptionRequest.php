@@ -4,6 +4,8 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use App\Models\Medicine;
+use App\Support\UnitQuantity;
 
 class StorePrescriptionRequest extends FormRequest
 {
@@ -47,7 +49,16 @@ class StorePrescriptionRequest extends FormRequest
             'items.*.dosage' => ['required', 'string', 'max:100'],
             'items.*.frequency' => ['required', 'string', 'max:100'],
             'items.*.duration_days' => ['nullable', 'integer', 'min:1', 'max:65535'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999.999'],
+            'items.*.quantity' => [
+                'required', 'numeric', 'gt:0', 'max:999999999.999',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $index = explode('.', $attribute)[1] ?? null;
+                    $medicine = Medicine::find($this->input("items.$index.medicine_id"));
+                    if ($medicine && ! UnitQuantity::accepts($medicine, $value)) {
+                        $fail('Quantity must be a whole number for this medicine unit.');
+                    }
+                },
+            ],
             'items.*.instructions' => ['nullable', 'string', 'max:2000'],
         ];
     }

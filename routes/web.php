@@ -25,19 +25,24 @@ use App\Http\Controllers\Web\MessageController;
 use App\Http\Controllers\Web\PatientController;
 use App\Http\Controllers\Web\PatientVisitController;
 use App\Http\Controllers\Web\PaymentManagementController;
+use App\Http\Controllers\Web\PublicSiteController;
 use App\Http\Controllers\Web\PermissionController;
 use App\Http\Controllers\Web\PrescriptionController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\StaffController;
 use App\Http\Controllers\Web\UserController;
 use App\Http\Controllers\Web\VitalSignsController;
+use App\Http\Controllers\Web\WebsiteContentController;
+use App\Http\Controllers\Web\WebsiteSettingsController;
 use App\Http\Middleware\PreventAuthenticatedResponseCaching;
 use App\Support\AdminDashboardAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'home')->name('home');
+Route::get('/', [PublicSiteController::class, 'home'])->name('home');
 Route::view('/about', 'public.about')->name('about');
+Route::get('/departments', [PublicSiteController::class, 'departments'])->name('public.departments.index');
+Route::get('/doctors', [PublicSiteController::class, 'doctors'])->name('public.doctors.index');
 Route::get('/doctors/{doctor}/profile-image', [DoctorProfileController::class, 'publicImage'])
     ->name('public.doctors.image');
 
@@ -114,6 +119,24 @@ Route::middleware(['auth', PreventAuthenticatedResponseCaching::class, 'resolve.
                 Route::patch('/{department}/reactivate', [DepartmentController::class, 'reactivate'])
                     ->name('reactivate');
             });
+
+        Route::prefix('website-content')
+            ->name('website-content.')
+            ->middleware('can:website-content.manage')
+            ->controller(WebsiteContentController::class)
+            ->group(function () {
+                Route::get('/', 'listing')->name('index');
+                Route::get('/{page}/edit', 'edit')->name('edit');
+                Route::put('/{page}/draft', 'saveDraft')->name('draft.update');
+                Route::get('/{page}/preview', 'preview')->name('preview');
+                Route::post('/{page}/publish', 'publish')->name('publish');
+                Route::patch('/{page}/unpublish', 'unpublish')->name('unpublish');
+            });
+
+        Route::prefix('website-settings')->name('website-settings.')->middleware('can:website-settings.manage')->controller(WebsiteSettingsController::class)->group(function () {
+            Route::get('/', 'edit')->name('edit');
+            Route::put('/', 'saveSettings')->name('update');
+        });
 
         Route::prefix('users')
             ->name('users.')
