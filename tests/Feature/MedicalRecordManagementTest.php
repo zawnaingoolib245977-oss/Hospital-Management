@@ -251,6 +251,65 @@ class MedicalRecordManagementTest extends TestCase
             ->assertSee('Paginated Patient 10');
     }
 
+    public function test_medical_record_patient_list_sorts_by_latest_visit_date_with_no_visit_patients_last(): void
+    {
+        $admin = $this->userWithPermissions('Hospital Admin', ['medical-records.view']);
+
+        $oldest = $this->patient(['full_name' => 'Aaron Oldest', 'patient_code' => 'PT-VISIT-OLDEST']);
+        $this->createVisit($oldest, visitDate: '2026-01-05');
+        $this->createVisit($oldest, visitDate: '2026-02-20');
+
+        $recent = $this->patient(['full_name' => 'Zoe Recent', 'patient_code' => 'PT-VISIT-RECENT']);
+        $this->createVisit($recent, visitDate: '2026-02-01');
+        $this->createVisit($recent, visitDate: '2026-03-10');
+
+        $middle = $this->patient(['full_name' => 'Mike Middle', 'patient_code' => 'PT-VISIT-MIDDLE']);
+        $this->createVisit($middle, visitDate: '2026-02-25');
+
+        $noVisitA = $this->patient(['full_name' => 'Anna No Visit', 'patient_code' => 'PT-NO-VISIT-A']);
+        $noVisitB = $this->patient(['full_name' => 'Ben No Visit', 'patient_code' => 'PT-NO-VISIT-B']);
+
+        $response = $this->actingAs($admin)
+            ->get($this->roleRoute('role.medical-records.index', 'hospital-admin'))
+            ->assertOk();
+
+        $patients = $response->viewData('patients');
+        $this->assertSame(
+            [$recent->id, $middle->id, $oldest->id, $noVisitA->id, $noVisitB->id],
+            $patients->pluck('id')->all()
+        );
+        $this->assertSame(
+            ['2026-03-10', '2026-02-25', '2026-02-20', null, null],
+            $patients->pluck('last_visit_date')
+                ->map(fn ($date) => $date ? \Illuminate\Support\Carbon::parse($date)->toDateString() : null)
+                ->all()
+        );
+    }
+
+    public function test_medical_record_patient_list_breaks_latest_visit_date_ties_by_name_ascending(): void
+    {
+        $admin = $this->userWithPermissions('Hospital Admin', ['medical-records.view']);
+        $date = '2026-03-15';
+
+        $charlie = $this->patient(['full_name' => 'Charlie Same Day', 'patient_code' => 'PT-TIE-C']);
+        $alice = $this->patient(['full_name' => 'Alice Same Day', 'patient_code' => 'PT-TIE-A']);
+        $bob = $this->patient(['full_name' => 'Bob Same Day', 'patient_code' => 'PT-TIE-B']);
+
+        foreach ([$charlie, $alice, $bob] as $patient) {
+            $this->createVisit($patient, visitDate: $date);
+        }
+
+        $response = $this->actingAs($admin)
+            ->get($this->roleRoute('role.medical-records.index', 'hospital-admin'))
+            ->assertOk()
+            ->assertSeeInOrder(['Alice Same Day', 'Bob Same Day', 'Charlie Same Day']);
+
+        $this->assertSame(
+            [$alice->id, $bob->id, $charlie->id],
+            $response->viewData('patients')->pluck('id')->all()
+        );
+    }
+
     private function patient(array $overrides = []): Patient
     {
         return Patient::create(array_merge([
@@ -287,7 +346,7 @@ class MedicalRecordManagementTest extends TestCase
         );
     }
 
-    private function createVisit(Patient $patient, ?User $doctorUser = null): PatientVisit
+    private function createVisit(Patient $patient, ?User $doctorUser = null, ?string $visitDate = null): PatientVisit
     {
         $doctorUser ??= User::factory()->create();
         $staff = Staff::create([
@@ -304,7 +363,7 @@ class MedicalRecordManagementTest extends TestCase
             'visit_code' => 'VIS-'.str()->upper(str()->random(8)),
             'patient_id' => $patient->id,
             'doctor_profile_id' => $doctor->id,
-            'visit_date' => now()->toDateString(),
+            'visit_date' => $visitDate ?? now()->toDateString(),
             'queue_number' => 1,
             'status_option_id' => $this->statusOption('visit-status', 'waiting')->id,
         ]);

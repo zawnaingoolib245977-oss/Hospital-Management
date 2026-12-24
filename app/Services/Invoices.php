@@ -55,7 +55,10 @@ class Invoices extends Common
 
                 $items = [];
                 if ($consultation) {
-                    $fee = round((float) ($consultation->doctorProfile?->consultation_fee ?? 0), 2);
+                    $fee = round((float) ($consultation->consultation_fee ?? $consultation->doctorProfile?->consultation_fee ?? 0), 2);
+                    if ($consultation->consultation_fee === null) {
+                        $consultation->forceFill(['consultation_fee' => $fee])->save();
+                    }
                     $doctorName = $consultation->doctorProfile?->staff?->full_name ?? 'Attending doctor';
                     $items[] = [
                         'consultation_id' => $consultation->getKey(),

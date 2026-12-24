@@ -157,6 +157,7 @@ class ConsultationWorkflowService
 
                 $this->consultations->update($consultation->getKey(), [
                     'consulted_at' => now(),
+                    'consultation_fee' => $doctorProfile->consultation_fee,
                     'updated_by' => $doctor->getKey(),
                 ]);
                 $consultation->refresh();
@@ -166,6 +167,7 @@ class ConsultationWorkflowService
                     'consultation_code' => $this->generateConsultationCode(),
                     'patient_visit_id' => $visit->getKey(),
                     'doctor_profile_id' => $doctorProfile->getKey(),
+                    'consultation_fee' => $doctorProfile->consultation_fee,
                     'consulted_at' => now(),
                     'created_by' => $doctor->getKey(),
                 ]);
@@ -257,6 +259,7 @@ class ConsultationWorkflowService
 
             $attributes = $this->permittedClinicalFields($clinicalData);
             $attributes['updated_by'] = $doctor->getKey();
+            $attributes['consultation_fee'] ??= $consultation->consultation_fee ?? $doctorProfile->consultation_fee;
 
             if (array_intersect(self::VITAL_FIELDS, array_keys($clinicalData)) !== []) {
                 $values = array_merge($consultation->only(self::VITAL_FIELDS), $attributes);

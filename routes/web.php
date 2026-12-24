@@ -43,6 +43,7 @@ Route::get('/', [PublicSiteController::class, 'home'])->name('home');
 Route::view('/about', 'public.about')->name('about');
 Route::get('/departments', [PublicSiteController::class, 'departments'])->name('public.departments.index');
 Route::get('/doctors', [PublicSiteController::class, 'doctors'])->name('public.doctors.index');
+Route::get('/doctors/{doctor}/profile', [PublicSiteController::class, 'showDoctor'])->name('public.doctors.show');
 Route::get('/doctors/{doctor}/profile-image', [DoctorProfileController::class, 'publicImage'])
     ->name('public.doctors.image');
 

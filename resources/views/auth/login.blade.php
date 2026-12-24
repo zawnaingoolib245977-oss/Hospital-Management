@@ -29,7 +29,7 @@
 
         <label class="rise block" style="animation-delay:.26s">
             <span class="text-[11px] uppercase tracking-wide text-neutral-500">Email <span class="text-red-600">*</span></span>
-            <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" placeholder="you@email.com" required autofocus class="field mt-1.5 @error('email') invalid @enderror" />
+            <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" placeholder="Enter Your Email" required autofocus class="field mt-1.5 @error('email') invalid @enderror" />
             <x-input-error :messages="$errors->get('email')" class="mt-1.5" />
         </label>
 

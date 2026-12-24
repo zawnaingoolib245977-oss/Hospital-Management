@@ -12,6 +12,7 @@ class Consultation extends BaseModel
         'consultation_code',
         'patient_visit_id',
         'doctor_profile_id',
+        'consultation_fee',
         'consulted_at',
         'chief_complaint',
         'symptoms',
@@ -37,6 +38,7 @@ class Consultation extends BaseModel
 
     protected $casts = [
         'consulted_at' => 'datetime',
+        'consultation_fee' => 'decimal:2',
         'temperature' => 'decimal:1',
         'pulse_rate' => 'integer',
         'respiratory_rate' => 'integer',

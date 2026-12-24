@@ -289,6 +289,80 @@ class PaymentManagementTest extends TestCase
         $this->assertSame(0, $accountant->notifications()->where('type', InAppAlert::class)->count());
     }
 
+    public function test_payment_listing_shows_printer_receipt_link_only_for_successful_payments(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['payments.view', 'payments.create']);
+        $payments = app(Payments::class);
+
+        $paidInvoice = $this->invoice(30);
+        $paidPayment = $payments->createForInvoice((int) $paidInvoice->id, (int) $this->option('payment-method', 'cash')->id, 30, null, $accountant);
+
+        $pendingInvoice = $this->invoice(40);
+        $pendingPayment = $payments->submitKPayForInvoice((int) $pendingInvoice->id, (int) $this->option('payment-method', 'kpay')->id, 40, 'TXN-PRINTER-PENDING', null, $accountant);
+        $payments->rejectPendingPayment($pendingPayment, $accountant, 'Invalid transaction');
+
+        $legacyInvoice = $this->invoice(50);
+        $legacyPayment = Payment::query()->create([
+            'payment_code' => 'PAY-PRINTER-LEGACY',
+            'invoice_id' => $legacyInvoice->id,
+            'paid_at' => now(),
+            'amount' => 50,
+            'payment_method_option_id' => $this->option('payment-method', 'cash')->id,
+            'received_by' => $accountant->id,
+            'status_option_id' => $this->option('payment-status', 'paid')->id,
+        ]);
+
+        $receiptUrl = $this->roleRoute('role.payments.receipt', 'accountant', ['payment' => $paidPayment->id]);
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.payments.index', 'accountant'))
+            ->assertOk()
+            ->assertSee('href="'.$receiptUrl.'" target="_blank" rel="noopener"', false)
+            ->assertSee('aria-label="View / Print receipt '.$paidPayment->payment_code.'"', false)
+            ->assertSee($this->roleRoute('role.payments.show', 'accountant', ['payment' => $paidPayment->id]))
+            ->assertSee($this->roleRoute('role.payments.show', 'accountant', ['payment' => $pendingPayment->id]))
+            ->assertSee($this->roleRoute('role.payments.show', 'accountant', ['payment' => $legacyPayment->id]))
+            ->assertDontSee($this->roleRoute('role.payments.receipt', 'accountant', ['payment' => $pendingPayment->id]), false)
+            ->assertDontSee($this->roleRoute('role.payments.receipt', 'accountant', ['payment' => $legacyPayment->id]), false);
+
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.payments.show', 'accountant', ['payment' => $paidPayment->id]))
+            ->assertOk()
+            ->assertDontSee('View / Print Receipt')
+            ->assertDontSee($receiptUrl, false);
+    }
+
+    public function test_payment_listing_receipt_link_is_available_to_viewers_with_payments_view_permission(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['payments.view', 'payments.create']);
+        $viewer = $this->userWithPermissions('Accountant', ['payments.view']);
+        $invoice = $this->invoice(25);
+        $payment = app(Payments::class)->createForInvoice(
+            (int) $invoice->id,
+            (int) $this->option('payment-method', 'cash')->id,
+            25,
+            null,
+            $accountant,
+        );
+        $receiptUrl = $this->roleRoute('role.payments.receipt', 'accountant', ['payment' => $payment->id]);
+
+        $this->actingAs($viewer)
+            ->get($this->roleRoute('role.payments.index', 'accountant'))
+            ->assertOk()
+            ->assertSee('href="'.$receiptUrl.'" target="_blank" rel="noopener"', false);
+
+        $this->actingAs($viewer)
+            ->get($receiptUrl)
+            ->assertOk()
+            ->assertSee($payment->payment_code)
+            ->assertSee('Print Receipt');
+
+        $noAccess = User::factory()->create();
+        $this->actingAs($noAccess)
+            ->get($this->roleRoute('role.payments.index', 'accountant'))
+            ->assertForbidden();
+        $this->actingAs($noAccess)->get($receiptUrl)->assertForbidden();
+    }
+
     private function invoice(float $amount): Invoice
     {
         foreach (['unpaid', 'pending_verification', 'paid', 'cancelled'] as $invoiceStatus) {

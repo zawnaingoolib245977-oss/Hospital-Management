@@ -14,6 +14,12 @@
                 const form = event.target;
                 if (!(form instanceof HTMLFormElement) || !form.dataset.recaptchaAction) return;
 
+                const validationEvent = new Event('recaptcha:before-submit', { cancelable: true });
+                if (!form.dispatchEvent(validationEvent)) {
+                    event.preventDefault();
+                    return;
+                }
+
                 event.preventDefault();
                 if (form.dataset.recaptchaBusy === 'true') return;
 
@@ -36,6 +42,17 @@
                     }
 
                     input.value = token;
+
+                    const finalValidationEvent = new Event('recaptcha:before-submit', { cancelable: true });
+                    if (!form.dispatchEvent(finalValidationEvent)) {
+                        delete form.dataset.recaptchaBusy;
+                        if (button) {
+                            button.disabled = false;
+                            button.removeAttribute('aria-busy');
+                        }
+                        return;
+                    }
+
                     HTMLFormElement.prototype.submit.call(form);
                 } catch (error) {
                     delete form.dataset.recaptchaBusy;

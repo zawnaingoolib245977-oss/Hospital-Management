@@ -11,11 +11,11 @@
     <div class="rounded-2xl border border-slate-200/70 bg-[linear-gradient(110deg,#effaf9_0%,#eef7ff_58%,#f4efff_100%)] px-6 py-5 flex flex-wrap items-center justify-between gap-4">
         <div><h2 class="text-lg font-bold text-slate-900">{{ $payment->payment_code }}</h2><p class="mt-1 text-sm text-slate-600">{{ $payment->invoice?->invoice_code }} · {{ $payment->invoice?->patient?->full_name }}</p></div>
         <div class="flex items-center gap-3">
-            @if($payment->statusOption?->key === 'paid' && $payment->successful_invoice_id !== null && (int) $payment->successful_invoice_id === (int) $payment->invoice_id)
-                <a class="btn-primary" href="{{ route('role.payments.receipt', ['roleSlug' => request()->route('roleSlug'), 'payment' => $payment]) }}">View / Print Receipt</a>
-            @endif
             <x-financial-status-badge type="payment" :status-key="$payment->statusOption?->key" :label="$payment->statusOption?->label ?? 'Legacy record'" />
-            <a class="btn-secondary" href="{{ route('role.payments.index', ['roleSlug' => request()->route('roleSlug')]) }}">Back to payments</a>
+            <a class="btn-secondary" href="{{ route('role.payments.index', ['roleSlug' => request()->route('roleSlug')]) }}">
+                <x-icon name="arrow-left" class="h-4 w-4" />
+                Back to payments
+            </a>
         </div>
     </div>
     @if($isPendingKPay && $canVerify)

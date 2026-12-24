@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Contracts\PatientInterface;
 use App\Contracts\DoctorProfileInterface;
 use App\Models\Address;
+use App\Models\Country;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
+use App\Models\State;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
@@ -59,6 +61,9 @@ class Patients extends Common
                 ->orderBy('sort_order')
                 ->get(),
             'addresses' => Address::query()->latest('id')->get(),
+            'countries' => Country::query()->orderBy('name')->get(),
+            'addressCountries' => Country::query()->where('iso2', 'MM')->orderBy('name')->get(),
+            'addressStates' => State::query()->orderBy('name')->get(),
             'totalPatients' => (clone $patients)->count(),
             'linkedPatients' => (clone $patients)->whereNotNull('user_id')->count(),
             'guestPatients' => (clone $patients)->whereNull('user_id')->count(),
@@ -74,7 +79,12 @@ class Patients extends Common
         }
 
         return $query
-            ->with(['user', 'genderOption', 'residentialAddress', 'appointments', 'visits', 'invoices', 'medicalRecord'])
+            ->with([
+                'user', 'genderOption', 'residentialAddress',
+                'permanentAddress.state', 'permanentAddress.district', 'permanentAddress.township',
+                'currentAddress.state', 'currentAddress.district', 'currentAddress.township',
+                'appointments', 'visits', 'invoices', 'medicalRecord',
+            ])
             ->findOrFail($id);
     }
 
@@ -95,33 +105,118 @@ class Patients extends Common
     public function create(array $data): Model
     {
         return DB::transaction(function () use ($data): Patient {
+            [$permanentData, $currentData, $sameAsPermanent, $countryId] = $this->extractAddressData($data);
             $data['patient_code'] = $this->generatePatientCode();
             $data['user_id'] = null;
 
             unset($data['patient_code_confirmation']);
 
-            return $this->patient->create($data);
+            $patient = $this->patient->create($data);
+            $permanentAddress = $this->createPatientAddress($patient, $permanentData, $countryId);
+            $currentAddress = $sameAsPermanent
+                ? $permanentAddress
+                : $this->createPatientAddress($patient, $currentData, $countryId);
+            $this->setPatientAddresses($patient, $permanentAddress?->getKey(), $currentAddress?->getKey());
+
+            return $patient;
         });
     }
 
     public function update(int $id, array $data): Model
     {
         return DB::transaction(function () use ($id, $data): Patient {
+            [$permanentData, $currentData, $sameAsPermanent, $countryId] = $this->extractAddressData($data);
             unset($data['patient_code'], $data['user_id']);
 
-            $patient = $this->patient->query()->findOrFail($id);
+            $patient = $this->patient->query()->with(['permanentAddress', 'currentAddress', 'residentialAddress'])->findOrFail($id);
             $patient->update($data);
+            $existingPermanentId = $patient->permanent_address_id ?? $patient->residential_address_id;
+            $existingCurrentId = $patient->current_address_id ?? $patient->residential_address_id;
+            $permanentAddress = $this->createPatientAddress($patient, $permanentData, $countryId);
+            $permanentAddressId = $permanentAddress?->getKey() ?? $existingPermanentId;
+            $currentAddress = $sameAsPermanent
+                ? ($permanentAddress ?? Address::query()->find($permanentAddressId))
+                : $this->createPatientAddress($patient, $currentData, $countryId);
+            $currentAddressId = $sameAsPermanent
+                ? $currentAddress?->getKey()
+                : ($currentAddress?->getKey() ?? $existingCurrentId);
+            $this->setPatientAddresses($patient, $permanentAddressId, $currentAddressId);
 
             return $patient->refresh()->load([
                 'user',
                 'genderOption',
                 'residentialAddress',
+                'permanentAddress.state', 'permanentAddress.district', 'permanentAddress.township',
+                'currentAddress.state', 'currentAddress.district', 'currentAddress.township',
                 'appointments',
                 'visits',
                 'invoices',
                 'medicalRecord',
             ]);
         });
+    }
+
+    private function extractAddressData(array &$data): array
+    {
+        $permanent = $data['permanent_address'] ?? [];
+        $current = $data['current_address'] ?? [];
+        $sameAsPermanent = (bool) ($data['current_address_same_as_permanent'] ?? false);
+        $countryId = $data['country_id'] ?? null;
+        if (! is_array($permanent)) {
+            $permanent = [];
+        }
+        if (! is_array($current)) {
+            $current = [];
+        }
+        if (! filled($permanent['street'] ?? null) && filled($data['address_line_1'] ?? null)) {
+            $permanent = array_merge($permanent, [
+                'street' => $data['address_line_1'],
+                'additional_details' => $data['address_line_2'] ?? null,
+            ]);
+        }
+        unset($data['permanent_address'], $data['current_address'], $data['current_address_same_as_permanent'], $data['country_id'], $data['address_line_1'], $data['address_line_2']);
+
+        return [$permanent, $current, $sameAsPermanent, $countryId];
+    }
+
+    private function createPatientAddress(Patient $patient, array $data, ?int $countryId): ?Address
+    {
+        if (! collect($data)->contains(fn ($value) => filled($value))) {
+            return null;
+        }
+
+        $streetLine = collect([
+            $data['region_text'] ?? null,
+            $data['district_text'] ?? null,
+            $data['township_text'] ?? null,
+            $data['street'] ?? null,
+        ])->filter(fn ($value) => filled($value))->join(', ');
+
+        $address = new Address();
+        $address->addressable()->associate($patient);
+        $address->fill([
+            'country_id' => $countryId,
+            'state_id' => $data['state_id'] ?? null,
+            'district_id' => $data['district_id'] ?? null,
+            'township_id' => $data['township_id'] ?? null,
+            'address_line_1' => $streetLine,
+            'address_line_2' => $data['additional_details'] ?? null,
+            'landmark' => $data['ward'] ?? null,
+            'unit_number' => $data['house_number'] ?? null,
+            'postal_code' => $data['postal_code'] ?? null,
+        ]);
+        $address->save();
+
+        return $address;
+    }
+
+    private function setPatientAddresses(Patient $patient, ?int $permanentAddressId, ?int $currentAddressId): void
+    {
+        $patient->forceFill([
+            'permanent_address_id' => $permanentAddressId,
+            'current_address_id' => $currentAddressId,
+            'residential_address_id' => $currentAddressId ?? $permanentAddressId,
+        ])->save();
     }
 
     private function generatePatientCode(): string

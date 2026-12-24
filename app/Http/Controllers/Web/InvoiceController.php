@@ -7,13 +7,14 @@ use App\Http\Requests\InvoiceCreateRequest;
 use App\Http\Requests\InvoiceListRequest;
 use App\Models\Invoice;
 use App\Services\Invoices;
+use App\Services\Payments;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class InvoiceController extends Controller
 {
-    public function __construct(private Invoices $invoices)
+    public function __construct(private Invoices $invoices, private Payments $payments)
     {
         parent::__construct($invoices);
     }
@@ -22,12 +23,15 @@ class InvoiceController extends Controller
     {
         $this->authorize('viewAny', Invoice::class);
         $filters = $request->validated();
+        $canRecordPayment = $request->user()->can('payments.create');
 
         return view('invoices.index', [
             'invoices' => $this->invoices->paginatedInvoices($filters),
             'billableVisits' => $this->invoices->billableVisits($filters),
             'statuses' => $this->invoices->invoiceStatusOptions(),
             'filters' => $filters,
+            'canRecordPayment' => $canRecordPayment,
+            'payableInvoiceIds' => $canRecordPayment ? $this->payments->payableInvoices()->pluck('id')->all() : [],
         ]);
     }
 

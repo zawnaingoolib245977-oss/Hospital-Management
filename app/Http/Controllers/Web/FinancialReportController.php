@@ -16,8 +16,13 @@ class FinancialReportController extends Controller
 
     public function listing(FinancialReportRequest $request): View
     {
+        $filters = $request->validated();
+
         return view('reports.index', [
-            'report' => $this->reports->generate($request->validated()),
+            'report' => $this->reports->generate($filters),
+            'reportOptions' => ($filters['report'] ?? null) === 'doctor-fees'
+                ? $this->reports->doctorFeeFilterOptions()
+                : ['doctors' => collect(), 'departments' => collect()],
         ]);
     }
 

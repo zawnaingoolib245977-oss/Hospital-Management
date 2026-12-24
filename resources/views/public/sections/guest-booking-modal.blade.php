@@ -96,7 +96,7 @@
 
                             <div class="grid sm:grid-cols-2 gap-4">
                                 <label class="fg block"><span class="lbl">Full name</span>
-                                    <input id="bkName" name="name" type="text" autocomplete="name" placeholder="Jane Doe" class="field mt-1.5" />
+                                    <input id="bkName" name="name" type="text" autocomplete="name" placeholder="Enter Full Name" class="field mt-1.5" />
                                     <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
                                 </label>
                                 <label class="fg block"><span class="lbl">Phone</span>
@@ -119,7 +119,7 @@
                             </div>
 
                             <label class="fg block"><span class="lbl">Email (required for OTP)</span>
-                                <input id="bkEmail" name="email" type="email" autocomplete="email" placeholder="you@email.com" class="field mt-1.5" required />
+                                <input id="bkEmail" name="email" type="email" autocomplete="email" placeholder="Enter Your Email" class="field mt-1.5" required />
                                 <span class="err hidden mt-1.5 text-[12px] text-red-600"></span>
                             </label>
 

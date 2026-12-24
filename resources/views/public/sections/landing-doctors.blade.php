@@ -23,6 +23,22 @@
                 $deptName = $doctor->staff?->department?->name ?: 'Unassigned';
                 $specialization = $doctor->specialization ?: 'Healthcare Professional';
                 $profileImage = $doctor->staff?->user?->profileImage();
+                $availability = $doctorAvailability[$doctor->id] ?? ['status' => 'unavailable_today', 'next_date' => null, 'next_start_time' => null];
+                $availabilityLabel = match ($availability['status']) {
+                    'available_today' => 'Available Today',
+                    'fully_booked_today' => 'Fully Booked Today',
+                    'next_available' => 'Next Available',
+                    default => 'Unavailable Today',
+                };
+                $availabilityClasses = match ($availability['status']) {
+                    'available_today' => 'bg-emerald-50 text-emerald-800',
+                    'fully_booked_today' => 'bg-amber-50 text-amber-800',
+                    'next_available' => 'bg-sky-50 text-sky-800',
+                    default => 'bg-slate-100 text-slate-700',
+                };
+                $nextAvailableLabel = $availability['next_date'] && $availability['next_start_time']
+                    ? \Illuminate\Support\Carbon::parse($availability['next_date'])->format('M j').' · '.\Illuminate\Support\Carbon::parse($availability['next_start_time'])->format('g:i A')
+                    : null;
             @endphp
             <article class="doc-card reveal" data-landing-doctor data-dept="{{ $deptName }}" data-department-id="{{ $doctor->staff?->department_id }}" data-doctor-id="{{ $doctor->id }}" data-delay="{{ ($i % 4) + 1 }}">
                 <div class="doc-photo relative aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100">
@@ -32,11 +48,23 @@
                         <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#E5F5F3] to-[#EEF6FF] text-4xl font-light text-[#07345F]">{{ strtoupper(substr($doctorName, 0, 1)) }}</div>
                     @endif
                     <span class="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-[10px] font-medium">{{ $deptName }}</span>
-                    <a href="{{ url()->query(\App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()), ['department_id' => $doctor->staff?->department_id, 'doctor_profile_id' => $doctor->id]) }}" data-book class="doc-book absolute left-3 right-3 bottom-3 bg-[#0e0e0e] text-white text-[11px] uppercase tracking-wide font-medium rounded-full py-3 text-center">Book with {{ explode(' ', $doctorName)[0] }}</a>
+                    <span class="absolute right-3 top-3 rounded-full px-3 py-1 text-[10px] font-medium {{ $availabilityClasses }}">{{ $availabilityLabel }}</span>
+                    <a href="{{ url()->query(\App\Support\AdminDashboardAccess::publicAppointmentBookingUrlFor(auth()->user()), ['department_id' => $doctor->staff?->department_id, 'doctor_profile_id' => $doctor->id]) }}" data-book class="doc-book absolute left-3 right-3 bottom-3 bg-[#0e0e0e] text-white text-[11px] uppercase tracking-wide font-medium rounded-full py-3 text-center">Book Appointment</a>
                 </div>
                 <div class="mt-3 flex items-start justify-between gap-2">
-                    <div><h3 class="text-[15px] font-medium">Dr. {{ $doctorName }}</h3><p class="text-[12px] text-neutral-500">{{ $specialization }}</p><p class="mt-1 text-[11px] text-[#07345F]"><span class="font-semibold">Department:</span> {{ $deptName }}</p></div>
-                    <div class="text-right text-[11px] text-neutral-500"><div class="text-[#0e0e0e] text-[12px]">&#9733; 4.9</div>Specialist</div>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="text-[15px] font-medium">Dr. {{ $doctorName }}</h3>
+                        <p class="text-[12px] text-neutral-500">{{ $specialization }}</p>
+                        @if ($doctor->qualification)
+                            <p class="mt-2 text-[11px] text-neutral-700"><span class="font-semibold">Qualification:</span> {{ $doctor->qualification }}</p>
+                        @endif
+                        @if (is_numeric($doctor->consultation_fee) && (float) $doctor->consultation_fee > 0)
+                            <p class="mt-1 text-[11px] text-neutral-700"><span class="font-semibold">Consultation Fee:</span> <x-currency-amount :amount="$doctor->consultation_fee" /></p>
+                        @endif
+                        @if ($nextAvailableLabel)
+                            <p class="mt-1 text-[11px] text-neutral-700"><span class="font-semibold">Next Available Appointment:</span> {{ $nextAvailableLabel }}</p>
+                        @endif
+                    </div>
                 </div>
             </article>
         @empty

@@ -109,6 +109,8 @@ class PatientMedicalRecordRepository extends BaseRepository implements PatientMe
         }
 
         return $query
+            ->orderByRaw('last_visit_date IS NULL ASC')
+            ->orderByDesc('last_visit_date')
             ->orderBy('full_name')
             ->orderBy('id')
             ->paginate(10)

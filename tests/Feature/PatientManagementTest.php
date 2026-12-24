@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Address;
+use App\Models\Country;
+use App\Models\District;
 use App\Models\Patient;
 use App\Models\PatientVisit;
 use App\Models\DoctorProfile;
@@ -10,6 +13,8 @@ use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\State;
+use App\Models\Township;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -197,6 +202,145 @@ class PatientManagementTest extends TestCase
         $this->assertSame($beforeUsers, User::count());
         $this->assertSame($beforePatients + 1, Patient::count());
         $this->assertStringStartsWith('PT-', $created->patient_code);
+    }
+
+    public function test_patient_can_enter_a_residential_address_when_no_saved_address_is_available(): void
+    {
+        $role = $this->createPatientRole(['patients.view', 'patients.create']);
+        $user = $this->createPatientUser($role);
+        $slug = str($role->name)->slug()->toString();
+        $country = Country::create(['iso2' => 'MM', 'iso3' => 'MMR', 'name' => 'Myanmar']);
+
+        $this->actingAs($user)
+            ->get($this->roleRoute('role.patients.create', $slug))
+            ->assertOk()
+            ->assertSee('Permanent Address')
+            ->assertSee('Region / State')
+            ->assertSee('name="permanent_address[region_text]"', false)
+            ->assertSee('name="permanent_address[district_text]"', false)
+            ->assertSee('name="permanent_address[township_text]"', false)
+            ->assertSee('name="permanent_address[street]"', false)
+            ->assertSee('value="'.$country->id.'"', false);
+
+        $this->actingAs($user)
+            ->post($this->roleRoute('role.patients.store', $slug), [
+                'full_name' => 'Patient With Address',
+                'address_line_1' => '12 Inya Road, Yangon',
+                'address_line_2' => 'Near the lake',
+                'country_id' => $country->id,
+            ])
+            ->assertRedirect($this->roleRoute('role.patients.index', $slug))
+            ->assertSessionHasNoErrors();
+
+        $patient = Patient::query()->where('full_name', 'Patient With Address')->firstOrFail();
+        $address = Address::query()->findOrFail($patient->residential_address_id);
+        $this->assertSame(Patient::class, $address->addressable_type);
+        $this->assertSame($patient->id, (int) $address->addressable_id);
+        $this->assertSame('12 Inya Road, Yangon', $address->address_line_1);
+        $this->assertSame($country->id, (int) $address->country_id);
+    }
+
+    public function test_patient_create_links_permanent_and_same_current_address(): void
+    {
+        $role = $this->createPatientRole(['patients.view', 'patients.create']);
+        $user = $this->createPatientUser($role);
+        $slug = str($role->name)->slug()->toString();
+        [$country, $state, $district, $township] = $this->createAddressHierarchy();
+
+        $this->actingAs($user)->get($this->roleRoute('role.patients.create', $slug))
+            ->assertOk()->assertSee('name="permanent_address[state_id]"', false)->assertSee('Yangon Region');
+        $this->actingAs($user)->get(route('address-locations.states', ['country' => $country->id]))
+            ->assertOk()->assertJsonFragment(['id' => $state->id, 'name' => 'Yangon Region']);
+        $this->actingAs($user)->get(route('address-locations.districts', ['state' => $state->id]))
+            ->assertOk()->assertJsonFragment(['id' => $district->id, 'name' => 'Yangon District']);
+        $this->actingAs($user)->get(route('address-locations.townships', ['district' => $district->id]))
+            ->assertOk()->assertJsonFragment(['id' => $township->id, 'name' => 'Kamayut Township']);
+
+        $this->actingAs($user)->post($this->roleRoute('role.patients.store', $slug), [
+            'full_name' => 'Same Address Patient',
+            'country_id' => $country->id,
+            'permanent_address' => [
+                'state_id' => $state->id, 'district_id' => $district->id, 'township_id' => $township->id,
+                'ward' => 'Ward 3', 'street' => 'Inya Road', 'house_number' => '12A', 'postal_code' => '11011', 'additional_details' => 'Near the lake',
+            ],
+            'current_address_same_as_permanent' => '1',
+        ])->assertRedirect($this->roleRoute('role.patients.index', $slug))->assertSessionHasNoErrors();
+
+        $patient = Patient::query()->where('full_name', 'Same Address Patient')->firstOrFail();
+        $address = $patient->permanentAddress()->firstOrFail();
+        $this->assertSame($address->id, $patient->current_address_id);
+        $this->assertSame($address->id, $patient->residential_address_id);
+        $this->assertSame($state->id, $address->state_id);
+        $this->assertSame($district->id, $address->district_id);
+        $this->assertSame($township->id, $address->township_id);
+        $this->assertSame('Ward 3', $address->landmark);
+        $this->assertSame('12A', $address->unit_number);
+        $this->assertSame('11011', $address->postal_code);
+        $this->assertSame('Near the lake', $address->address_line_2);
+    }
+
+    public function test_patient_can_edit_distinct_addresses_and_then_link_current_to_permanent(): void
+    {
+        $role = $this->createPatientRole(['patients.view', 'patients.create', 'patients.update']);
+        $user = $this->createPatientUser($role);
+        $slug = str($role->name)->slug()->toString();
+        [$country, $state, $district, $township] = $this->createAddressHierarchy();
+        $patient = $this->createPatient(['full_name' => 'Editable Address Patient']);
+
+        $payload = [
+            'full_name' => $patient->full_name,
+            'country_id' => $country->id,
+            'permanent_address' => ['state_id' => $state->id, 'district_id' => $district->id, 'township_id' => $township->id, 'street' => 'Permanent Road', 'house_number' => '20'],
+            'current_address' => ['state_id' => $state->id, 'district_id' => $district->id, 'township_id' => $township->id, 'street' => 'Current Road', 'house_number' => '55'],
+        ];
+        $this->actingAs($user)->put($this->roleRoute('role.patients.update', $slug, ['patient' => $patient->id]), $payload)->assertSessionHasNoErrors();
+        $patient->refresh();
+        $oldPermanentId = $patient->permanent_address_id;
+        $oldCurrentId = $patient->current_address_id;
+        $this->assertNotSame($oldPermanentId, $oldCurrentId);
+
+        $this->actingAs($user)->get($this->roleRoute('role.patients.edit', $slug, ['patient' => $patient->id]))
+            ->assertOk()->assertSee('Permanent Road')->assertSee('Current Road')->assertSee('Current Address is the same as Permanent Address');
+
+        $payload['permanent_address']['street'] = 'Updated Permanent Road';
+        $payload['current_address'] = [];
+        $payload['current_address_same_as_permanent'] = '1';
+        $this->actingAs($user)->put($this->roleRoute('role.patients.update', $slug, ['patient' => $patient->id]), $payload)->assertSessionHasNoErrors();
+
+        $patient->refresh();
+        $this->assertSame($patient->permanent_address_id, $patient->current_address_id);
+        $this->assertSame('Updated Permanent Road', $patient->permanentAddress->address_line_1);
+        $this->assertDatabaseHas('addresses', ['id' => $oldPermanentId, 'address_line_1' => 'Permanent Road']);
+        $this->assertDatabaseHas('addresses', ['id' => $oldCurrentId, 'address_line_1' => 'Current Road']);
+    }
+
+    public function test_patient_address_validation_rejects_a_district_outside_the_selected_region(): void
+    {
+        $role = $this->createPatientRole(['patients.view', 'patients.create']);
+        $user = $this->createPatientUser($role);
+        $slug = str($role->name)->slug()->toString();
+        [$country, $state, $district] = $this->createAddressHierarchy();
+        $otherState = State::create(['country_id' => $country->id, 'source_id' => 'state-other', 'name' => 'Other Region']);
+        $otherDistrict = District::create(['state_id' => $otherState->id, 'source_id' => 'district-other', 'name' => 'Other District']);
+        $township = Township::create(['district_id' => $otherDistrict->id, 'source_id' => 'township-other', 'name' => 'Other Township']);
+
+        $this->actingAs($user)->post($this->roleRoute('role.patients.store', $slug), [
+            'full_name' => 'Invalid Address Patient',
+            'country_id' => $country->id,
+            'permanent_address' => ['state_id' => $state->id, 'district_id' => $otherDistrict->id, 'township_id' => $township->id, 'street' => 'Invalid Road'],
+        ])->assertSessionHasErrors('permanent_address.district_id');
+
+        $this->assertDatabaseMissing('patients', ['full_name' => 'Invalid Address Patient']);
+    }
+
+    private function createAddressHierarchy(): array
+    {
+        $country = Country::create(['iso2' => 'MM', 'iso3' => 'MMR', 'name' => 'Myanmar']);
+        $state = State::create(['country_id' => $country->id, 'source_id' => 'state-yangon', 'name' => 'Yangon Region']);
+        $district = District::create(['state_id' => $state->id, 'source_id' => 'district-yangon', 'name' => 'Yangon District']);
+        $township = Township::create(['district_id' => $district->id, 'source_id' => 'township-kamayut', 'name' => 'Kamayut Township']);
+
+        return [$country, $state, $district, $township];
     }
 
     public function test_view_edit_and_update_preserve_patient_id_code_and_relationship_fields(): void

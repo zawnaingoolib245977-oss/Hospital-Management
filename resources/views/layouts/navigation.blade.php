@@ -217,7 +217,7 @@
                     @if (Route::has('role.patient-visits.index'))
                         <a href="{{ route('role.patient-visits.index', ['roleSlug' => $roleSlugParam]) }}"
                            @click="sidebarOpen = false"
-                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.patient-visits.*')])
+                           @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.patient-visits.index', 'role.patient-visits.show')])
                            :title="sidebarCollapsed ? 'Patient Queue' : null">
                             <x-icon name="users" class="h-[18px] w-[18px] shrink-0" />
                             <span :class="{ 'lg:hidden': sidebarCollapsed }">Patient Queue</span>
@@ -441,7 +441,7 @@
                         @if (Route::has('role.consultations.index'))
                             <a href="{{ route('role.consultations.index', ['roleSlug' => $roleSlugParam]) }}"
                                @click="sidebarOpen = false"
-                               @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.consultations.index')])
+                               @class(['sidebar-link', 'sidebar-link-active' => request()->routeIs('role.consultations.index', 'role.consultations.show', 'role.patient-visits.vitals.*')])
                                :title="sidebarCollapsed ? 'Consultation Records' : null"
                             >
                                 <x-icon name="stethoscope" class="h-[18px] w-[18px] shrink-0" />

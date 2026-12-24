@@ -17,6 +17,8 @@ class Patient extends BaseModel
         'phone',
         'email',
         'residential_address_id',
+        'permanent_address_id',
+        'current_address_id',
         'emergency_contact_name',
         'emergency_contact_phone',
         'emergency_contact_relationship',
@@ -35,6 +37,14 @@ class Patient extends BaseModel
     public function residentialAddress(): BelongsTo
     {
         return $this->belongsTo(Address::class, 'residential_address_id');
+    }
+    public function permanentAddress(): BelongsTo
+    {
+        return $this->belongsTo(Address::class, 'permanent_address_id');
+    }
+    public function currentAddress(): BelongsTo
+    {
+        return $this->belongsTo(Address::class, 'current_address_id');
     }
     public function medicalRecord(): HasOne
     {

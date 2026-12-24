@@ -13,7 +13,7 @@
     @endif
     @foreach ($requests as $item)
         @php($doctorName = $item->doctorProfile?->staff?->user?->name ?? $item->doctorProfile?->staff?->full_name ?? 'Doctor')
-        <div class="rounded-xl border border-slate-200 p-4">
+        <div id="schedule-request-{{ $item->id }}" class="rounded-xl border border-slate-200 p-4">
             <div class="flex flex-wrap justify-between gap-3 text-sm">
                 <div><strong>{{ $doctorName }}</strong> · {{ str_replace('_', ' ', ucfirst($item->request_type)) }} {{ $item->action }} · <span class="font-semibold">{{ ucfirst($item->status) }}</span>
                     <dl class="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">

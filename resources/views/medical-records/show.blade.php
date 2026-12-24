@@ -8,8 +8,8 @@
     <x-crud.page-heading
         title="Medical Record"
         :description="$patient->full_name . ' · ' . $patient->patient_code"
-        :back-url="route('role.patients.show', ['roleSlug' => request()->route('roleSlug'), 'patient' => $patient->id])"
-        back-label="Back to Patient"
+        :back-url="route('role.medical-records.index', ['roleSlug' => request()->route('roleSlug')])"
+        back-label="Back to Medical Record"
         :action-url="$medicalRecord && $canUpdateRecord ? route('role.medical-records.edit', ['roleSlug' => request()->route('roleSlug'), 'patient' => $patient->id]) : (!$medicalRecord && $canCreateRecord ? route('role.medical-records.create', ['roleSlug' => request()->route('roleSlug'), 'patient' => $patient->id]) : null)"
         :action-label="$medicalRecord ? 'Edit Record' : 'Create Record'"
         action-icon="pencil"

@@ -6,7 +6,6 @@
 <div class="space-y-6">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#117D73]">ZENVORA Pharmacy</p>
             <h1 class="mt-1 text-2xl font-bold tracking-tight text-[#07345F]">Medicine Batch &amp; Expiry Tracking</h1>
             <p class="mt-1 text-sm text-slate-500">Monitor batch inventory, expiry dates, and remaining quantities.</p>
         </div>
@@ -51,7 +50,7 @@
                 </select>
             </div>
             <div class="flex gap-2 lg:col-span-2">
-                <button type="submit" class="btn-primary w-full">Apply</button>
+                <button type="submit" class="btn-primary w-full">Search</button>
                 <a href="{{ route('role.medicine-batches.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary w-full text-center">Clear</a>
             </div>
         </form>

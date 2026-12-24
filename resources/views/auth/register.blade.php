@@ -21,13 +21,13 @@
 
         <label class="rise block" style="animation-delay:.24s">
             <span class="text-[11px] uppercase tracking-wide text-neutral-500">Full name <span class="text-red-600">*</span></span>
-            <input id="name" name="name" type="text" value="{{ old('name') }}" autocomplete="name" placeholder="Jane Doe" required autofocus class="field mt-1.5 @error('name') invalid @enderror" />
+            <input id="name" name="name" type="text" value="{{ old('name') }}" autocomplete="name" placeholder="Enter Your Name" required autofocus class="field mt-1.5 @error('name') invalid @enderror" />
             <x-input-error :messages="$errors->get('name')" class="mt-1.5" />
         </label>
 
         <label class="rise block" style="animation-delay:.32s">
             <span class="text-[11px] uppercase tracking-wide text-neutral-500">Email <span class="text-red-600">*</span></span>
-            <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" placeholder="you@email.com" required class="field mt-1.5 @error('email') invalid @enderror" />
+            <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" placeholder="Enter Your Email" required class="field mt-1.5 @error('email') invalid @enderror" />
             <x-input-error :messages="$errors->get('email')" class="mt-1.5" />
         </label>
 
@@ -59,9 +59,10 @@
 
         <div class="rise" style="animation-delay:.48s">
             <label class="flex items-start gap-2.5 text-[13px] cursor-pointer select-none">
-                <input id="terms" type="checkbox" name="terms" value="1" @checked(old('terms')) class="mt-0.5 w-4 h-4 rounded border-neutral-300 accent-black" />
+                <input id="terms" type="checkbox" name="terms" value="1" @checked(old('terms')) aria-describedby="terms-client-error" class="mt-0.5 w-4 h-4 rounded border-neutral-300 accent-black" />
                 <span>I agree to the <span class="font-medium text-ink">Terms and Conditions</span>. <span class="text-red-600">*</span></span>
             </label>
+            <p id="terms-client-error" class="mt-1.5 text-xs text-red-600" role="alert" aria-live="polite" hidden></p>
             <x-input-error :messages="$errors->get('terms')" class="mt-1.5" />
         </div>
 
@@ -78,6 +79,39 @@
     <x-google-oauth-button class="rise" style="animation-delay:.62s" />
 
     <script>
+        (function () {
+            const form = document.getElementById('regForm');
+            const terms = document.getElementById('terms');
+            const error = document.getElementById('terms-client-error');
+            if (!form || !terms || !error) return;
+
+            const validateTerms = (event) => {
+                if (!terms.checked) {
+                    event.preventDefault();
+                    error.textContent = 'Please accept the Terms and Conditions to continue.';
+                    error.hidden = false;
+                    terms.setAttribute('aria-invalid', 'true');
+                    terms.focus();
+                    return;
+                }
+
+                error.textContent = '';
+                error.hidden = true;
+                terms.removeAttribute('aria-invalid');
+            };
+
+            form.addEventListener('submit', validateTerms);
+            form.addEventListener('recaptcha:before-submit', validateTerms);
+
+            terms.addEventListener('change', () => {
+                if (terms.checked) {
+                    error.textContent = '';
+                    error.hidden = true;
+                    terms.removeAttribute('aria-invalid');
+                }
+            });
+        })();
+
         (function () {
             const pw = document.getElementById('password');
             const meter = document.querySelector('.meter');

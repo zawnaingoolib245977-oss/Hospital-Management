@@ -25,7 +25,7 @@ class ConsultationViewsTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const ROLE_SLUG = 'consultation-view-doctor';
+    private const ROLE_SLUG = 'doctor';
 
     private User $doctorUser;
 
@@ -126,13 +126,15 @@ class ConsultationViewsTest extends TestCase
         $this->otherDoctor = $this->makeDoctor($this->otherDoctorUser, $department, $activeStatus, 'EMP-CONSULT-OTHER', 'LIC-CONSULT-OTHER');
 
         $role = Role::firstOrCreate([
-            'name' => 'Consultation View Doctor',
+            'name' => 'Doctor',
             'guard_name' => 'web',
         ]);
 
         foreach ([
             'appointments.view',
+            'visits.view',
             'consultations.view',
+            'consultations.vitals.view',
             'consultations.create',
             'consultations.update',
         ] as $permissionName) {
@@ -204,6 +206,41 @@ class ConsultationViewsTest extends TestCase
                 'roleSlug' => self::ROLE_SLUG,
                 'consultation' => $consultation->id,
             ]), false);
+    }
+
+    public function test_consultation_records_is_active_on_consultation_and_vital_sign_pages(): void
+    {
+        $appointment = $this->makeAppointment($this->doctor);
+        $visit = $this->makeVisit($appointment, $this->doctor, $this->inConsultationStatus, 1);
+        $consultation = $this->makeConsultation($visit);
+        $patientQueueUrl = route('role.patient-visits.index', ['roleSlug' => self::ROLE_SLUG]);
+        $consultationRecordsUrl = route('role.consultations.index', ['roleSlug' => self::ROLE_SLUG]);
+
+        foreach ([
+            route('role.consultations.show', ['roleSlug' => self::ROLE_SLUG, 'consultation' => $consultation->id]),
+            route('role.patient-visits.vitals.show', ['roleSlug' => self::ROLE_SLUG, 'patientVisit' => $visit->id]),
+        ] as $url) {
+            $html = $this->actingAs($this->doctorUser)->get($url)->assertOk()->getContent();
+            $this->assertSidebarLinkActive($html, $patientQueueUrl, false);
+            $this->assertSidebarLinkActive($html, $consultationRecordsUrl, true);
+        }
+
+        $queueHtml = $this->actingAs($this->doctorUser)
+            ->get($patientQueueUrl)
+            ->assertOk()
+            ->getContent();
+        $this->assertSidebarLinkActive($queueHtml, $patientQueueUrl, true);
+        $this->assertSidebarLinkActive($queueHtml, $consultationRecordsUrl, false);
+    }
+
+    private function assertSidebarLinkActive(string $html, string $url, bool $active): void
+    {
+        $linkStart = strpos($html, '<a href="'.$url.'"');
+        $this->assertNotFalse($linkStart);
+        $linkEnd = strpos($html, '</a>', $linkStart);
+        $this->assertNotFalse($linkEnd);
+        $hasActiveClass = str_contains(substr($html, $linkStart, $linkEnd - $linkStart), 'sidebar-link-active');
+        $this->assertSame($active, $hasActiveClass);
     }
 
     public function test_other_doctor_is_forbidden_from_consultation_page(): void

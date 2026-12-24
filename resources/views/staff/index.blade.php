@@ -137,7 +137,6 @@
                 <table class="w-full min-w-[980px] text-left">
                     <thead><tr class="border-b border-slate-100 bg-slate-50/80">
                         <th class="px-5 py-4 text-sm font-semibold text-slate-600">#</th>
-                        <th class="px-5 py-4 text-sm font-semibold text-slate-600">Photo</th>
                         <th class="px-5 py-4 text-sm font-semibold text-slate-600">Name</th>
                         <th class="px-5 py-4 text-sm font-semibold text-slate-600">Position</th>
                         <th class="px-5 py-4 text-sm font-semibold text-slate-600">Department</th>
@@ -151,11 +150,9 @@
                             $name = $member->user?->name ?: $member->employee_code;
                             $position = $member->position;
                             $status = $member->employmentStatusOption?->key;
-                            $initial = strtoupper(substr(trim($name), 0, 1));
                         @endphp
                         <tr class="hover:bg-slate-50/70">
                             <td class="px-5 py-4 text-sm text-slate-500">{{ $staffs->firstItem() + $index }}</td>
-                            <td class="px-5 py-4"><span class="flex h-10 w-10 items-center justify-center rounded-full bg-[linear-gradient(135deg,#dff5f3,#dbeafe)] text-sm font-bold text-[#117D73]">{{ $initial }}</span></td>
                             <td class="px-5 py-4"><p class="font-semibold text-slate-800">{{ $name }}</p><p class="text-xs text-slate-500">{{ $member->user?->email ?: $member->employee_code }}</p></td>
                             <td class="px-5 py-4"><span class="inline-flex rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">{{ $position }}</span></td>
                             <td class="px-5 py-4 text-sm text-slate-600">{{ $member->department?->name ?: '—' }}</td>

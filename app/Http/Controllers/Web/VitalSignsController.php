@@ -27,7 +27,47 @@ class VitalSignsController extends Controller
             'patientVisit' => $visit,
             'consultation' => $visit->consultation,
             'canUpdateVitals' => request()->user()->can('updateVitals', $visit),
+            'backUrl' => $this->resolveBackUrl(
+                (int) $visit->getKey(),
+                route('role.patient-visits.index', ['roleSlug' => $roleSlug]),
+            ),
         ]);
+    }
+
+    private function resolveBackUrl(int $visitId, string $fallback): string
+    {
+        $sessionKey = 'vitals.back_url.'.$visitId;
+        $previous = request()->headers->get('referer');
+        $currentPath = '/'.ltrim(request()->path(), '/');
+
+        if (
+            is_string($previous)
+            && $this->isSafeBackUrl($previous, $currentPath)
+        ) {
+            $backUrl = url()->to($previous);
+            session()->put($sessionKey, $backUrl);
+
+            return $backUrl;
+        }
+
+        $stored = session()->get($sessionKey);
+
+        return is_string($stored) && $this->isSafeBackUrl($stored, $currentPath)
+            ? $stored
+            : $fallback;
+    }
+
+    private function isSafeBackUrl(string $url, string $currentPath): bool
+    {
+        $appUrl = parse_url(url('/'));
+        $parts = parse_url($url);
+
+        return is_array($parts)
+            && isset($parts['scheme'], $parts['host'])
+            && ($parts['scheme'] ?? null) === ($appUrl['scheme'] ?? null)
+            && ($parts['host'] ?? null) === ($appUrl['host'] ?? null)
+            && ($parts['port'] ?? null) === ($appUrl['port'] ?? null)
+            && ($parts['path'] ?? '') !== $currentPath;
     }
 
     public function save(

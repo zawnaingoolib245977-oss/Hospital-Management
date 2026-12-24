@@ -5,9 +5,12 @@
 
 @section('content')
 <div class="mx-auto max-w-3xl space-y-5">
-    <a href="{{ route('role.users.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800">
-        <x-icon name="arrow-left" class="h-4 w-4" /> Back to users
-    </a>
+    <div class="flex justify-end">
+        <a href="{{ route('role.users.index') }}" class="btn-secondary">
+            <x-icon name="arrow-left" class="h-4 w-4" />
+            Back to Users
+        </a>
+    </div>
 
     @if (session('temporary_password'))
         <section class="surface-card border-teal-200 bg-teal-50 p-5">

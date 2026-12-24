@@ -3,12 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\Invoice;
+use App\Models\Appointment;
+use App\Models\Consultation;
+use App\Models\Department;
+use App\Models\DoctorProfile;
 use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
+use App\Models\PatientVisit;
 use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Staff;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -42,7 +48,8 @@ class FinancialReportsTest extends TestCase
                     'date_from' => $day->toDateString(),
                     'date_to' => $day->toDateString(),
                 ]))
-                ->assertOk();
+                ->assertOk()
+                ->assertSee('Group by');
 
             $report = $response->viewData('report');
             $this->assertSame(1, $report['summary']['payment_count']);
@@ -202,6 +209,63 @@ class FinancialReportsTest extends TestCase
         $this->assertNotSame($older->invoice_code, $report['rows'][0]['invoice_number']);
     }
 
+    public function test_unpaid_invoice_report_orders_latest_invoice_date_first(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+        $older = $this->invoice(60, 'unpaid');
+        $older->update(['invoice_date' => Carbon::today()->subDays(10)]);
+        $middle = $this->invoice(50, 'unpaid');
+        $middle->update(['invoice_date' => Carbon::today()->subDays(5)]);
+        $latest = $this->invoice(40, 'unpaid');
+        $latest->update(['invoice_date' => Carbon::today()->subDay()]);
+
+        $response = $this->actingAs($accountant)
+            ->get($this->reportsUrl(['report' => 'outstanding']))
+            ->assertOk();
+
+        $report = $response->viewData('report');
+        $this->assertSame(
+            [$latest->invoice_code, $middle->invoice_code, $older->invoice_code],
+            array_column($report['rows'], 'invoice_number')
+        );
+    }
+
+    public function test_daily_revenue_report_orders_payment_dates_newest_first(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+        $today = Carbon::today();
+        $dates = [$today->copy()->subDays(6), $today->copy()->subDays(2), $today->copy()];
+
+        foreach ([15.0, 25.0, 40.0] as $index => $amount) {
+            $invoice = $this->invoice(0, 'paid');
+            $this->payment($invoice, 'cash', 'paid', $amount, $dates[$index]->copy()->setTime(9, 0), $dates[$index]->copy()->setTime(9, 0));
+        }
+        $extraInvoice = $this->invoice(0, 'paid');
+        $this->payment($extraInvoice, 'cash', 'paid', 10.0, $today->copy()->setTime(15, 0), $today->copy()->setTime(15, 0));
+
+        $response = $this->actingAs($accountant)
+            ->get($this->reportsUrl([
+                'report' => 'revenue',
+                'grouping' => 'daily',
+                'date_from' => $dates[0]->toDateString(),
+                'date_to' => $today->toDateString(),
+            ]))
+            ->assertOk();
+
+        $report = $response->viewData('report');
+        $this->assertSame('Daily Revenue Report', $report['title']);
+        $this->assertSame(
+            [$today->toDateString(), $dates[1]->toDateString(), $dates[0]->toDateString()],
+            array_column($report['rows'], 'period'),
+        );
+        $this->assertSame(2, $report['rows'][0]['payment_count']);
+        $this->assertSame(50.0, $report['rows'][0]['revenue']);
+        $this->assertSame(1, $report['rows'][2]['payment_count']);
+        $this->assertSame(15.0, $report['rows'][2]['revenue']);
+        $this->assertSame(4, $report['summary']['payment_count']);
+        $this->assertSame(90.0, $report['summary']['revenue']);
+    }
+
     public function test_daily_cash_collection_report_includes_cash_only_and_rejects_legacy_transfer_report(): void
     {
         $accountant = $this->reportUser(['reports.view']);
@@ -223,17 +287,201 @@ class FinancialReportsTest extends TestCase
             ->assertSessionHasErrors('report');
     }
 
+    public function test_daily_cash_collection_report_orders_latest_date_first(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+        $dates = [
+            Carbon::today()->subDays(6),
+            Carbon::today()->subDays(3),
+            Carbon::today()->subDays(1),
+        ];
+        $amounts = [25680.0, 25170.0, 26020.0];
+
+        foreach ($dates as $index => $date) {
+            $invoice = $this->invoice(0, 'paid');
+            $this->payment($invoice, 'cash', 'paid', $amounts[$index], $date->copy()->setTime(10, 0), $date->copy()->setTime(10, 0));
+        }
+        $bankInvoice = $this->invoice(0, 'paid');
+        $this->payment($bankInvoice, 'bank-transfer', 'paid', 999.0, Carbon::today()->setTime(10, 0), Carbon::today()->setTime(10, 0));
+
+        $response = $this->actingAs($accountant)
+            ->get($this->reportsUrl([
+                'report' => 'cash-collection',
+                'date_from' => $dates[0]->toDateString(),
+                'date_to' => Carbon::today()->toDateString(),
+            ]))
+            ->assertOk();
+
+        $report = $response->viewData('report');
+        $this->assertSame(['Date', 'Cash Payments', 'Cash Collected'], $report['columns']);
+        $this->assertSame(
+            [$dates[2]->toDateString(), $dates[1]->toDateString(), $dates[0]->toDateString()],
+            array_column($report['rows'], 'date'),
+        );
+        $this->assertSame([26020.0, 25170.0, 25680.0], array_column($report['rows'], 'cash_collected'));
+        $this->assertSame(3, $report['summary']['payment_count']);
+        $this->assertSame(76870.0, $report['summary']['cash_collected']);
+    }
+
+    public function test_doctor_fee_report_supports_daily_monthly_yearly_and_custom_ranges(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+        $doctor = $this->feeDoctor('Period Doctor');
+        $today = Carbon::today('Asia/Yangon');
+        $this->completedConsultation($doctor, $today->copy()->setTime(9, 0), 100);
+        $this->completedConsultation($doctor, $today->copy()->subMonth()->setTime(9, 0), 200);
+        $this->completedConsultation($doctor, $today->copy()->subYear()->subDay()->setTime(9, 0), 300);
+
+        $daily = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'grouping' => 'daily', 'period' => $today->toDateString(),
+        ]))->assertOk()->viewData('report');
+        $this->assertSame(1, $daily['summary']['consultation_count']);
+        $this->assertSame(100.0, $daily['summary']['total_fees']);
+
+        $switchedToReport = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'date_from' => $today->toDateString(), 'date_to' => $today->toDateString(),
+        ]))->assertOk()->viewData('report');
+        $this->assertSame(1, $switchedToReport['summary']['consultation_count']);
+
+        $monthly = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'grouping' => 'monthly', 'period' => $today->format('Y-m'),
+        ]))->assertOk()->viewData('report');
+        $this->assertSame(1, $monthly['summary']['consultation_count']);
+
+        $yearly = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'grouping' => 'yearly', 'period' => $today->format('Y'),
+        ]))->assertOk()->viewData('report');
+        $this->assertSame(2, $yearly['summary']['consultation_count']);
+
+        $custom = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'grouping' => 'custom',
+            'date_from' => $today->copy()->subDays(40)->toDateString(), 'date_to' => $today->toDateString(),
+        ]))->assertOk()->viewData('report');
+        $this->assertSame(2, $custom['summary']['consultation_count']);
+        $this->assertSame(300.0, $custom['summary']['total_fees']);
+    }
+
+    public function test_doctor_fee_report_filters_doctor_and_department_and_uses_historical_fee(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+        $cardiology = Department::query()->create(['department_code' => 'DEP-FEE-CARD', 'name' => 'Cardiology']);
+        $neurology = Department::query()->create(['department_code' => 'DEP-FEE-NEURO', 'name' => 'Neurology']);
+        $doctor = $this->feeDoctor('Historical Fee Doctor', $cardiology, 450);
+        $otherDoctor = $this->feeDoctor('Other Fee Doctor', $neurology, 700);
+        $today = Carbon::today('Asia/Yangon')->setTime(10, 30);
+        $consultation = $this->completedConsultation($doctor, $today, 325);
+        $this->completedConsultation($otherDoctor, $today, 700);
+        $doctor->update(['consultation_fee' => 999]);
+
+        $response = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'grouping' => 'daily', 'period' => $today->toDateString(),
+            'doctor_id' => $doctor->id, 'department_id' => $cardiology->id,
+        ]))->assertOk()->assertSee('Doctor-wise Summary')->assertSee('Individual Consultations')
+            ->assertSee($consultation->patientVisit->patient->patient_code)
+            ->assertSee($consultation->patientVisit->visit_code)
+            ->assertSee('325.00');
+
+        $report = $response->viewData('report');
+        $this->assertSame(1, $report['summary']['consultation_count']);
+        $this->assertSame(325.0, $report['summary']['total_fees']);
+        $this->assertSame(0, $report['summary']['fee_unavailable_count']);
+        $this->assertSame('Historical Fee Doctor', $report['doctor_rows'][0]['doctor_name']);
+        $this->assertSame('Cardiology', $report['doctor_rows'][0]['department_name']);
+        $this->assertSame(325.0, (float) $report['rows']->items()[0]->fee);
+    }
+
+    public function test_doctor_fee_report_excludes_incomplete_visits_cancelled_appointments_and_no_shows(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+        $doctor = $this->feeDoctor('Exclusion Doctor');
+        $today = Carbon::today('Asia/Yangon')->setTime(11, 0);
+        $this->completedConsultation($doctor, $today, 150);
+        $this->completedConsultation($doctor, $today->copy()->addMinutes(1), 250, 'in_consultation');
+        $this->completedConsultation($doctor, $today->copy()->addMinutes(2), 350, 'completed', 'cancelled');
+        $this->completedConsultation($doctor, $today->copy()->addMinutes(3), 450, 'completed', 'no_show');
+
+        $report = $this->actingAs($accountant)->get($this->reportsUrl([
+            'report' => 'doctor-fees', 'grouping' => 'daily', 'period' => $today->toDateString(),
+        ]))->assertOk()->viewData('report');
+
+        $this->assertSame(1, $report['summary']['consultation_count']);
+        $this->assertSame(150.0, $report['summary']['total_fees']);
+        $this->assertCount(1, $report['doctor_rows']);
+        $this->assertCount(1, $report['rows']->items());
+    }
+
     public function test_report_view_requires_the_reports_view_permission(): void
     {
         $viewer = $this->reportUser(['reports.view'], 'Report Viewer');
         $this->actingAs($viewer)
             ->get($this->reportsUrl([], 'index', 'report-viewer'))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('aria-label="Financial report navigation"', false)
+            ->assertDontSee('Hospital Revenue')
+            ->assertSeeInOrder(['Daily Cash Collection', 'Doctor Fee Report', 'Unpaid Invoices'])
+            ->assertSee('Doctor Fee Report')
+            ->assertSee(route('role.reports.index', ['roleSlug' => 'report-viewer', 'report' => 'cash-collection']), false)
+            ->assertSee(route('role.reports.index', ['roleSlug' => 'report-viewer', 'report' => 'doctor-fees']), false);
 
         $unprivileged = $this->reportUser([], 'No Report Access');
         $this->actingAs($unprivileged)
             ->get($this->reportsUrl([], 'index', 'no-report-access'))
             ->assertForbidden();
+    }
+
+    public function test_doctor_fee_daily_period_starts_blank_and_keeps_an_explicitly_selected_date(): void
+    {
+        $accountant = $this->reportUser(['reports.view']);
+
+        $this->actingAs($accountant)
+            ->get($this->reportsUrl(['report' => 'doctor-fees']))
+            ->assertOk()
+            ->assertSee('name="period" value=""', false);
+
+        $selectedDate = '2026-12-21';
+        $this->get($this->reportsUrl(['report' => 'doctor-fees', 'grouping' => 'daily', 'period' => $selectedDate]))
+            ->assertOk()
+            ->assertSee('name="period" value="'.$selectedDate.'"', false);
+    }
+
+    public function test_hospital_admin_and_accountant_have_dashboard_shortcuts_and_can_open_doctor_fee_report(): void
+    {
+        $admin = $this->reportUser(['reports.view'], 'Hospital Admin');
+        $adminUrl = route('role.reports.index', ['roleSlug' => 'hospital-admin', 'report' => 'doctor-fees']);
+
+        $this->actingAs($admin)
+            ->get(route('role.dashboard', ['roleSlug' => 'hospital-admin']))
+            ->assertOk()
+            ->assertSee('Financial Reports')
+            ->assertSeeInOrder(['Daily Cash Collection', 'Doctor Fee Report'])
+            ->assertSee(route('role.reports.index', ['roleSlug' => 'hospital-admin', 'report' => 'cash-collection']), false)
+            ->assertSee('Doctor Fee Report')
+            ->assertSee($adminUrl, false);
+        $this->get($adminUrl)->assertOk()->assertSee('Doctor Fee Report');
+
+        $accountant = $this->reportUser(['reports.view', 'invoices.view'], 'Accountant');
+        $accountantUrl = route('role.reports.index', ['roleSlug' => 'accountant', 'report' => 'doctor-fees']);
+        $this->actingAs($accountant)
+            ->get($accountantUrl)
+            ->assertOk()
+            ->assertSee('Doctor Fee Report');
+    }
+
+    public function test_doctor_receptionist_pharmacist_and_patient_cannot_open_financial_reports_without_permission(): void
+    {
+        foreach (['Doctor', 'Receptionist', 'Pharmacist', 'Patient'] as $roleName) {
+            $viewer = $this->reportUser([], $roleName);
+            $slug = str($roleName)->slug()->toString();
+
+            $response = $this->actingAs($viewer)
+                ->get($this->reportsUrl(['report' => 'doctor-fees'], 'index', $slug));
+
+            if ($roleName === 'Patient') {
+                $response->assertNotFound();
+            } else {
+                $response->assertForbidden();
+            }
+        }
     }
 
     private function invoice(float $dueAmount, string $status): Invoice
@@ -302,6 +550,65 @@ class FinancialReportsTest extends TestCase
         $user->assignRole($role);
 
         return $user;
+    }
+
+    private function feeDoctor(string $name, ?Department $department = null, float $fee = 0): DoctorProfile
+    {
+        $user = User::factory()->create();
+        $staff = Staff::query()->create([
+            'user_id' => $user->id,
+            'employee_code' => 'EMP-FEE-'.str()->upper(str()->random(8)),
+            'department_id' => $department?->id,
+            'full_name' => $name,
+        ]);
+
+        return DoctorProfile::query()->create([
+            'staff_id' => $staff->id,
+            'license_number' => 'LIC-FEE-'.str()->upper(str()->random(8)),
+            'consultation_fee' => $fee,
+        ]);
+    }
+
+    private function completedConsultation(
+        DoctorProfile $doctor,
+        Carbon $consultedAt,
+        float $historicalFee,
+        string $visitStatus = 'completed',
+        ?string $appointmentStatus = null,
+    ): Consultation {
+        $patient = Patient::query()->create([
+            'patient_code' => 'PT-FEE-'.str()->upper(str()->random(8)),
+            'full_name' => 'Fee Report Patient',
+        ]);
+        $appointment = null;
+        if ($appointmentStatus !== null) {
+            $appointment = Appointment::query()->create([
+                'appointment_code' => 'APT-FEE-'.str()->upper(str()->random(8)),
+                'patient_id' => $patient->id,
+                'doctor_profile_id' => $doctor->id,
+                'appointment_date' => $consultedAt->toDateString(),
+                'start_time' => '09:00:00',
+                'end_time' => '09:30:00',
+                'status_option_id' => $this->option('appointment-status', $appointmentStatus)->id,
+            ]);
+        }
+        $visit = PatientVisit::query()->create([
+            'visit_code' => 'VIS-FEE-'.str()->upper(str()->random(8)),
+            'patient_id' => $patient->id,
+            'appointment_id' => $appointment?->id,
+            'doctor_profile_id' => $doctor->id,
+            'visit_date' => $consultedAt->toDateString(),
+            'queue_number' => random_int(1, 1000000),
+            'status_option_id' => $this->option('visit-status', $visitStatus)->id,
+        ]);
+
+        return Consultation::query()->create([
+            'consultation_code' => 'CON-FEE-'.str()->upper(str()->random(8)),
+            'patient_visit_id' => $visit->id,
+            'doctor_profile_id' => $doctor->id,
+            'consulted_at' => $consultedAt,
+            'consultation_fee' => $historicalFee,
+        ]);
     }
 
     private function reportsUrl(array $query = [], string $action = 'index', string $roleSlug = 'accountant'): string

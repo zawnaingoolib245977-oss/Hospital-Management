@@ -424,12 +424,14 @@ class DashboardController
     {
         $canViewInvoices = $user->can('invoices.view');
         $canViewPayments = $user->can('payments.view');
+        $canViewReports = $user->can('reports.view');
         abort_unless($canViewInvoices || $canViewPayments, 403);
 
         return view('dashboard.accountant', [
             'activeRole' => $activeRole,
             'canViewInvoices' => $canViewInvoices,
             'canViewPayments' => $canViewPayments,
+            'canViewReports' => $canViewReports,
             ...$this->accountantDashboard->getDashboardData(
                 $canViewInvoices,
                 $canViewPayments,

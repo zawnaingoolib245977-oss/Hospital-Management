@@ -9,6 +9,7 @@ use App\Models\MasterDataCategory;
 use App\Models\MasterDataItem;
 use App\Models\Patient;
 use App\Models\PatientVisit;
+use App\Models\Payment;
 use App\Models\Medicine;
 use App\Models\MedicineBatch;
 use App\Models\Prescription;
@@ -261,6 +262,155 @@ class InvoiceManagementTest extends TestCase
         $this->assertCount(1, $secondInvoice->items);
         $this->assertNull($secondInvoice->items->first()->dispensing_item_id);
         $this->assertEquals(40, (float) $secondInvoice->total_amount);
+    }
+
+    public function test_invoice_listing_shows_record_payment_only_for_eligible_unpaid_invoices_and_keeps_view_for_all(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['invoices.view', 'payments.create']);
+        $unpaid = $this->invoiceWithStatus('unpaid', 40, 'INV-LIST-UNPAID');
+        $paid = $this->invoiceWithStatus('paid', 50, 'INV-LIST-PAID');
+        $pendingVerification = $this->invoiceWithStatus('unpaid', 60, 'INV-LIST-PENDING');
+        $pendingPayment = Payment::query()->create([
+            'payment_code' => 'PAY-LIST-PENDING',
+            'invoice_id' => $pendingVerification->id,
+            'pending_invoice_id' => $pendingVerification->id,
+            'paid_at' => now(),
+            'amount' => 60,
+            'payment_method_option_id' => $this->statusOption('payment-method', 'kpay')->id,
+            'received_by' => $accountant->id,
+            'status_option_id' => $this->statusOption('payment-status', 'pending')->id,
+        ]);
+        $this->assertNotNull($pendingPayment->id);
+
+        $paymentCreateUrl = $this->roleRoute('role.payments.create', 'accountant');
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertSee('Record Payment')
+            ->assertSee($paymentCreateUrl.'?invoice_id='.$unpaid->id, false)
+            ->assertSee($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $unpaid->id]))
+            ->assertSee($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $paid->id]))
+            ->assertSee($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $pendingVerification->id]))
+            ->assertDontSee($paymentCreateUrl.'?invoice_id='.$paid->id, false)
+            ->assertDontSee($paymentCreateUrl.'?invoice_id='.$pendingVerification->id, false);
+
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $unpaid->id]))
+            ->assertOk()
+            ->assertDontSee($paymentCreateUrl, false);
+    }
+
+    public function test_invoice_listing_hides_record_payment_without_payments_create_permission(): void
+    {
+        $viewer = $this->userWithPermissions('Accountant', ['invoices.view']);
+        $unpaid = $this->invoiceWithStatus('unpaid', 20, 'INV-VIEW-ONLY');
+
+        $this->actingAs($viewer)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertDontSee('Record Payment')
+            ->assertDontSee($this->roleRoute('role.payments.create', 'accountant'), false)
+            ->assertSee($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $unpaid->id]));
+    }
+
+    public function test_record_payment_from_invoice_listing_reaches_payment_workflow_and_marks_invoice_paid(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['invoices.view', 'payments.create']);
+        $unpaid = $this->invoiceWithStatus('unpaid', 75, 'INV-LIST-PAY');
+        $this->statusOption('invoice-status', 'paid');
+        $cash = $this->statusOption('payment-method', 'cash');
+        $this->statusOption('payment-status', 'paid');
+        $paymentCreateUrl = $this->roleRoute('role.payments.create', 'accountant', ['invoice_id' => $unpaid->id]);
+
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertSee($paymentCreateUrl, false);
+
+        $this->actingAs($accountant)
+            ->get($paymentCreateUrl)
+            ->assertOk()
+            ->assertSee('data-full-amount="75.00"', false);
+
+        $this->actingAs($accountant)->post($this->roleRoute('role.payments.store', 'accountant'), [
+            'invoice_id' => $unpaid->id,
+            'amount' => '75.00',
+            'payment_method_option_id' => $cash->id,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame('paid', $unpaid->fresh()->statusOption->key);
+        $this->assertEquals(75, (float) $unpaid->fresh()->paid_amount);
+        $this->assertSame(1, Payment::query()->where('invoice_id', $unpaid->id)->count());
+
+        $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertDontSee($paymentCreateUrl, false)
+            ->assertSee($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $unpaid->id]));
+    }
+
+    public function test_completed_visits_ready_for_invoicing_section_is_rendered_above_invoice_listing(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['invoices.view', 'invoices.create']);
+        $invoice = $this->invoiceWithStatus('unpaid', 40, 'INV-ORDER-TEST');
+        [, , $visit] = $this->completedConsultation(90);
+        $visit->update(['visit_code' => 'VIS-ORDER-TEST']);
+
+        $response = $this->actingAs($accountant)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertSee('Completed Visits Ready for Invoicing')
+            ->assertSee('VIS-ORDER-TEST')
+            ->assertSee('INV-ORDER-TEST')
+            ->assertSee('name="patient_visit_id" value="'.$visit->id.'"', false)
+            ->assertSee('name="date_from"', false)
+            ->assertSee($this->roleRoute('role.invoices.show', 'accountant', ['invoice' => $invoice->id]));
+
+        $html = $response->getContent();
+        $completedVisitsHeading = strpos($html, 'id="billable-visits-heading"');
+        $billableVisitRow = strpos($html, 'VIS-ORDER-TEST');
+        $invoiceListingHeader = strpos($html, '<th class="px-5 py-4">Invoice</th>');
+        $invoiceRow = strpos($html, 'INV-ORDER-TEST');
+
+        $this->assertNotFalse($completedVisitsHeading);
+        $this->assertNotFalse($billableVisitRow);
+        $this->assertNotFalse($invoiceListingHeader);
+        $this->assertNotFalse($invoiceRow);
+        $this->assertLessThan($invoiceListingHeader, $completedVisitsHeading);
+        $this->assertLessThan($invoiceRow, $billableVisitRow);
+    }
+
+    public function test_completed_visits_section_remains_hidden_without_invoices_create_permission(): void
+    {
+        $viewer = $this->userWithPermissions('Accountant', ['invoices.view']);
+        $invoice = $this->invoiceWithStatus('unpaid', 15, 'INV-VIEWER-ORDER');
+        [, , $visit] = $this->completedConsultation(90);
+        $visit->update(['visit_code' => 'VIS-VIEWER-ORDER']);
+
+        $this->actingAs($viewer)
+            ->get($this->roleRoute('role.invoices.index', 'accountant'))
+            ->assertOk()
+            ->assertSee('INV-VIEWER-ORDER')
+            ->assertSee('name="date_from"', false)
+            ->assertDontSee('Completed Visits Ready for Invoicing')
+            ->assertDontSee('Create Invoice')
+            ->assertDontSee('VIS-VIEWER-ORDER');
+    }
+
+    private function invoiceWithStatus(string $statusKey, float $amount, string $code): Invoice
+    {
+        return Invoice::query()->create([
+            'invoice_code' => $code,
+            'patient_id' => $this->patient()->id,
+            'invoice_date' => now(),
+            'subtotal' => $amount,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => $amount,
+            'paid_amount' => $statusKey === 'paid' ? $amount : 0,
+            'due_amount' => $statusKey === 'paid' ? 0 : $amount,
+            'status_option_id' => $this->statusOption('invoice-status', $statusKey)->id,
+        ]);
     }
 
     private function completedConsultation(float $fee): array

@@ -28,9 +28,9 @@
                 <p class="mt-1 text-sm text-slate-600">{{ $patientVisit->patient?->patient_code ?: '—' }} · {{ $patientVisit->doctorProfile?->staff?->name ?: $patientVisit->doctorProfile?->staff?->full_name ?: 'Unassigned doctor' }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <a href="{{ route('role.patient-visits.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
+                <a href="{{ $backUrl }}" class="btn-secondary">
                     <x-icon name="arrow-left" class="h-4 w-4" />
-                    Back to Queue
+                    Back
                 </a>
                 <span class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700">{{ $patientVisit->statusOption?->label ?: ucwords(str_replace('_', ' ', (string) $visitStatus)) }}</span>
             </div>

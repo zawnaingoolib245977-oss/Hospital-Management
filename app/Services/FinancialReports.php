@@ -4,7 +4,10 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Department;
+use App\Models\DoctorProfile;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 
 class FinancialReports
@@ -22,7 +25,16 @@ class FinancialReports
             'revenue' => $this->revenueReport($filters),
             'outstanding' => $this->outstandingReport($filters),
             'cash-collection' => $this->cashCollectionReport($filters),
+            'doctor-fees' => $this->doctorFeeReport($filters),
         };
+    }
+
+    public function doctorFeeFilterOptions(): array
+    {
+        return [
+            'doctors' => DoctorProfile::query()->with('staff:id,full_name,department_id')->orderBy('id')->get(['id', 'staff_id']),
+            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+        ];
     }
 
     private function normalizeFilters(array $filters): array
@@ -30,6 +42,49 @@ class FinancialReports
         $today = Carbon::today();
         $report = $filters['report'] ?? 'cash-collection';
         $grouping = $filters['grouping'] ?? 'daily';
+
+        if ($report === 'doctor-fees') {
+            $grouping = in_array($grouping, ['daily', 'monthly', 'yearly', 'custom'], true) ? $grouping : 'daily';
+            $timezone = 'Asia/Yangon';
+            $today = Carbon::now($timezone);
+            $period = $filters['period'] ?? null;
+            if (! $period && filled($filters['date_from'] ?? null) && $grouping !== 'custom') {
+                $dateAnchor = Carbon::parse($filters['date_from'], $timezone);
+                $period = match ($grouping) {
+                    'monthly' => $dateAnchor->format('Y-m'),
+                    'yearly' => $dateAnchor->format('Y'),
+                    default => $dateAnchor->toDateString(),
+                };
+            }
+
+            if ($grouping === 'daily') {
+                $day = $period ? Carbon::createFromFormat('Y-m-d', $period, $timezone) : $today;
+                $from = $day->copy()->startOfDay();
+                $to = $day->copy()->endOfDay();
+            } elseif ($grouping === 'monthly') {
+                $month = $period ? Carbon::createFromFormat('Y-m', $period, $timezone) : $today;
+                $from = $month->copy()->startOfMonth();
+                $to = $month->copy()->endOfMonth();
+            } elseif ($grouping === 'yearly') {
+                $year = $period ? (int) $period : (int) $today->year;
+                $from = Carbon::create($year, 1, 1, 0, 0, 0, $timezone)->startOfYear();
+                $to = $from->copy()->endOfYear();
+            } else {
+                $from = Carbon::createFromFormat('Y-m-d', $filters['date_from'], $timezone)->startOfDay();
+                $to = Carbon::createFromFormat('Y-m-d', $filters['date_to'], $timezone)->endOfDay();
+            }
+
+            return [
+                'report' => $report,
+                'grouping' => $grouping,
+                'period' => $period,
+                'date_from' => $from->toDateString(),
+                'date_to' => $to->toDateString(),
+                'doctor_id' => $filters['doctor_id'] ?? null,
+                'department_id' => $filters['department_id'] ?? null,
+                'payment_method' => null,
+            ];
+        }
 
         if ($report === 'outstanding') {
             $defaultFrom = null;
@@ -56,13 +111,84 @@ class FinancialReports
         ];
     }
 
+    private function doctorFeeReport(array $filters): array
+    {
+        $from = Carbon::parse($filters['date_from'], 'Asia/Yangon')->startOfDay()->format('Y-m-d H:i:s');
+        $to = Carbon::parse($filters['date_to'], 'Asia/Yangon')->endOfDay()->format('Y-m-d H:i:s');
+        $query = $this->completedConsultationQuery($filters)
+            ->whereBetween('consultations.consulted_at', [$from, $to]);
+
+        $feeExpression = 'COALESCE(consultations.consultation_fee, consultation_invoice_items.unit_price)';
+        $summary = (clone $query)
+            ->selectRaw('COUNT(DISTINCT consultations.id) as consultation_count, COALESCE(SUM('.$feeExpression.'), 0) as total_fees, SUM(CASE WHEN '.$feeExpression.' IS NULL THEN 1 ELSE 0 END) as fee_unavailable_count')
+            ->first();
+        $doctors = (clone $query)
+            ->selectRaw('doctor_profiles.id as doctor_id, staff.full_name as doctor_name, departments.name as department_name, COUNT(DISTINCT consultations.id) as consultation_count, COALESCE(SUM('.$feeExpression.'), 0) as total_fees')
+            ->groupBy('doctor_profiles.id', 'staff.full_name', 'departments.name')
+            ->orderBy('staff.full_name')
+            ->get()
+            ->map(fn ($row) => [
+                'doctor_id' => (int) $row->doctor_id,
+                'doctor_name' => $row->doctor_name,
+                'department_name' => $row->department_name,
+                'consultation_count' => (int) $row->consultation_count,
+                'total_fees' => (float) $row->total_fees,
+            ])->all();
+
+        $rows = (clone $query)
+            ->selectRaw('consultations.id, patients.full_name as patient_name, patients.patient_code, patient_visits.visit_code, consultations.consulted_at as consultation_date, staff.full_name as doctor_name, departments.name as department_name, '.$feeExpression.' as fee')
+            ->orderByDesc('consultations.consulted_at')
+            ->orderByDesc('consultations.id')
+            ->paginate(25)
+            ->withQueryString();
+
+        return [
+            'report' => 'doctor-fees',
+            'title' => 'Doctor Fee Report',
+            'filters' => $filters,
+            'summary' => [
+                'consultation_count' => (int) ($summary->consultation_count ?? 0),
+                'total_fees' => (float) ($summary->total_fees ?? 0),
+                'fee_unavailable_count' => (int) ($summary->fee_unavailable_count ?? 0),
+            ],
+            'doctor_rows' => $doctors,
+            'rows' => $rows,
+            'columns' => ['Patient', 'Patient Code', 'Visit Code', 'Consultation Date', 'Fee'],
+        ];
+    }
+
+    private function completedConsultationQuery(array $filters): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('consultations')
+            ->join('patient_visits', 'patient_visits.id', '=', 'consultations.patient_visit_id')
+            ->join('patients', 'patients.id', '=', 'patient_visits.patient_id')
+            ->join('doctor_profiles', 'doctor_profiles.id', '=', 'consultations.doctor_profile_id')
+            ->join('staff', 'staff.id', '=', 'doctor_profiles.staff_id')
+            ->leftJoin('departments', 'departments.id', '=', 'staff.department_id')
+            ->leftJoin('invoice_items as consultation_invoice_items', 'consultation_invoice_items.consultation_id', '=', 'consultations.id')
+            ->join('master_data_items as visit_statuses', 'visit_statuses.id', '=', 'patient_visits.status_option_id')
+            ->join('master_data_categories as visit_status_categories', 'visit_status_categories.id', '=', 'visit_statuses.master_data_category_id')
+            ->leftJoin('appointments', 'appointments.id', '=', 'patient_visits.appointment_id')
+            ->leftJoin('master_data_items as appointment_statuses', 'appointment_statuses.id', '=', 'appointments.status_option_id')
+            ->where('visit_status_categories.key', 'visit-status')
+            ->where('visit_statuses.key', 'completed')
+            ->whereNotNull('consultations.consulted_at')
+            ->where(function ($query): void {
+                $query->whereNull('appointments.id')
+                    ->orWhereNull('appointment_statuses.key')
+                    ->orWhereNotIn('appointment_statuses.key', ['cancelled', 'no_show']);
+            })
+            ->when($filters['doctor_id'] ?? null, fn ($query, $doctorId) => $query->where('consultations.doctor_profile_id', $doctorId))
+            ->when($filters['department_id'] ?? null, fn ($query, $departmentId) => $query->where('staff.department_id', $departmentId));
+    }
+
     private function cashCollectionReport(array $filters): array
     {
         $query = $this->successfulPaymentsQuery($filters['date_from'], $filters['date_to'], 'cash');
         $period = 'DATE(payments.paid_at)';
         $rows = (clone $query)
             ->selectRaw("{$period} as period, COUNT(payments.id) as payment_count, SUM(payments.amount) as revenue")
-            ->groupBy('period')->orderBy('period')->get()
+            ->groupBy('period')->orderByDesc('period')->get()
             ->map(fn ($row) => [
                 'date' => $row->period,
                 'payment_count' => (int) $row->payment_count,
@@ -95,7 +221,7 @@ class FinancialReports
 
         $rows = (clone $query)
             ->selectRaw("{$periodExpression} as period, COUNT(payments.id) as payment_count, SUM(payments.amount) as revenue")
-            ->groupBy('period')->orderBy('period')->get()
+            ->groupBy('period')->orderByDesc('period')->get()
             ->map(fn ($row) => [
                 'period' => $row->period,
                 'payment_count' => (int) $row->payment_count,
@@ -131,7 +257,7 @@ class FinancialReports
             $query->whereDate('invoice_date', '<=', $filters['date_to']);
         }
 
-        $rows = (clone $query)->orderBy('invoice_date')->orderBy('id')->get()->map(fn (Invoice $invoice) => [
+        $rows = (clone $query)->orderByDesc('invoice_date')->orderByDesc('id')->get()->map(fn (Invoice $invoice) => [
             'invoice_number' => $invoice->invoice_code,
             'invoice_date' => $invoice->invoice_date?->toDateString(),
             'patient_name' => $invoice->patient?->full_name,

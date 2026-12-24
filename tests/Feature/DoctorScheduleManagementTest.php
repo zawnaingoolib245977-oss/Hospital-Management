@@ -127,6 +127,14 @@ class DoctorScheduleManagementTest extends TestCase
             ->assertSee('Schedule History')
             ->assertSee('href="'.$historyUrl.'"', false);
 
+        $requestsUrl = route('role.doctor-schedule-requests.index', ['roleSlug' => 'hospital-admin']);
+        $this->actingAs($admin)
+            ->get($historyUrl)
+            ->assertOk()
+            ->assertSee('Back to Schedule Requests')
+            ->assertSee('href="'.$requestsUrl.'"', false)
+            ->assertDontSee('Schedules for Zaw Naing Oo');
+
         $unauthorized = User::factory()->create();
         $this->actingAs($unauthorized)->get(route('role.doctor-schedule-requests.index', ['roleSlug' => 'hospital-admin']))->assertForbidden();
         $this->actingAs($unauthorized)->get($historyUrl)->assertForbidden();
@@ -515,6 +523,89 @@ class DoctorScheduleManagementTest extends TestCase
         $this->assertSame($admin->id, $request->reviewed_by_user_id);
         $this->actingAs($doctorUser)->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor']))->assertOk()->assertSee('Coverage is unavailable.');
         $this->assertDatabaseCount('doctor_schedule_overrides', 0);
+    }
+
+    public function test_leave_and_specific_schedule_submissions_notify_hospital_admins_only(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-notification-submitter');
+        $admin = $this->makeHospitalAdmin();
+        $otherAdmin = $this->makeHospitalAdmin();
+        $superAdmin = $this->makeHospitalAdmin();
+        $superAdmin->givePermissionTo(Permission::firstOrCreate(['name' => 'manage system permissions', 'guard_name' => 'web']));
+
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+            'start_datetime' => Carbon::now()->addDays(10)->setTime(9, 0)->format('Y-m-d\\TH:i'),
+            'end_datetime' => Carbon::now()->addDays(10)->setTime(10, 0)->format('Y-m-d\\TH:i'),
+            'reason' => 'Personal leave',
+        ])->assertSessionHasNoErrors();
+        $leave = DoctorScheduleRequest::query()->where('request_type', 'leave')->firstOrFail();
+
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), [
+            'dates' => [Carbon::now()->addDays(12)->toDateString()],
+            'start_time' => '13:00', 'end_time' => '14:00', 'slot_duration_minutes' => 30,
+        ])->assertSessionHasNoErrors();
+        $specific = DoctorScheduleRequest::query()->where('request_type', 'specific_schedule')->firstOrFail();
+
+        foreach ([$admin, $otherAdmin] as $recipient) {
+            $this->assertSame(2, $recipient->notifications()->count());
+            $this->assertSame(1, $recipient->notifications()->where('data->event_key', 'doctor-schedule-request:'.$leave->id.':submitted')->count());
+            $this->assertSame(1, $recipient->notifications()->where('data->event_key', 'doctor-schedule-request:'.$specific->id.':submitted')->count());
+            $specificNotice = $recipient->notifications()->where('data->event_key', 'doctor-schedule-request:'.$specific->id.':submitted')->firstOrFail();
+            $this->assertStringContainsString('request_id='.$specific->id, $specificNotice->data['action_url']);
+        }
+        $this->assertSame(0, $superAdmin->notifications()->count());
+        $this->assertSame(0, $doctorUser->notifications()->count());
+        $this->actingAs($admin)->get(route('role.doctor-schedule-requests.index', ['roleSlug' => 'hospital-admin', 'request_id' => $specific->id]))
+            ->assertOk()->assertSee('id="schedule-request-'.$specific->id.'"', false)->assertDontSee('id="schedule-request-'.$leave->id.'"', false);
+    }
+
+    public function test_approval_and_rejection_notify_only_the_requesting_doctor_with_rejection_reason(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-notification-review');
+        $admin = $this->makeHospitalAdmin();
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.overrides.store', ['roleSlug' => 'doctor']), [
+            'dates' => [Carbon::now()->addDays(14)->toDateString()], 'start_time' => '13:00', 'end_time' => '14:00', 'slot_duration_minutes' => 30,
+        ])->assertSessionHasNoErrors();
+        $approved = DoctorScheduleRequest::query()->where('request_type', 'specific_schedule')->firstOrFail();
+
+        $this->actingAs($admin)->post(route('role.doctor-schedule-requests.review', ['roleSlug' => 'hospital-admin', 'scheduleRequest' => $approved->id]), ['decision' => 'approve'])->assertSessionHasNoErrors();
+        $this->assertSame(1, $doctorUser->notifications()->where('data->event_key', 'doctor-schedule-request:'.$approved->id.':approved')->count());
+        $this->assertSame(1, $admin->notifications()->where('data->event_key', 'doctor-schedule-request:'.$approved->id.':submitted')->count());
+
+        $this->actingAs($doctorUser)->post(route('role.doctor-schedules.unavailabilities.store', ['roleSlug' => 'doctor']), [
+            'start_datetime' => Carbon::now()->addDays(20)->setTime(9, 0)->format('Y-m-d\\TH:i'),
+            'end_datetime' => Carbon::now()->addDays(20)->setTime(10, 0)->format('Y-m-d\\TH:i'), 'reason' => 'Appointment',
+        ])->assertSessionHasNoErrors();
+        $rejected = DoctorScheduleRequest::query()->where('request_type', 'leave')->firstOrFail();
+        $this->actingAs($admin)->post(route('role.doctor-schedule-requests.review', ['roleSlug' => 'hospital-admin', 'scheduleRequest' => $rejected->id]), ['decision' => 'reject', 'rejection_reason' => 'Coverage is unavailable.'])->assertSessionHasNoErrors();
+        $notice = $doctorUser->notifications()->where('data->event_key', 'doctor-schedule-request:'.$rejected->id.':rejected')->firstOrFail();
+        $this->assertStringContainsString('Coverage is unavailable.', $notice->data['message']);
+        $this->assertSame(0, $admin->notifications()->where('data->event_key', 'doctor-schedule-request:'.$approved->id.':approved')->count());
+        $this->actingAs($doctorUser)->get(route('role.doctor-schedules.index', ['roleSlug' => 'doctor', 'request_id' => $rejected->id]))
+            ->assertOk()->assertSee('id="schedule-request-'.$rejected->id.'"', false)->assertDontSee('id="schedule-request-'.$approved->id.'"', false);
+    }
+
+    public function test_rolled_back_schedule_request_does_not_generate_notifications(): void
+    {
+        $doctorUser = $this->makeDoctorUser($this->doctor, 'schedule-notification-rollback');
+        $admin = $this->makeHospitalAdmin();
+
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function (): void {
+                app(\App\Services\DoctorScheduleApproval::class)->submit($this->doctor, 'leave', 'create', null, [
+                    'start_datetime' => Carbon::now()->addDays(30)->setTime(9, 0)->format('Y-m-d\\TH:i'),
+                    'end_datetime' => Carbon::now()->addDays(30)->setTime(10, 0)->format('Y-m-d\\TH:i'),
+                    'reason' => 'Rolled back',
+                ]);
+                throw new \RuntimeException('Force rollback');
+            });
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Force rollback', $exception->getMessage());
+        }
+
+        $this->assertSame(0, DoctorScheduleRequest::query()->where('doctor_profile_id', $this->doctor->id)->count());
+        $this->assertSame(0, $admin->notifications()->count());
+        $this->assertSame(0, $doctorUser->notifications()->count());
     }
 
     public function test_hospital_admin_can_approve_specific_schedule_request_through_review_form_route(): void

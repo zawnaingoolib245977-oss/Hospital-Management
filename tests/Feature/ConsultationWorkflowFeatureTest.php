@@ -186,6 +186,7 @@ class ConsultationWorkflowFeatureTest extends TestCase
         $consultation = Consultation::query()
             ->where('patient_visit_id', $visit->id)
             ->firstOrFail();
+        $this->assertSame((string) $this->doctor->consultation_fee, (string) $consultation->consultation_fee);
 
         $visit->refresh();
         $this->assertSame($this->inConsultationStatus->id, (int) $visit->status_option_id);

@@ -22,12 +22,12 @@
                 allowfullscreen
             ></iframe>
 
-            <a
+            <!-- <a
                 href="https://maps.apple/p/u7PSzxI~uNR6BG"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="absolute bottom-4 right-2 rounded-full bg-white px-4 py-3 text-xs font-medium text-neutral-700 shadow-md transition hover:text-[#117D73] sm:bottom-6 sm:right-6"
-            >Open in Apple Maps</a>
+            >Open in Apple Maps</a> -->
         </div>
     </div>
 </section>

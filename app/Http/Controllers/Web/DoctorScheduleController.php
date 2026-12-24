@@ -25,10 +25,15 @@ class DoctorScheduleController extends Controller
 {
     public function __construct(private DoctorScheduleApproval $approval, private DoctorSchedules $schedules) {}
 
-    public function requests(string $roleSlug): View
+    public function requests(Request $request, string $roleSlug): View
     {
         abort_unless(request()->user()?->hasRole('Hospital Admin'), 403);
-        return view('doctor-schedules.requests', ['requests' => DoctorScheduleRequest::query()->with(['doctorProfile.staff.user', 'reviewer'])->latest()->paginate(25)]);
+        $requests = DoctorScheduleRequest::query()->with(['doctorProfile.staff.user', 'reviewer'])->latest();
+        if ($request->filled('request_id')) {
+            $requests->whereKey($request->integer('request_id'));
+        }
+
+        return view('doctor-schedules.requests', ['requests' => $requests->paginate(25)]);
     }
 
     public function reviewRequest(Request $request, string $roleSlug, DoctorScheduleRequest $scheduleRequest): RedirectResponse
@@ -168,7 +173,7 @@ class DoctorScheduleController extends Controller
             ->with('success', 'Doctor schedule reactivated.');
     }
 
-    public function mySchedules(string $roleSlug): View
+    public function mySchedules(Request $request, string $roleSlug): View
     {
         $doctor = $this->currentDoctor();
 
@@ -178,7 +183,7 @@ class DoctorScheduleController extends Controller
             'overrides' => $this->schedules->overridesForDoctor($doctor),
             'selfService' => true,
             'unavailabilities' => $doctor->unavailabilities()->where('is_active', true)->orderBy('start_datetime')->get(),
-            'requests' => DoctorScheduleRequest::query()->where('doctor_profile_id', $doctor->getKey())->latest()->get(),
+            'requests' => DoctorScheduleRequest::query()->where('doctor_profile_id', $doctor->getKey())->when($request->filled('request_id'), fn ($query) => $query->whereKey($request->integer('request_id')))->latest()->get(),
         ]);
     }
 

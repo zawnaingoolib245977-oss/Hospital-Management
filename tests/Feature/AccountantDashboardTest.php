@@ -60,6 +60,23 @@ class AccountantDashboardTest extends TestCase
         $this->assertNull($response->viewData('revenueThisMonth'));
     }
 
+    public function test_accountant_dashboard_links_to_the_existing_doctor_fee_report(): void
+    {
+        $accountant = $this->userWithPermissions('Accountant', ['dashboard.view', 'invoices.view', 'reports.view']);
+        $reportUrl = route('role.reports.index', ['roleSlug' => 'accountant', 'report' => 'doctor-fees']);
+
+        $this->actingAs($accountant)
+            ->get(route('role.dashboard', ['roleSlug' => 'accountant']))
+            ->assertOk()
+            ->assertSee('Financial Reports')
+            ->assertSeeInOrder(['Daily Cash Collection', 'Doctor Fee Report'])
+            ->assertSee(route('role.reports.index', ['roleSlug' => 'accountant', 'report' => 'cash-collection']), false)
+            ->assertSee('Doctor Fee Report')
+            ->assertSee($reportUrl, false);
+
+        $this->get($reportUrl)->assertOk()->assertSee('Doctor Fee Report');
+    }
+
     public function test_accountant_dashboard_requires_financial_permissions_and_hides_unauthorized_sections(): void
     {
         $unprivileged = $this->userWithPermissions('Accountant', ['dashboard.view']);

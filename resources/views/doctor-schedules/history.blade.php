@@ -114,20 +114,10 @@
                 <h2 class="text-lg font-bold text-slate-900">Doctor Schedule History</h2>
                 <p class="mt-1 text-sm text-slate-600">Schedule, blocked time, and leave changes across all Doctors.</p>
             </div>
-            @php
-                $scheduleDoctorId = $filters['doctor_profile_id'] ?: $filters['doctor'] ?: ($doctors[0]['id'] ?? null);
-            @endphp
-            @if ($scheduleDoctorId)
-                <a href="{{ route('role.doctors.schedules.index', ['roleSlug' => request()->route('roleSlug'), 'doctor' => $scheduleDoctorId]) }}" class="btn-secondary">
-                    <x-icon name="arrow-left" class="h-4 w-4" />
-                    Back to Schedule
-                </a>
-            @else
-                <a href="{{ route('role.doctors.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
-                    <x-icon name="arrow-left" class="h-4 w-4" />
-                    Back to Doctors
-                </a>
-            @endif
+            <a href="{{ route('role.doctor-schedule-requests.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary">
+                <x-icon name="arrow-left" class="h-4 w-4" />
+                Back to Schedule Requests
+            </a>
         </div>
     </div>
 
@@ -153,7 +143,7 @@
                 <option value="{{ $key }}" @selected($filters['action'] === $key)>{{ $label }}</option>
             @endforeach
         </select>
-        <button type="submit" class="btn-primary h-10 shrink-0 whitespace-nowrap px-4">Filter</button>
+        <button type="submit" class="btn-primary h-10 shrink-0 whitespace-nowrap px-4">Search</button>
         <a href="{{ route('role.doctor-schedule-history.index', ['roleSlug' => request()->route('roleSlug')]) }}" class="btn-secondary h-10 shrink-0 whitespace-nowrap px-4">Clear</a>
     </form>
 

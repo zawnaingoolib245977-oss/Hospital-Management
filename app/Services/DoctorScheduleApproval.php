@@ -6,12 +6,14 @@ use App\Models\DoctorProfile;
 use App\Models\DoctorScheduleOverride;
 use App\Models\DoctorScheduleRequest;
 use App\Models\DoctorUnavailability;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class DoctorScheduleApproval
 {
-    public function __construct(private DoctorSchedules $schedules) {}
+    public function __construct(private DoctorSchedules $schedules, private InAppNotifications $notifications) {}
 
     public function submit(DoctorProfile $doctor, string $type, string $action, ?int $targetId, array $payload): DoctorScheduleRequest
     {
@@ -54,7 +56,10 @@ class DoctorScheduleApproval
                     );
                 if ($overlap) throw ValidationException::withMessages(['dates' => 'A specific schedule already overlaps the selected date and time.']);
             }
-            return DoctorScheduleRequest::query()->create(['doctor_profile_id' => $doctor->getKey(), 'request_type' => $type, 'action' => $action, 'target_id' => $targetId, 'payload' => $payload, 'status' => 'pending']);
+            $scheduleRequest = DoctorScheduleRequest::query()->create(['doctor_profile_id' => $doctor->getKey(), 'request_type' => $type, 'action' => $action, 'target_id' => $targetId, 'payload' => $payload, 'status' => 'pending']);
+            $this->notifyHospitalAdmins($scheduleRequest, $doctor);
+
+            return $scheduleRequest;
         });
     }
 
@@ -77,7 +82,61 @@ class DoctorScheduleApproval
                 }
             }
             $request->update(['status' => $approve ? 'approved' : 'rejected', 'reviewed_by_user_id' => $reviewerId, 'reviewed_at' => now(), 'rejection_reason' => $approve ? null : $reason]);
+            $this->notifyDoctor($request, $doctor, $approve, $reason);
         });
+    }
+
+    private function notifyHospitalAdmins(DoctorScheduleRequest $request, DoctorProfile $doctor): void
+    {
+        $role = Role::query()->where('guard_name', 'web')->where('name', 'Hospital Admin')->first();
+        if ($role === null) {
+            return;
+        }
+
+        $doctorName = $doctor->staff?->user?->name ?? $doctor->staff?->full_name ?? 'A doctor';
+        $type = $request->request_type === 'leave' ? 'leave' : 'specific schedule';
+        $roleSlug = \App\Support\AdminDashboardAccess::slugFor($role);
+        $actionUrl = route('role.doctor-schedule-requests.index', ['roleSlug' => $roleSlug, 'request_id' => $request->getKey()], false).'#schedule-request-'.$request->getKey();
+
+        foreach (User::query()->whereHas('roles', fn ($query) => $query->where('roles.id', $role->getKey()))->get() as $admin) {
+            if (\App\Support\AdminDashboardAccess::isSuperAdmin($admin)) {
+                continue;
+            }
+
+            $this->notifications->send(
+                $admin,
+                'doctor-schedule-request:'.$request->getKey().':submitted',
+                'Doctor schedule request submitted',
+                $doctorName.' submitted a '.$type.' request for review.',
+                $actionUrl,
+            );
+        }
+    }
+
+    private function notifyDoctor(DoctorScheduleRequest $request, DoctorProfile $doctor, bool $approved, ?string $reason): void
+    {
+        $doctorUser = $doctor->staff?->user;
+        if ($doctorUser === null) {
+            return;
+        }
+
+        $role = Role::query()->where('guard_name', 'web')->where('name', 'Doctor')->first();
+        $roleSlug = $role ? \App\Support\AdminDashboardAccess::slugFor($role) : 'doctor';
+        $actionUrl = route('role.doctor-schedules.index', ['roleSlug' => $roleSlug, 'request_id' => $request->getKey()], false).'#schedule-request-'.$request->getKey();
+        $type = $request->request_type === 'leave' ? 'leave' : 'specific schedule';
+        $title = $approved ? 'Schedule request approved' : 'Schedule request rejected';
+        $message = 'Your '.$type.' request was '.($approved ? 'approved.' : 'rejected.');
+        if (! $approved && filled($reason)) {
+            $message .= ' Reason: '.$reason;
+        }
+
+        $this->notifications->send(
+            $doctorUser,
+            'doctor-schedule-request:'.$request->getKey().':'.($approved ? 'approved' : 'rejected'),
+            $title,
+            $message,
+            $actionUrl,
+        );
     }
 
     private function timeToSeconds(string $time): int

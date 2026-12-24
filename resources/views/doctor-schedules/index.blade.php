@@ -122,7 +122,7 @@
             <section class="surface-card space-y-2 p-5">
                 <h3 class="font-semibold text-slate-900">Request Status</h3>
                 @foreach ($requests as $requestItem)
-                    <div class="text-sm text-slate-700">{{ str_replace('_', ' ', ucfirst($requestItem->request_type)) }} · {{ ucfirst($requestItem->action) }} · <strong>{{ ucfirst($requestItem->status) }}</strong>@if ($requestItem->rejection_reason) — {{ $requestItem->rejection_reason }}@endif</div>
+                    <div id="schedule-request-{{ $requestItem->id }}" class="text-sm text-slate-700">{{ str_replace('_', ' ', ucfirst($requestItem->request_type)) }} · {{ ucfirst($requestItem->action) }} · <strong>{{ ucfirst($requestItem->status) }}</strong>@if ($requestItem->rejection_reason) — {{ $requestItem->rejection_reason }}@endif</div>
                 @endforeach
             </section>
         @endif

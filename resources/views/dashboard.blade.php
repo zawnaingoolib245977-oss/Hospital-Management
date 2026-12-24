@@ -904,10 +904,26 @@
         @endif
     @endif
 
+    @if ($isHospitalAdmin && auth()->user()->can('reports.view'))
+        <section aria-labelledby="admin-financial-reports-heading" class="mt-6">
+            <h2 id="admin-financial-reports-heading" class="mb-3 text-base font-bold tracking-tight text-slate-800">Financial Reports</h2>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <a href="{{ route('role.reports.index', ['roleSlug' => request()->route('roleSlug'), 'report' => 'cash-collection']) }}" class="surface-card flex items-center justify-between gap-4 p-5 transition hover:border-[#117D73] hover:shadow-md">
+                    <span class="flex items-center gap-3"><span class="rounded-xl bg-[#E5F5F3] p-3 text-[#117D73]"><x-icon name="banknote" class="h-5 w-5" /></span><span><span class="block font-semibold text-slate-900">Daily Cash Collection</span><span class="mt-1 block text-sm text-slate-500">View daily cash receipts</span></span></span>
+                    <x-icon name="arrow-right" class="h-5 w-5 shrink-0 text-slate-400" />
+                </a>
+                <a href="{{ route('role.reports.index', ['roleSlug' => request()->route('roleSlug'), 'report' => 'doctor-fees']) }}" class="surface-card flex items-center justify-between gap-4 p-5 transition hover:border-[#117D73] hover:shadow-md">
+                    <span class="flex items-center gap-3"><span class="rounded-xl bg-[#E5F5F3] p-3 text-[#117D73]"><x-icon name="chart-no-axes-combined" class="h-5 w-5" /></span><span><span class="block font-semibold text-slate-900">Doctor Fee Report</span><span class="mt-1 block text-sm text-slate-500">Consultation fees by doctor and date</span></span></span>
+                    <x-icon name="arrow-right" class="h-5 w-5 shrink-0 text-slate-400" />
+                </a>
+            </div>
+        </section>
+    @endif
+
     {{-- Dashboard Footer --}}
     <div class="flex flex-col gap-1 border-t border-slate-200/80 pt-5 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
         <p class="text-xs text-slate-400">
-            ZENVORA Intelligent Healthcare
+            Intelligent Healthcare
         </p>
 
         <p class="text-xs text-slate-400">
